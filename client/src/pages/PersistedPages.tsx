@@ -12,7 +12,9 @@ function StatusBadge({ status }: { status: "draft" | "pending" | "completed" | "
 }
 
 function DataState({ type, message }: { type: "loading" | "empty" | "error"; message: string }) {
-  return <div className={`data-state data-state-${type}`}><span>{type === "error" ? "!" : type === "loading" ? "…" : "+"}</span><p>{message}</p></div>;
+  const title = type === "loading" ? "Retrieving workspace records" : type === "error" ? "Workspace record unavailable" : "No agreement records to display";
+  const label = type === "loading" ? "WORKSPACE ACTIVITY" : type === "error" ? "ACTION REQUIRED" : "AGREEMENT OPERATIONS";
+  return <div className={`data-state data-state-${type}`}><div className="data-state-document"><FileText size={22} /><span>{type === "error" ? "!" : type === "loading" ? "…" : "+"}</span></div><div><small>{label}</small><h3>{title}</h3><p>{message}</p></div></div>;
 }
 
 export function OverviewDashboard() {

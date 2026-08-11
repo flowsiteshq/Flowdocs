@@ -75,7 +75,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
   return (
     <div className="app-frame">
       <aside className={`app-sidebar ${menuOpen ? "app-sidebar-open" : ""}`}>
-        <div className="sidebar-head"><FlowMark /><button className="mobile-menu-close" onClick={() => setMenuOpen(false)}><X size={18} /></button></div>
+        <div className="sidebar-head"><div><FlowMark /><div className="workspace-context"><span>ORGANIZATION WORKSPACE</span><button>Default workspace <ChevronDown size={12} /></button></div></div><button className="mobile-menu-close" onClick={() => setMenuOpen(false)}><X size={18} /></button></div>
         <button className="new-document-button" disabled={createDocument.isPending} onClick={() => createDocument.mutate({ title: "Untitled Flowdocs agreement" })}><Plus size={17} /> {createDocument.isPending ? "Creating…" : "New document"}</button>
         <nav className="main-nav" aria-label="Main navigation">
           <span className="nav-label">WORKSPACE</span>
@@ -86,10 +86,10 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="help-box"><span>Need a hand?</span><button onClick={() => navigate("/templates")}>Explore the guide <span>→</span></button></div>
+          <div className="help-box"><span>FLOWDOCS SUPPORT</span><button onClick={() => navigate("/templates")}>Guides & resources <span>→</span></button></div>
           <button className="profile-summary" onClick={() => navigate("/team")}>
             <Avatar><AvatarFallback>{user.name?.slice(0, 2).toUpperCase() ?? "FD"}</AvatarFallback></Avatar>
-            <span><strong>{user.name ?? "Flowdocs user"}</strong><small>Personal workspace</small></span><ChevronDown size={14} />
+            <span><strong>{user.name ?? "Flowdocs user"}</strong><small>Workspace member</small></span><ChevronDown size={14} />
           </button>
         </div>
       </aside>
