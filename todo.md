@@ -58,3 +58,7 @@
 - [x] Exercise and document the actual send-to-upgrade redirect at desktop and mobile without initiating payment.
 - [x] Document cancel and unverified-return behavior and clearly separate the successful Stripe return path for user testing after sandbox activation.
 - [x] Document the authenticated-browser and Stripe sandbox prerequisites for executing the live successful subscription return test.
+- [x] Redesign hero-prompt handoff as an intuitive progressive conversational document-intake journey.
+- [x] Interpret the initial customer prompt and ask focused follow-up questions with plain-language reasons.
+- [x] Show a live document brief with captured answers before the upload handoff.
+- [x] Verify the conversational intake flow at desktop and mobile breakpoints.
