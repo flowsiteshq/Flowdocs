@@ -36,3 +36,7 @@
 - [x] Add and document accessibility validation for keyboard navigation, visible focus states, labels, and form errors across authenticated screens.
 - [x] Add automated accessibility-oriented tests for document workflow labels, focus selectors, and required-field errors.
 - [x] Document manual keyboard, visible-focus, mobile, and form-error QA results for authenticated Flowdocs routes.
+- [x] Redesign Flowdocs with a cleaner black-and-white visual system while preserving original branding and workflows.
+- [x] Refine landing, dashboard, document-management, preparation, and signing surfaces with premium high-contrast hierarchy.
+- [x] Verify the monochrome redesign across desktop and mobile views.
+- [x] Verify the final monochrome treatment across landing, dashboard, document, templates, contacts, team, preparation, and signing routes on desktop and mobile.
