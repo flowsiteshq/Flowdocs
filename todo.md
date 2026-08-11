@@ -62,3 +62,11 @@
 - [x] Interpret the initial customer prompt and ask focused follow-up questions with plain-language reasons.
 - [x] Show a live document brief with captured answers before the upload handoff.
 - [x] Verify the conversational intake flow at desktop and mobile breakpoints.
+- [x] Add a staged AI-processing state between each submitted intake answer and the following Flowdocs question.
+- [x] Add a subtle typing indicator, progress copy, disabled controls, and accessible live-status feedback.
+- [x] Verify the processing interaction across desktop and mobile layouts.
+- [x] Position the processing message immediately after each completed response across every intake transition.
+- [x] Exercise and verify visible typing, disabled controls, live-status text, and next-question reveal at desktop and mobile breakpoints.
+- [x] Add deterministic tests for all timed Flowdocs intake transitions and their next-question reveal.
+- [x] Document the verified live processing behavior separately from static preview-state screenshots.
+- [x] Move intake transition coverage into the active server test suite and confirm it executes in the standard test command.
