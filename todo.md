@@ -1,0 +1,38 @@
+# Project TODO
+
+- [x] Create original Flowdocs brand system, application information architecture, and responsive design tokens.
+- [x] Build public marketing landing page with product overview and sign-in entry point.
+- [x] Configure protected authenticated app shell with responsive top navigation and sidebar.
+- [x] Create persistent document, recipient, field, activity, contact, team, and template data models.
+- [x] Build documents dashboard with status filters for drafts, pending signature, completed, and declined documents.
+- [x] Build document upload and preparation workspace with draggable signature, initials, date, and text fields on PDF-style canvases.
+- [x] Build send-for-signature workflow with recipient email entry, signing order, custom message, and recipient status tracking.
+- [x] Build in-browser signing experience with draw, type, and upload signature modes and required-field completion flow.
+- [x] Build reusable template library that can save prepared documents and create new documents from templates.
+- [x] Build document detail view with status timeline, recipients, void, resend, download, activity feed, and audit-trail actions.
+- [x] Build contacts and team management interfaces for saved recipients and workspace members.
+- [x] Connect document dashboard UI to real tRPC queries and persisted records with loading, empty, and error states.
+- [x] Implement template persistence and create-from-template operations, replacing placeholder actions.
+- [x] Implement document detail fetch, persisted audit records, and working void, resend, and download operations.
+- [x] Implement persisted contact and team management operations and recipient selection integration.
+- [x] Implement secure PDF storage upload and completed-document download using document file metadata.
+- [x] Persist prepared fields, selected recipients, signing order, custom message, send status, and recipient signature completion.
+- [x] Add responsive layouts and mobile navigation for public and authenticated screens.
+- [x] Add unit tests covering status labels, recipient routing, and signing requirements.
+- [x] Verify visual hierarchy, accessibility, interactions, and desktop/mobile presentation.
+- [x] Implement draggable field repositioning with persisted field coordinates in the preparation workspace.
+- [x] Persist custom send messages and show them in document detail and audit records.
+- [x] Implement real signature image upload and secure storage for the recipient signing workflow.
+- [x] Connect the authenticated overview dashboard to persistent tRPC document data and status states.
+- [x] Generate a completed-document download artifact after the final recipient signs.
+- [x] Support individual recipient assignment per prepared field in multi-recipient workflows.
+- [x] Verify authenticated management screens and accessibility behavior across desktop and mobile layouts.
+- [x] Record the full persisted sender message within document audit history.
+- [x] Store and display uploaded signature images as actual recipient signature artifacts.
+- [x] Generate and expose a downloadable completed-document file after all recipients sign.
+- [x] Filter public signing forms and required-field validation by the current recipient assignment.
+- [x] Verify authenticated management routes on mobile and check keyboard, focus, and form accessibility states.
+- [x] Generate a completed document artifact with embedded signer and field-value evidence, rather than an unchanged source PDF copy.
+- [x] Add and document accessibility validation for keyboard navigation, visible focus states, labels, and form errors across authenticated screens.
+- [x] Add automated accessibility-oriented tests for document workflow labels, focus selectors, and required-field errors.
+- [x] Document manual keyboard, visible-focus, mobile, and form-error QA results for authenticated Flowdocs routes.

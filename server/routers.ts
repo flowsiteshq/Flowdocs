@@ -1,28 +1,89 @@
+import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { publicProcedure, router } from "./_core/trpc";
+import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import {
+  addRecipients,
+  attachDocumentFile,
+  completeSigningRequest,
+  createContact,
+  createDocument,
+  createFromTemplate,
+  getDocumentDetail,
+  getSigningRequest,
+  inviteTeamMember,
+  listContacts,
+  listDocumentsForOwner,
+  listTeamMembers,
+  listTemplates,
+  resendDocument,
+  saveTemplate,
+  saveDocumentFields,
+  sendDocument,
+  setRecipientSignatureArtifact,
+  updateDocumentStatus,
+} from "./db";
+import { storagePut } from "./storage";
+
+const documentId = z.object({ id: z.number().int().positive() });
+const preparedField = z.object({ fieldType: z.enum(["signature", "initials", "date", "text"]), label: z.string().min(1).max(255), isRequired: z.boolean(), page: z.number().int().positive(), x: z.number().int().nonnegative(), y: z.number().int().nonnegative(), width: z.number().int().positive(), height: z.number().int().positive() });
+const recipientInput = z.object({ name: z.string().min(1), email: z.string().email(), signingOrder: z.number().int().positive() });
 
 export const appRouter = router({
-    // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
-      return {
-        success: true,
-      } as const;
+      return { success: true } as const;
     }),
   }),
-
-  // TODO: add feature routers here, e.g.
-  // todo: router({
-  //   list: protectedProcedure.query(({ ctx }) =>
-  //     db.getUserTodos(ctx.user.id)
-  //   ),
-  // }),
+  documents: router({
+    list: protectedProcedure.query(({ ctx }) => listDocumentsForOwner(ctx.user.id)),
+    detail: protectedProcedure.input(documentId).query(({ ctx, input }) => getDocumentDetail(ctx.user.id, input.id)),
+    create: protectedProcedure.input(z.object({ title: z.string().min(1).max(255), message: z.string().max(4000).optional() })).mutation(({ ctx, input }) => createDocument({ ownerId: ctx.user.id, title: input.title, message: input.message, status: "draft" })),
+    attachFile: protectedProcedure.input(documentId.extend({ fileName: z.string().min(1).max(255), mimeType: z.literal("application/pdf"), dataBase64: z.string().min(1).max(35_000_000) })).mutation(async ({ ctx, input }) => {
+      const bytes = Buffer.from(input.dataBase64, "base64");
+      if (bytes.byteLength > 20_000_000) throw new Error("PDF files must be smaller than 20 MB");
+      const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const stored = await storagePut(`${ctx.user.id}/documents/${input.id}/${safeName}`, bytes, input.mimeType);
+      return attachDocumentFile(ctx.user.id, input.id, { fileKey: stored.key, fileUrl: stored.url });
+    }),
+    fields: protectedProcedure.input(documentId.extend({ fields: z.array(preparedField) })).mutation(({ ctx, input }) => saveDocumentFields(ctx.user.id, input.id, input.fields)),
+    recipients: protectedProcedure.input(documentId.extend({ recipients: z.array(recipientInput).min(1) })).mutation(({ ctx, input }) => addRecipients(ctx.user.id, input.id, input.recipients)),
+    send: protectedProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })) })).mutation(({ ctx, input }) => sendDocument(ctx.user.id, input.id, input.message, input.recipients, input.fieldAssignments)),
+    void: protectedProcedure.input(documentId).mutation(({ ctx, input }) => updateDocumentStatus(ctx.user.id, input.id, "void", { actorName: "You", eventType: "voided", detail: "Document voided" })),
+    resend: protectedProcedure.input(documentId).mutation(({ ctx, input }) => resendDocument(ctx.user.id, input.id)),
+  }),
+  templates: router({
+    list: protectedProcedure.query(({ ctx }) => listTemplates(ctx.user.id)),
+    create: protectedProcedure.input(z.object({ name: z.string().min(1).max(255), description: z.string().max(4000).optional(), sourceDocumentId: z.number().int().positive().optional() })).mutation(({ ctx, input }) => saveTemplate(ctx.user.id, input)),
+    use: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ ctx, input }) => createFromTemplate(ctx.user.id, input.id)),
+  }),
+  contacts: router({
+    list: protectedProcedure.query(({ ctx }) => listContacts(ctx.user.id)),
+    create: protectedProcedure.input(z.object({ name: z.string().min(1).max(255), email: z.string().email(), company: z.string().max(255).optional() })).mutation(({ ctx, input }) => createContact(ctx.user.id, input)),
+  }),
+  team: router({
+    list: protectedProcedure.query(({ ctx }) => listTeamMembers(ctx.user.id)),
+    invite: protectedProcedure.input(z.object({ name: z.string().min(1).max(255), email: z.string().email(), role: z.enum(["admin", "member"]) })).mutation(({ ctx, input }) => inviteTeamMember(ctx.user.id, input)),
+  }),
+  signing: router({
+    get: publicProcedure.input(z.object({ token: z.string().min(16).max(64) })).query(({ input }) => getSigningRequest(input.token)),
+    uploadSignature: publicProcedure.input(z.object({ token: z.string().min(16).max(64), fileName: z.string().min(1).max(255), mimeType: z.enum(["image/png", "image/jpeg"]), dataBase64: z.string().min(1).max(10_000_000) })).mutation(async ({ input }) => {
+      const request = await getSigningRequest(input.token);
+      if (!request) throw new Error("Signing request not found");
+      const bytes = Buffer.from(input.dataBase64, "base64");
+      if (bytes.byteLength > 5_000_000) throw new Error("Signature images must be smaller than 5 MB");
+      const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const stored = await storagePut(`${request.document.ownerId}/signatures/${request.recipient.id}/${safeName}`, bytes, input.mimeType);
+      await setRecipientSignatureArtifact(input.token, stored);
+      return stored;
+    }),
+    complete: publicProcedure.input(z.object({ token: z.string().min(16).max(64), signatureValue: z.string().min(1).max(500), fieldValues: z.array(z.object({ id: z.number().int().positive(), value: z.string().max(4000) })) })).mutation(({ input }) => completeSigningRequest(input.token, input.signatureValue, input.fieldValues)),
+  }),
 });
 
 export type AppRouter = typeof appRouter;

@@ -1,0 +1,2 @@
+ALTER TABLE `documentRecipients` ADD `signingToken` varchar(64) NOT NULL;--> statement-breakpoint
+ALTER TABLE `documentRecipients` ADD CONSTRAINT `documentRecipients_signingToken_unique` UNIQUE(`signingToken`);
