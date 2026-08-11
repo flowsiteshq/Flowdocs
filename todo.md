@@ -46,3 +46,15 @@
 - [x] Verify the enterprise refinement across desktop and mobile routes.
 - [x] Verify the final enterprise styling across templates, contacts, team, and preparation routes at desktop and mobile breakpoints.
 - [x] Re-verify the final desktop preparation workspace after its enterprise empty-state refinement.
+- [x] Restore a strict black-and-white Flowdocs visual system across marketing and product interfaces.
+- [x] Build a hero prompt bar that collects first-document intent and launches a guided setup flow.
+- [x] Capture document context progressively before prompting the user to upload their source document.
+- [x] Add a subscription-payment checkpoint before document sending, with a clear plan and payment call to action.
+- [x] Add accessible Terms of Use, Privacy Policy, and Contact Support pages and footer navigation.
+- [x] Verify the prompted onboarding, payment checkpoint, legal routes, and responsive presentation.
+- [x] Persist guided prompt intent and first-recipient details and prefill the downstream send workflow.
+- [x] Verify strict black-and-white styling across all authenticated product routes at desktop and mobile breakpoints.
+- [x] Verify and document the send-to-checkout, checkout-cancel, and subscription-success return paths at desktop and mobile breakpoints.
+- [x] Exercise and document the actual send-to-upgrade redirect at desktop and mobile without initiating payment.
+- [x] Document cancel and unverified-return behavior and clearly separate the successful Stripe return path for user testing after sandbox activation.
+- [x] Document the authenticated-browser and Stripe sandbox prerequisites for executing the live successful subscription return test.

@@ -102,6 +102,20 @@ export async function createDocument(input: InsertDocument) {
   return createdRow<typeof documents.$inferSelect>(documents, documentId);
 }
 
+export async function createGuidedDocument(input: InsertDocument & { intent?: string; firstRecipient?: { name: string; email: string } }) {
+  const document = await createDocument(input);
+  if (!document) return undefined;
+  const db = await getDb();
+  if (!db) return document;
+  if (input.intent?.trim()) {
+    await db.insert(documentEvents).values({ documentId: document.id, actorName: "You", eventType: "brief_captured", detail: `Document brief captured: ${input.intent.trim()}` });
+  }
+  if (input.firstRecipient) {
+    await addRecipients(input.ownerId, document.id, [{ ...input.firstRecipient, signingOrder: 1 }]);
+  }
+  return document;
+}
+
 export async function getDocumentDetail(ownerId: number, documentId: number) {
   const db = await getDb();
   if (!db) return undefined;

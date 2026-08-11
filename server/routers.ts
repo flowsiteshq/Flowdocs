@@ -7,6 +7,7 @@ import {
   addRecipients,
   attachDocumentFile,
   completeSigningRequest,
+  createGuidedDocument,
   createContact,
   createDocument,
   createFromTemplate,
@@ -25,6 +26,7 @@ import {
   updateDocumentStatus,
 } from "./db";
 import { storagePut } from "./storage";
+import { createFlowdocsCheckout, getSubscriptionCheckoutStatus } from "./stripe";
 
 const documentId = z.object({ id: z.number().int().positive() });
 const preparedField = z.object({ fieldType: z.enum(["signature", "initials", "date", "text"]), label: z.string().min(1).max(255), isRequired: z.boolean(), page: z.number().int().positive(), x: z.number().int().nonnegative(), y: z.number().int().nonnegative(), width: z.number().int().positive(), height: z.number().int().positive() });
@@ -43,7 +45,7 @@ export const appRouter = router({
   documents: router({
     list: protectedProcedure.query(({ ctx }) => listDocumentsForOwner(ctx.user.id)),
     detail: protectedProcedure.input(documentId).query(({ ctx, input }) => getDocumentDetail(ctx.user.id, input.id)),
-    create: protectedProcedure.input(z.object({ title: z.string().min(1).max(255), message: z.string().max(4000).optional() })).mutation(({ ctx, input }) => createDocument({ ownerId: ctx.user.id, title: input.title, message: input.message, status: "draft" })),
+    create: protectedProcedure.input(z.object({ title: z.string().min(1).max(255), message: z.string().max(4000).optional(), intent: z.string().max(4000).optional(), firstRecipient: z.object({ name: z.string().min(1).max(255), email: z.string().email() }).optional() })).mutation(({ ctx, input }) => input.intent || input.firstRecipient ? createGuidedDocument({ ownerId: ctx.user.id, title: input.title, message: input.message, status: "draft", intent: input.intent, firstRecipient: input.firstRecipient }) : createDocument({ ownerId: ctx.user.id, title: input.title, message: input.message, status: "draft" })),
     attachFile: protectedProcedure.input(documentId.extend({ fileName: z.string().min(1).max(255), mimeType: z.literal("application/pdf"), dataBase64: z.string().min(1).max(35_000_000) })).mutation(async ({ ctx, input }) => {
       const bytes = Buffer.from(input.dataBase64, "base64");
       if (bytes.byteLength > 20_000_000) throw new Error("PDF files must be smaller than 20 MB");
@@ -53,7 +55,11 @@ export const appRouter = router({
     }),
     fields: protectedProcedure.input(documentId.extend({ fields: z.array(preparedField) })).mutation(({ ctx, input }) => saveDocumentFields(ctx.user.id, input.id, input.fields)),
     recipients: protectedProcedure.input(documentId.extend({ recipients: z.array(recipientInput).min(1) })).mutation(({ ctx, input }) => addRecipients(ctx.user.id, input.id, input.recipients)),
-    send: protectedProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })) })).mutation(({ ctx, input }) => sendDocument(ctx.user.id, input.id, input.message, input.recipients, input.fieldAssignments)),
+    send: protectedProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })), subscriptionSessionId: z.string().min(8) })).mutation(async ({ ctx, input }) => {
+      const subscription = await getSubscriptionCheckoutStatus({ sessionId: input.subscriptionSessionId, userId: ctx.user.id });
+      if (!subscription.active) throw new Error("An active Flowdocs subscription is required before sending documents");
+      return sendDocument(ctx.user.id, input.id, input.message, input.recipients, input.fieldAssignments);
+    }),
     void: protectedProcedure.input(documentId).mutation(({ ctx, input }) => updateDocumentStatus(ctx.user.id, input.id, "void", { actorName: "You", eventType: "voided", detail: "Document voided" })),
     resend: protectedProcedure.input(documentId).mutation(({ ctx, input }) => resendDocument(ctx.user.id, input.id)),
   }),
@@ -69,6 +75,10 @@ export const appRouter = router({
   team: router({
     list: protectedProcedure.query(({ ctx }) => listTeamMembers(ctx.user.id)),
     invite: protectedProcedure.input(z.object({ name: z.string().min(1).max(255), email: z.string().email(), role: z.enum(["admin", "member"]) })).mutation(({ ctx, input }) => inviteTeamMember(ctx.user.id, input)),
+  }),
+  subscriptions: router({
+    checkout: protectedProcedure.input(z.object({ documentId: z.number().int().positive().optional() })).mutation(({ ctx, input }) => createFlowdocsCheckout({ userId: ctx.user.id, email: ctx.user.email, name: ctx.user.name, origin: ctx.req.headers.origin, documentId: input.documentId })),
+    session: protectedProcedure.input(z.object({ sessionId: z.string().min(8) })).query(({ ctx, input }) => getSubscriptionCheckoutStatus({ sessionId: input.sessionId, userId: ctx.user.id })),
   }),
   signing: router({
     get: publicProcedure.input(z.object({ token: z.string().min(16).max(64) })).query(({ input }) => getSigningRequest(input.token)),
