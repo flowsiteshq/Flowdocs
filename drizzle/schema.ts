@@ -82,6 +82,18 @@ export const documentEvents = mysqlTable("documentEvents", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+export const notifications = mysqlTable("notifications", {
+  id: int("id").autoincrement().primaryKey(),
+  ownerId: int("ownerId").notNull(),
+  documentId: int("documentId"),
+  category: mysqlEnum("category", ["signing", "document", "workspace"]).notNull(),
+  title: varchar("title", { length: 255 }).notNull(),
+  detail: text("detail").notNull(),
+  destination: varchar("destination", { length: 512 }),
+  isRead: boolean("isRead").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
 export const documentTemplates = mysqlTable("documentTemplates", {
   id: int("id").autoincrement().primaryKey(),
   ownerId: int("ownerId").notNull(),

@@ -9,11 +9,13 @@ import {
   documentTemplates,
   InsertDocument,
   InsertUser,
+  notifications,
   teamMembers,
   users,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 import { storagePut } from "./storage";
+import { notificationForDocumentEvent } from "../shared/notificationProjection";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -93,12 +95,50 @@ export async function listDocumentsForOwner(ownerId: number) {
   return ownerDocuments.map(document => ({ ...document, recipients: recipients.filter(recipient => recipient.documentId === document.id) }));
 }
 
+type NotificationCategory = "signing" | "document" | "workspace";
+
+async function createFlowdocsNotification(ownerId: number, input: { documentId?: number; category: NotificationCategory; title: string; detail: string; destination?: string }) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.insert(notifications).values({ ownerId, documentId: input.documentId, category: input.category, title: input.title, detail: input.detail, destination: input.destination });
+  return createdRow<typeof notifications.$inferSelect>(notifications, Number(result[0].insertId));
+}
+
+export async function listNotificationsForOwner(ownerId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  let result = await db.select().from(notifications).where(eq(notifications.ownerId, ownerId)).orderBy(desc(notifications.createdAt));
+  if (result.length) return result;
+  const ownerDocuments = await db.select().from(documents).where(eq(documents.ownerId, ownerId));
+  if (!ownerDocuments.length) return [];
+  const events = await db.select().from(documentEvents).where(inArray(documentEvents.documentId, ownerDocuments.map(document => document.id))).orderBy(desc(documentEvents.createdAt));
+  if (!events.length) return [];
+  await db.insert(notifications).values(events.slice(0, 20).map(event => ({ ownerId, documentId: event.documentId, ...notificationForDocumentEvent(event, event.documentId) })));
+  result = await db.select().from(notifications).where(eq(notifications.ownerId, ownerId)).orderBy(desc(notifications.createdAt));
+  return result;
+}
+
+export async function markNotificationReadForOwner(ownerId: number, notificationId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  await db.update(notifications).set({ isRead: true }).where(and(eq(notifications.id, notificationId), eq(notifications.ownerId, ownerId)));
+  return (await db.select().from(notifications).where(and(eq(notifications.id, notificationId), eq(notifications.ownerId, ownerId))).limit(1))[0];
+}
+
+export async function markAllNotificationsReadForOwner(ownerId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  await db.update(notifications).set({ isRead: true }).where(eq(notifications.ownerId, ownerId));
+  return listNotificationsForOwner(ownerId);
+}
+
 export async function createDocument(input: InsertDocument) {
   const db = await getDb();
   if (!db) return undefined;
   const result = await db.insert(documents).values(input);
   const documentId = Number(result[0].insertId);
   await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "created", detail: "Document created" });
+  await createFlowdocsNotification(input.ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "created", detail: "Document created" }, documentId) });
   return createdRow<typeof documents.$inferSelect>(documents, documentId);
 }
 
@@ -136,6 +176,7 @@ export async function updateDocumentStatus(ownerId: number, documentId: number, 
   if (!existing) return undefined;
   await db.update(documents).set({ status, sentAt: status === "pending" ? new Date() : existing.document.sentAt, completedAt: status === "completed" ? new Date() : existing.document.completedAt }).where(eq(documents.id, documentId));
   await db.insert(documentEvents).values({ documentId, actorName: event.actorName, eventType: event.eventType, detail: event.detail });
+  await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent(event, documentId) });
   return getDocumentDetail(ownerId, documentId);
 }
 
@@ -145,6 +186,7 @@ export async function resendDocument(ownerId: number, documentId: number) {
   const existing = await getDocumentDetail(ownerId, documentId);
   if (!existing) return undefined;
   await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "resent", detail: "Signature request resent to outstanding recipients" });
+  await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "resent", detail: "Signature request resent to outstanding recipients" }, documentId) });
   return getDocumentDetail(ownerId, documentId);
 }
 
@@ -155,6 +197,7 @@ export async function attachDocumentFile(ownerId: number, documentId: number, fi
   if (!existing) return undefined;
   await db.update(documents).set(file).where(eq(documents.id, documentId));
   await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "file_uploaded", detail: "Document PDF uploaded" });
+  await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "file_uploaded", detail: "Document PDF uploaded" }, documentId) });
   return getDocumentDetail(ownerId, documentId);
 }
 
@@ -166,6 +209,7 @@ export async function saveDocumentFields(ownerId: number, documentId: number, fi
   await db.delete(documentFields).where(eq(documentFields.documentId, documentId));
   if (fields.length) await db.insert(documentFields).values(fields.map(field => ({ ...field, documentId })));
   await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "fields_updated", detail: `${fields.length} signing field${fields.length === 1 ? "" : "s"} prepared` });
+  await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "fields_updated", detail: `${fields.length} signing field${fields.length === 1 ? "" : "s"} prepared` }, documentId) });
   return db.select().from(documentFields).where(eq(documentFields.documentId, documentId));
 }
 
@@ -179,6 +223,7 @@ export async function addRecipients(ownerId: number, documentId: number, recipie
   const savedRecipients = await db.select().from(documentRecipients).where(eq(documentRecipients.documentId, documentId)).orderBy(asc(documentRecipients.signingOrder));
   if (savedRecipients[0]) await db.update(documentFields).set({ recipientId: savedRecipients[0].id }).where(eq(documentFields.documentId, documentId));
   await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "recipients_updated", detail: `${recipients.length} recipient${recipients.length === 1 ? "" : "s"} configured` });
+  await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "recipients_updated", detail: `${recipients.length} recipient${recipients.length === 1 ? "" : "s"} configured` }, documentId) });
   return savedRecipients;
 }
 
@@ -204,6 +249,7 @@ export async function sendDocument(ownerId: number, documentId: number, message:
   if (!document) return undefined;
   await db.update(documents).set({ status: "pending", message, sentAt: new Date() }).where(eq(documents.id, documentId));
   await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "sent", detail: message ? `Signature request sent — message: ${message}` : "Signature request sent" });
+  await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "sent", detail: message ? `Signature request sent — message: ${message}` : "Signature request sent" }, documentId) });
   return getDocumentDetail(ownerId, documentId);
 }
 
@@ -284,6 +330,7 @@ export async function setRecipientSignatureArtifact(signingToken: string, signat
   if (!request) return undefined;
   await db.update(documentRecipients).set({ signatureKey: signature.key, signatureUrl: signature.url }).where(eq(documentRecipients.id, request.recipient.id));
   await db.insert(documentEvents).values({ documentId: request.document.id, recipientId: request.recipient.id, actorName: request.recipient.name, eventType: "signature_uploaded", detail: "Signature image uploaded" });
+  await createFlowdocsNotification(request.document.ownerId, { documentId: request.document.id, ...notificationForDocumentEvent({ eventType: "signature_uploaded", detail: `${request.recipient.name} uploaded a signature image` }, request.document.id) });
   return getSigningRequest(signingToken);
 }
 
@@ -305,6 +352,7 @@ export async function completeSigningRequest(signingToken: string, signatureValu
   }
   await db.update(documentRecipients).set({ status: "signed", signedAt: new Date() }).where(eq(documentRecipients.id, recipient.id));
   await db.insert(documentEvents).values({ documentId: document.id, recipientId: recipient.id, actorName: recipient.name, eventType: "signed", detail: "Document signed" });
+  await createFlowdocsNotification(document.ownerId, { documentId: document.id, ...notificationForDocumentEvent({ eventType: "signed", detail: `${recipient.name} completed their signature` }, document.id) });
   const outstanding = await db.select().from(documentRecipients).where(eq(documentRecipients.documentId, document.id));
   if (outstanding.every(current => current.status === "signed")) {
     const allFields = await db.select().from(documentFields).where(eq(documentFields.documentId, document.id));
@@ -321,6 +369,7 @@ export async function completeSigningRequest(signingToken: string, signatureValu
     const completion = await storagePut(`${document.ownerId}/documents/${document.id}/completed-signed-record.pdf`, completionPdf(evidence), "application/pdf");
     await db.update(documents).set({ status: "completed", completedAt: new Date(), completionKey: completion.key, completionUrl: completion.url }).where(eq(documents.id, document.id));
     await db.insert(documentEvents).values({ documentId: document.id, actorName: "Flowdocs", eventType: "completed", detail: "All recipients have completed signing" });
+    await createFlowdocsNotification(document.ownerId, { documentId: document.id, ...notificationForDocumentEvent({ eventType: "completed", detail: "All recipients have completed signing" }, document.id) });
   }
   return getSigningRequest(signingToken);
 }

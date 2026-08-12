@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
-import { ArrowRight, BellRing, BookOpenText, CheckCircle2, CircleHelp, FileCheck2, Landmark, LockKeyhole, Settings2, ShieldCheck, Workflow } from "lucide-react";
+import { ArrowRight, BookOpenText, CheckCircle2, CircleHelp, FileCheck2, Landmark, LockKeyhole, Settings2, ShieldCheck, Workflow } from "lucide-react";
 import { useLocation } from "wouter";
+import NotificationsInbox from "./NotificationsInbox";
 import "./subject-pages.css";
 
 function PublicNav() {
@@ -46,8 +47,7 @@ export function HelpCenterPage() {
 }
 
 export function NotificationsPage() {
-  const [, setLocation] = useLocation();
-  return <div className="workspace-subject"><div className="subject-workspace-heading"><div><p className="eyebrow">NOTIFICATIONS</p><h1>Keep important workflow changes in view.</h1><p>Document sends, recipient actions, and completion events are organized here for quick review.</p></div><span className="subject-workspace-icon"><BellRing size={24} /></span></div><div className="workspace-subject-grid"><article><span>01</span><h2>Document events</h2><p>Track sends, views, signatures, and completed records.</p><button onClick={() => setLocation("/activity")}>Open document events <ArrowRight size={14} /></button></article><article><span>02</span><h2>Recipient changes</h2><p>See recipient and routing updates as they happen.</p><button onClick={() => setLocation("/contacts")}>Open recipient changes <ArrowRight size={14} /></button></article><article><span>03</span><h2>Workspace notices</h2><p>Review account and subscription-related notices.</p><button onClick={() => setLocation("/settings")}>Open workspace notices <ArrowRight size={14} /></button></article></div><WorkspaceNote /></div>;
+  return <NotificationsInbox />;
 }
 
 export function ActivityPage() {

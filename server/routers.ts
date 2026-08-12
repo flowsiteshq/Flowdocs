@@ -16,8 +16,11 @@ import {
   inviteTeamMember,
   listContacts,
   listDocumentsForOwner,
+  listNotificationsForOwner,
   listTeamMembers,
   listTemplates,
+  markAllNotificationsReadForOwner,
+  markNotificationReadForOwner,
   resendDocument,
   saveTemplate,
   saveDocumentFields,
@@ -75,6 +78,11 @@ export const appRouter = router({
   team: router({
     list: protectedProcedure.query(({ ctx }) => listTeamMembers(ctx.user.id)),
     invite: protectedProcedure.input(z.object({ name: z.string().min(1).max(255), email: z.string().email(), role: z.enum(["admin", "member"]) })).mutation(({ ctx, input }) => inviteTeamMember(ctx.user.id, input)),
+  }),
+  notifications: router({
+    list: protectedProcedure.query(({ ctx }) => listNotificationsForOwner(ctx.user.id)),
+    markRead: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ ctx, input }) => markNotificationReadForOwner(ctx.user.id, input.id)),
+    markAllRead: protectedProcedure.mutation(({ ctx }) => markAllNotificationsReadForOwner(ctx.user.id)),
   }),
   subscriptions: router({
     checkout: protectedProcedure.input(z.object({ documentId: z.number().int().positive().optional() })).mutation(({ ctx, input }) => createFlowdocsCheckout({ userId: ctx.user.id, email: ctx.user.email, name: ctx.user.name, origin: ctx.req.headers.origin, documentId: input.documentId })),

@@ -75,3 +75,18 @@
 - [x] Verify subject-specific navigation and responsive route behavior across desktop and mobile.
 - [x] Replace shared public and workspace subject page renderers with dedicated component implementations per subject route.
 - [x] Verify `/workflow` and `/security` at mobile size and confirm public and workspace navigation actions reach their dedicated routes.
+- [x] Build an interactive Notifications inbox with unread badges, event categories, and document context.
+- [x] Add filtering, unread-only mode, per-item read controls, and a mark-all-read action.
+- [x] Add responsive activity-inbox presentation and automated coverage for filter and read-state rules.
+- [x] Verify the interactive inbox at desktop and mobile breakpoints.
+- [x] Add persistent workspace notification records backed by Flowdocs document activity and user read state.
+- [x] Connect inbox filters, unread badge, per-item read, and mark-all-read controls to tRPC queries and mutations.
+- [x] Add loading, empty, and error states for the persisted notification inbox.
+- [x] Record signature upload, recipient signature completion, and final document completion in persistent notification records.
+- [x] Validate that new signing activity is projected into the persisted notifications inbox.
+- [x] Add integration coverage that asserts persisted signing notification entries are returned through the notifications list path.
+- [x] Verify generated signing event entries are presented by the inbox at desktop and mobile breakpoints.
+- [ ] Verify actual persisted signing activity in the Flowdocs inbox and exercise unread filters, mark-read controls, and document-open actions.
+- [ ] Configure the Flowdocs GitHub remote and push the current application source to github.com/flowsiteshq/Flowdocs.
+- [ ] Replace the invalid GitHub authorization through a secure connector or credential flow before repository push.
+- [ ] Exercise persisted inbox interactions and document navigation at desktop and mobile breakpoints.
