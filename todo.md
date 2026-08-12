@@ -70,3 +70,8 @@
 - [x] Add deterministic tests for all timed Flowdocs intake transitions and their next-question reveal.
 - [x] Document the verified live processing behavior separately from static preview-state screenshots.
 - [x] Move intake transition coverage into the active server test suite and confirm it executes in the standard test command.
+- [x] Audit all Flowdocs subjects and map each one to a dedicated page route.
+- [x] Add or refine dedicated pages for any subject currently represented by a generic or shared view.
+- [x] Verify subject-specific navigation and responsive route behavior across desktop and mobile.
+- [x] Replace shared public and workspace subject page renderers with dedicated component implementations per subject route.
+- [x] Verify `/workflow` and `/security` at mobile size and confirm public and workspace navigation actions reach their dedicated routes.

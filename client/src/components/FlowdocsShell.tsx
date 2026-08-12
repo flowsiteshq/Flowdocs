@@ -13,6 +13,7 @@ import {
   Menu,
   Plus,
   UsersRound,
+  Settings2,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -25,6 +26,7 @@ const navItems = [
   { label: "Templates", path: "/templates", icon: FolderKanban },
   { label: "Contacts", path: "/contacts", icon: BookOpenText },
   { label: "Team", path: "/team", icon: UsersRound },
+  { label: "Settings", path: "/settings", icon: Settings2 },
 ];
 
 export function FlowMark({ inverse = false }: { inverse?: boolean }) {
@@ -69,7 +71,8 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
     );
   }
 
-  const activeLabel = navItems.find((item) => location.startsWith(item.path))?.label ?? "Workspace";
+  const utilityLabels: Record<string, string> = { "/help": "Guides & resources", "/notifications": "Notifications", "/activity": "Activity" };
+  const activeLabel = navItems.find((item) => location.startsWith(item.path))?.label ?? utilityLabels[location] ?? "Workspace";
   const navigate = (path: string) => { setLocation(path); setMenuOpen(false); };
 
   return (
@@ -86,8 +89,8 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="help-box"><span>FLOWDOCS SUPPORT</span><button onClick={() => navigate("/templates")}>Guides & resources <span>→</span></button></div>
-          <button className="profile-summary" onClick={() => navigate("/team")}>
+          <div className="help-box"><span>FLOWDOCS SUPPORT</span><button onClick={() => navigate("/help")}>Guides & resources <span>→</span></button></div>
+          <button className="profile-summary" onClick={() => navigate("/settings")}>
             <Avatar><AvatarFallback>{user.name?.slice(0, 2).toUpperCase() ?? "FD"}</AvatarFallback></Avatar>
             <span><strong>{user.name ?? "Flowdocs user"}</strong><small>Workspace member</small></span><ChevronDown size={14} />
           </button>
@@ -97,7 +100,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
       <section className="app-content">
         <header className="app-topbar">
           <div className="topbar-title"><button className="mobile-menu-button" onClick={() => setMenuOpen(true)}><Menu size={19} /></button><span className="eyebrow">FLOWDOCS</span><span className="topbar-slash">/</span><strong>{activeLabel}</strong></div>
-          <div className="topbar-actions"><button className="icon-button" aria-label="Notifications"><Bell size={18} /><span className="notification-dot" /></button><Avatar className="top-avatar"><AvatarFallback>{user.name?.slice(0, 2).toUpperCase() ?? "FD"}</AvatarFallback></Avatar></div>
+          <div className="topbar-actions"><button className="icon-button" aria-label="Notifications" onClick={() => navigate("/notifications")}><Bell size={18} /><span className="notification-dot" /></button><Avatar className="top-avatar"><AvatarFallback>{user.name?.slice(0, 2).toUpperCase() ?? "FD"}</AvatarFallback></Avatar></div>
         </header>
         <main className="workspace-content">{children}</main>
       </section>

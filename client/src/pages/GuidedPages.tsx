@@ -81,3 +81,7 @@ export function LegalPage({ type }: { type: keyof typeof legalCopy }) {
   const page = legalCopy[type];
   return <div className="legal-page"><header className="legal-header"><FlowMark /><nav><button onClick={() => setLocation("/")}>Home</button><button onClick={() => setLocation("/start")}>Start a document</button></nav></header><main><p className="eyebrow">{page.label}</p><h1>{page.title}</h1><p className="legal-intro">{page.intro}</p><div className="legal-rule" />{page.sections.map(([heading, body], index) => <section key={heading}><span>{String(index + 1).padStart(2, "0")}</span><div><h2>{heading}</h2><p>{body}</p></div></section>)}</main><footer><span>© {new Date().getFullYear()} Flowdocs</span><div><button onClick={() => setLocation("/terms")}>Terms</button><button onClick={() => setLocation("/privacy")}>Privacy</button><button onClick={() => setLocation("/support")}>Contact support</button></div></footer></div>;
 }
+
+export function TermsPage() { return <LegalPage type="terms" />; }
+export function PrivacyPage() { return <LegalPage type="privacy" />; }
+export function SupportPage() { return <LegalPage type="support" />; }
