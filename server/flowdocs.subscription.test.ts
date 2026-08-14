@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hasVerifiedSubscriptionSession, subscriptionGateMessage } from "../shared/subscription";
 import { subscriptionUpgradePath } from "../shared/subscription";
-import { isActiveSubscriptionStatus } from "./stripe";
+import { checkoutReturnUrls, isActiveSubscriptionStatus } from "./stripe";
 
 describe("Flowdocs subscription gate", () => {
   it("requires a verified checkout session token before sending", () => {
@@ -24,5 +24,10 @@ describe("Flowdocs subscription gate", () => {
     expect(isActiveSubscriptionStatus("paid", "trialing")).toBe(true);
     expect(isActiveSubscriptionStatus("unpaid", "active")).toBe(false);
     expect(isActiveSubscriptionStatus("paid", "incomplete")).toBe(false);
+  });
+
+  it("builds valid cancellation return URLs with and without a document identifier", () => {
+    expect(checkoutReturnUrls("https://flowdocs.test").cancelUrl).toBe("https://flowdocs.test/upgrade?checkout=cancelled");
+    expect(checkoutReturnUrls("https://flowdocs.test", 42).cancelUrl).toBe("https://flowdocs.test/upgrade?checkout=cancelled&document=42");
   });
 });

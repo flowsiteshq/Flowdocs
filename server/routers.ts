@@ -89,7 +89,7 @@ export const appRouter = router({
     session: protectedProcedure.input(z.object({ sessionId: z.string().min(8) })).query(({ ctx, input }) => getSubscriptionCheckoutStatus({ sessionId: input.sessionId, userId: ctx.user.id })),
   }),
   signing: router({
-    get: publicProcedure.input(z.object({ token: z.string().min(16).max(64) })).query(({ input }) => getSigningRequest(input.token)),
+    get: publicProcedure.input(z.object({ token: z.string().min(16).max(64) })).query(async ({ input }) => (await getSigningRequest(input.token)) ?? null),
     uploadSignature: publicProcedure.input(z.object({ token: z.string().min(16).max(64), fileName: z.string().min(1).max(255), mimeType: z.enum(["image/png", "image/jpeg"]), dataBase64: z.string().min(1).max(10_000_000) })).mutation(async ({ input }) => {
       const request = await getSigningRequest(input.token);
       if (!request) throw new Error("Signing request not found");

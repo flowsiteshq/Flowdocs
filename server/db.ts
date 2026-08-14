@@ -16,6 +16,7 @@ import {
 import { ENV } from "./_core/env";
 import { storagePut } from "./storage";
 import { notificationForDocumentEvent } from "../shared/notificationProjection";
+import { fieldAssignmentError, recipientRoutingError } from "../shared/flowdocs";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -149,6 +150,7 @@ export async function createGuidedDocument(input: InsertDocument & { intent?: st
   if (!db) return document;
   if (input.intent?.trim()) {
     await db.insert(documentEvents).values({ documentId: document.id, actorName: "You", eventType: "brief_captured", detail: `Document brief captured: ${input.intent.trim()}` });
+    await createFlowdocsNotification(input.ownerId, { documentId: document.id, ...notificationForDocumentEvent({ eventType: "brief_captured", detail: "Document brief captured" }, document.id) });
   }
   if (input.firstRecipient) {
     await addRecipients(input.ownerId, document.id, [{ ...input.firstRecipient, signingOrder: 1 }]);
@@ -218,6 +220,8 @@ export async function addRecipients(ownerId: number, documentId: number, recipie
   if (!db) return [];
   const existing = await getDocumentDetail(ownerId, documentId);
   if (!existing) return [];
+  const routingError = recipientRoutingError(recipients);
+  if (routingError) throw new Error(routingError);
   await db.delete(documentRecipients).where(eq(documentRecipients.documentId, documentId));
   if (recipients.length) await db.insert(documentRecipients).values(recipients.map(recipient => ({ ...recipient, documentId, signingToken: crypto.randomUUID().replace(/-/g, "") })));
   const savedRecipients = await db.select().from(documentRecipients).where(eq(documentRecipients.documentId, documentId)).orderBy(asc(documentRecipients.signingOrder));
@@ -233,6 +237,8 @@ export async function assignDocumentFields(ownerId: number, documentId: number, 
   const document = await getDocumentDetail(ownerId, documentId);
   if (!document) return [];
   const recipientByOrder = new Map(document.recipients.map(recipient => [recipient.signingOrder, recipient.id]));
+  const assignmentError = fieldAssignmentError(document.fields.map(field => field.id), assignments, Array.from(recipientByOrder.keys()));
+  if (assignmentError) throw new Error(assignmentError);
   for (const assignment of assignments) {
     const recipientId = recipientByOrder.get(assignment.signingOrder);
     if (recipientId) await db.update(documentFields).set({ recipientId }).where(and(eq(documentFields.id, assignment.fieldId), eq(documentFields.documentId, documentId)));
@@ -243,6 +249,11 @@ export async function assignDocumentFields(ownerId: number, documentId: number, 
 export async function sendDocument(ownerId: number, documentId: number, message: string | undefined, recipients: Array<{ name: string; email: string; signingOrder: number }>, fieldAssignments: Array<{ fieldId: number; signingOrder: number }>) {
   const db = await getDb();
   if (!db) return undefined;
+  const existing = await getDocumentDetail(ownerId, documentId);
+  if (!existing) return undefined;
+  if (!existing.document.fileUrl) throw new Error("Attach a source PDF before sending this document");
+  if (!existing.fields.length) throw new Error("Add at least one required field before sending this document");
+  if (existing.document.status !== "draft") throw new Error("Only a draft document can be sent; use resend for an existing request");
   await addRecipients(ownerId, documentId, recipients);
   await assignDocumentFields(ownerId, documentId, fieldAssignments);
   const document = await getDocumentDetail(ownerId, documentId);
@@ -338,7 +349,9 @@ export async function completeSigningRequest(signingToken: string, signatureValu
   const db = await getDb();
   if (!db) return undefined;
   const request = await getSigningRequest(signingToken);
-  if (!request || request.recipient.status === "signed") return request;
+  if (!request) return undefined;
+  if (request.recipient.status === "signed") throw new Error("This signing request has already been completed");
+  if (request.document.status !== "pending") throw new Error("This signing request is no longer active");
   const { document, recipient } = request;
   const assignedFields = await db.select().from(documentFields).where(and(eq(documentFields.documentId, document.id), eq(documentFields.recipientId, recipient.id)));
   const values = new Map(fieldValues.map(field => [field.id, field.value.trim()]));

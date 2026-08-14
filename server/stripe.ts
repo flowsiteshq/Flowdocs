@@ -16,10 +16,17 @@ export function isActiveSubscriptionStatus(paymentStatus: string, subscriptionSt
   return paymentStatus === "paid" && (subscriptionStatus === "active" || subscriptionStatus === "trialing");
 }
 
+export function checkoutReturnUrls(origin: string, documentId?: number) {
+  const documentParam = documentId ? `&document=${documentId}` : "";
+  const cancelQuery = new URLSearchParams({ checkout: "cancelled" });
+  if (documentId) cancelQuery.set("document", String(documentId));
+  return { successUrl: `${origin}/subscription/success?session_id={CHECKOUT_SESSION_ID}${documentParam}`, cancelUrl: `${origin}/upgrade?${cancelQuery.toString()}` };
+}
+
 export async function createFlowdocsCheckout(input: { userId: number; email?: string | null; name?: string | null; origin?: string; documentId?: number }) {
   const stripe = getStripe();
   const origin = safeOrigin(input.origin);
-  const documentParam = input.documentId ? `&document=${input.documentId}` : "";
+  const urls = checkoutReturnUrls(origin, input.documentId);
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
     payment_method_types: ["card"],
@@ -41,8 +48,8 @@ export async function createFlowdocsCheckout(input: { userId: number; email?: st
       customer_name: input.name ?? "",
       document_id: input.documentId ? String(input.documentId) : "",
     },
-    success_url: `${origin}/subscription/success?session_id={CHECKOUT_SESSION_ID}${documentParam}`,
-    cancel_url: `${origin}/upgrade${input.documentId ? `?document=${input.documentId}` : ""}&checkout=cancelled`,
+    success_url: urls.successUrl,
+    cancel_url: urls.cancelUrl,
   });
   if (!session.url) throw new Error("Stripe did not return a checkout URL");
   return { url: session.url };

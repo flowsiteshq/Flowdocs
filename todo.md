@@ -87,6 +87,52 @@
 - [x] Add integration coverage that asserts persisted signing notification entries are returned through the notifications list path.
 - [x] Verify generated signing event entries are presented by the inbox at desktop and mobile breakpoints.
 - [ ] Verify actual persisted signing activity in the Flowdocs inbox and exercise unread filters, mark-read controls, and document-open actions.
-- [ ] Configure the Flowdocs GitHub remote and push the current application source to github.com/flowsiteshq/Flowdocs.
-- [ ] Replace the invalid GitHub authorization through a secure connector or credential flow before repository push.
+- [x] Configure the Flowdocs GitHub remote and push the current application source to github.com/flowsiteshq/Flowdocs.
+- [x] Replace the invalid GitHub authorization through a secure connector or credential flow before repository push.
+- [x] Remove temporary local GitHub credentials used for the push and confirm no plaintext token remains stored.
+- [x] Document the completed non-connector authentication path used for the authorized GitHub push.
+- [x] Verify standard Git credential stores are absent and confirm the non-sensitive GitHub push record exists.
+- [ ] Define and execute acceptance checks for authentication, onboarding, preparation, routing, signing, subscription gating, notifications, and navigation.
+- [ ] Resolve reproducible core-flow defects and add focused automated coverage for the corrected paths.
+- [ ] Verify desktop/mobile presentation, keyboard accessibility, error states, and publish-ready functional behavior.
+- [x] Preserve distinct recipient assignments for “sign in any order” workflows and validate field routing server-side.
+- [x] Block sending until a source PDF, prepared fields, valid recipients, and complete field assignments are present.
+- [x] Add pointer-based drawing support for mobile signature capture and prevent repeated signing completion.
+- [x] Correct the Stripe checkout cancellation return URL when no document identifier is present.
+- [x] Surface true recipient statuses and voided document filtering in persisted document views.
+- [x] Provide a helpful direct-route fallback for the core send workflow when no document identifier is supplied.
+- [x] Return a stable null response for unavailable signing tokens so public signing links render their intended unavailable state without client query errors.
+- [x] Re-run the invalid signing-link route with isolated runtime logs and confirm no client query-data errors are produced.
 - [ ] Exercise persisted inbox interactions and document navigation at desktop and mobile breakpoints.
+- [ ] Audit and remove Manus OAuth dependencies from the Flowdocs sign-in path.
+- [x] Implement Google OAuth sign-in, callback handling, protected sessions, and user upsert behavior.
+- [ ] Configure secure Google OAuth credentials and authorized redirect URIs for the Flowdocs domain.
+- [ ] Verify Google sign-in, protected routes, logout, and error states on desktop and mobile.
+- [ ] Create a Google Cloud Web OAuth client under help@flow-sites.com and securely provide its client ID and client secret.
+- [x] Access Google Cloud Console as help@flow-sites.com and create the Flowdocs OAuth web client if the account session is available.
+- [ ] Securely enter the newly created Google OAuth client ID and client secret through the project credential store without recording them in source files.
+- [x] Configure Google OAuth test-user access for help@flow-sites.com and document the testing-only access limitation.
+- [ ] Retrieve the created Google OAuth client credentials from the active Google Cloud session and store them through the project’s secure credential configuration.
+- [ ] Retrieve the active Flowdocs OAuth client ID and newly generated secret from Google Cloud and use them only for secure runtime configuration.
+- [ ] Bind a custom Flowdocs domain under flow-sites.com and replace the temporary Manus-hosted Google OAuth callback URL.
+- [ ] Update Google OAuth client redirect settings to the custom Flowdocs domain and remove the temporary Manus-hosted callback.
+- [ ] Remove remaining Manus identity dependencies from Flowdocs authentication and verify independent Google sign-in.
+- [ ] Bind myflowdoc.com as the Flowdocs custom domain and configure https://myflowdoc.com/api/auth/google/callback as the Google OAuth redirect URI.
+- [x] Complete Google Cloud OAuth client and test-user configuration directly, requesting user action only for external myflowdoc.com DNS ownership proof.
+- [ ] Store GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET through the secure project credential store and verify runtime configuration detection.
+- [ ] Document Google OAuth testing-mode restrictions and the configured test-user access in GOOGLE_OAUTH_SETUP.md.
+- [ ] Bind myflowdoc.com, confirm DNS propagation, and verify the independent Google OAuth callback at the custom domain.
+- [ ] Remove remaining Manus-auth-specific client assumptions and run live desktop and mobile Google sign-in, logout, and protected-route checks.
+- [ ] Recover the active Google Cloud OAuth configuration, validate its callback and test-user settings, and resolve all application issues possible without domain-registrar access.
+- [ ] Resolve the verified `Google sign-in is not configured` runtime response by securely populating the required Google OAuth client credentials.
+- [ ] Store the provided Google client secret in secure runtime configuration and validate the Google authorization start route.
+- [ ] Replace the current GoDaddy-hosted myflowdoc.com destination with the Flowdocs custom-domain binding so Google OAuth can return to the application.
+- [ ] Resolve the stuck GoDaddy sign-in redirect or identify an alternate authenticated path to manage myflowdoc.com DNS.
+- [x] Remove the forced sign-in loop from public Flowdocs entry points and allow the prompt-led onboarding journey without authentication.
+- [x] Require Google sign-in only when creating a protected workspace document, accessing account data, or sending for signature.
+- [x] Verify public access, protected-action handoff, and responsive behavior without the obstructive sign-in screen.
+- [ ] Bind myflowdoc.com to Flowdocs hosting and verify the independent Google OAuth callback completes successfully.
+- [ ] Run a live public intake to Google sign-in to resumed-brief to protected preparation/send workflow check at desktop and mobile breakpoints.
+- [ ] Document the verified protected-action handoff results after the custom-domain callback is live.
+- [ ] Push the corrected public-onboarding source to the deployment repository and redeploy the stale Railway Flowdocs service.
+- [ ] Verify the Railway `/start` route no longer renders the forced sign-in gate.
