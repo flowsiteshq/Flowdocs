@@ -21,6 +21,11 @@ export const users = mysqlTable("users", {
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
 });
 
+export const ownerCredentials = mysqlTable("ownerCredentials", {
+  userId: int("userId").primaryKey().notNull(),
+  passwordHash: varchar("passwordHash", { length: 255 }).notNull(),
+});
+
 export const documents = mysqlTable("documents", {
   id: int("id").autoincrement().primaryKey(),
   ownerId: int("ownerId").notNull(),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PDFDocument } from "pdf-lib";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
@@ -30,6 +31,8 @@ import {
 } from "./db";
 import { storagePut } from "./storage";
 import { createFlowdocsCheckout, getSubscriptionCheckoutStatus } from "./stripe";
+import { deliverSignatureRequests } from "./email";
+import { isOwnerTestAccount } from "./ownerTest";
 
 const documentId = z.object({ id: z.number().int().positive() });
 const preparedField = z.object({ fieldType: z.enum(["signature", "initials", "date", "text"]), label: z.string().min(1).max(255), isRequired: z.boolean(), page: z.number().int().positive(), x: z.number().int().nonnegative(), y: z.number().int().nonnegative(), width: z.number().int().positive(), height: z.number().int().positive() });
@@ -55,19 +58,33 @@ export const appRouter = router({
       const bytes = Buffer.from(input.dataBase64, "base64");
       if (!bytes.subarray(0, 5).equals(Buffer.from("%PDF-"))) throw new Error("Upload a valid PDF file");
       if (bytes.byteLength > 20_000_000) throw new Error("PDF files must be smaller than 20 MB");
+      let pageCount: number;
+      try { pageCount = (await PDFDocument.load(bytes)).getPageCount(); } catch { throw new Error("Upload an unencrypted, valid PDF file"); }
+      if (!pageCount || pageCount > 250) throw new Error("PDF must have between 1 and 250 pages");
       const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
       const stored = await storagePut(`${ctx.user.id}/documents/${input.id}/${safeName}`, bytes, input.mimeType);
-      return attachDocumentFile(ctx.user.id, input.id, { fileKey: stored.key, fileUrl: stored.url });
+      return attachDocumentFile(ctx.user.id, input.id, { fileKey: stored.key, fileUrl: stored.url, pageCount });
     }),
     fields: protectedProcedure.input(documentId.extend({ fields: z.array(preparedField) })).mutation(({ ctx, input }) => saveDocumentFields(ctx.user.id, input.id, input.fields)),
     recipients: protectedProcedure.input(documentId.extend({ recipients: z.array(recipientInput).min(1) })).mutation(({ ctx, input }) => addRecipients(ctx.user.id, input.id, input.recipients)),
-    send: protectedProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })), subscriptionSessionId: z.string().min(8) })).mutation(async ({ ctx, input }) => {
-      const subscription = await getSubscriptionCheckoutStatus({ sessionId: input.subscriptionSessionId, userId: ctx.user.id });
-      if (!subscription.active) throw new Error("An active Flowdocs subscription is required before sending documents");
-      return sendDocument(ctx.user.id, input.id, input.message, input.recipients, input.fieldAssignments);
+    send: protectedProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })), subscriptionSessionId: z.string().max(500).optional() })).mutation(async ({ ctx, input }) => {
+      if (!isOwnerTestAccount(ctx.user)) {
+        if (!input.subscriptionSessionId) throw new Error("An active Flowdocs subscription is required before sending documents");
+        const subscription = await getSubscriptionCheckoutStatus({ sessionId: input.subscriptionSessionId, userId: ctx.user.id });
+        if (!subscription.active) throw new Error("An active Flowdocs subscription is required before sending documents");
+      }
+      const detail = await sendDocument(ctx.user.id, input.id, input.message, input.recipients, input.fieldAssignments);
+      if (!detail) throw new Error("Document not found");
+      const delivery = await deliverSignatureRequests(detail.document, detail.recipients);
+      return { ...detail, delivery };
     }),
     void: protectedProcedure.input(documentId).mutation(({ ctx, input }) => updateDocumentStatus(ctx.user.id, input.id, "void", { actorName: "You", eventType: "voided", detail: "Document voided" })),
-    resend: protectedProcedure.input(documentId).mutation(({ ctx, input }) => resendDocument(ctx.user.id, input.id)),
+    resend: protectedProcedure.input(documentId).mutation(async ({ ctx, input }) => {
+      const detail = await resendDocument(ctx.user.id, input.id);
+      if (!detail) throw new Error("Document not found");
+      const delivery = await deliverSignatureRequests(detail.document, detail.recipients);
+      return { ...detail, delivery };
+    }),
   }),
   templates: router({
     list: protectedProcedure.query(({ ctx }) => listTemplates(ctx.user.id)),
@@ -89,6 +106,7 @@ export const appRouter = router({
   }),
   subscriptions: router({
     checkout: protectedProcedure.input(z.object({ documentId: z.number().int().positive().optional() })).mutation(({ ctx, input }) => createFlowdocsCheckout({ userId: ctx.user.id, email: ctx.user.email, name: ctx.user.name, origin: ctx.req.headers.origin, documentId: input.documentId })),
+    ownerTest: protectedProcedure.query(({ ctx }) => isOwnerTestAccount(ctx.user)),
     session: protectedProcedure.input(z.object({ sessionId: z.string().min(8) })).query(({ ctx, input }) => getSubscriptionCheckoutStatus({ sessionId: input.sessionId, userId: ctx.user.id })),
   }),
   signing: router({
@@ -101,12 +119,13 @@ export const appRouter = router({
       if (!request || request.document.status !== "pending" || request.recipient.status === "signed") throw new Error("Signing request not active");
       const bytes = Buffer.from(input.dataBase64, "base64");
       if (bytes.byteLength > 5_000_000) throw new Error("Signature images must be smaller than 5 MB");
+      try { const pdf = await PDFDocument.create(); if (input.mimeType === "image/png") await pdf.embedPng(bytes); else await pdf.embedJpg(bytes); } catch { throw new Error("Upload a valid PNG or JPG image"); }
       const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
       const stored = await storagePut(`${request.document.ownerId}/signatures/${request.recipient.id}/${safeName}`, bytes, input.mimeType);
       await setRecipientSignatureArtifact(input.token, stored);
       return stored;
     }),
-    complete: publicProcedure.input(z.object({ token: z.string().min(16).max(64), signatureValue: z.string().min(1).max(500), fieldValues: z.array(z.object({ id: z.number().int().positive(), value: z.string().max(4000) })) })).mutation(({ input }) => completeSigningRequest(input.token, input.signatureValue, input.fieldValues)),
+    complete: publicProcedure.input(z.object({ token: z.string().min(16).max(64), signatureValue: z.string().min(1).max(500), consent: z.literal(true), useImage: z.boolean().optional(), fieldValues: z.array(z.object({ id: z.number().int().positive(), value: z.string().max(4000) })) })).mutation(({ input }) => completeSigningRequest(input.token, input.signatureValue, input.fieldValues, input.useImage)),
   }),
 });
 

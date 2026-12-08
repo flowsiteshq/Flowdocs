@@ -64,7 +64,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
           <span className="eyebrow">FLOWDOCS WORKSPACE</span>
           <h1>Your documents, at your command.</h1>
           <p>Sign in to open your secure workspace, prepare documents, and manage every signature request.</p>
-          <Button className="flow-button flow-button-dark" onClick={() => startLogin(location)}>Continue with Google</Button>
+          <Button className="flow-button flow-button-dark" onClick={() => startLogin(location)}>Sign in to workspace</Button>
           <button className="text-link" onClick={() => setLocation("/")}>Return to the website</button>
         </div>
       </div>

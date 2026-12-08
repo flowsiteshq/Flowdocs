@@ -1,0 +1,18 @@
+import "dotenv/config";
+import mysql from "mysql2/promise";
+import { drizzle } from "drizzle-orm/mysql2";
+import { migrate } from "drizzle-orm/mysql2/migrator";
+import path from "node:path";
+
+async function run() {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is required for migrations");
+  const connection = await mysql.createConnection(url);
+  try {
+    const db = drizzle(connection);
+    await migrate(db, { migrationsFolder: path.resolve(process.cwd(), "drizzle") });
+    await connection.query("SELECT id FROM users LIMIT 1");
+    console.log("FlowDocs database migrations verified");
+  } finally { await connection.end(); }
+}
+run().catch(error => { console.error("Database migration failed", error instanceof Error ? error.message : "Unknown error"); process.exitCode = 1; });

@@ -4,11 +4,14 @@ import { createServer } from "http";
 import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
+import { registerOwnerAuth } from "./ownerAuth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { registerStripeWebhook } from "../stripe";
+import { getDb } from "../db";
+import { sql } from "drizzle-orm";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -31,13 +34,24 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 
 async function startServer() {
   const app = express();
+  app.set("trust proxy", 1);
+  app.use((_req, res, next) => { res.set("Referrer-Policy", "no-referrer"); next(); });
   const server = createServer(app);
+  app.get("/api/health", async (_req, res) => {
+    try {
+      const db = await getDb();
+      if (!db) throw new Error("Database not configured");
+      await db.execute(sql`SELECT id FROM users LIMIT 1`);
+      res.json({ status: "ok" });
+    } catch { res.status(503).json({ status: "unavailable" }); }
+  });
   registerStripeWebhook(app);
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   registerStorageProxy(app);
   registerOAuthRoutes(app);
+  registerOwnerAuth(app);
   // tRPC API
   app.use(
     "/api/trpc",
@@ -65,4 +79,4 @@ async function startServer() {
   });
 }
 
-startServer().catch(console.error);
+startServer().catch(error => { console.error(error); process.exitCode = 1; });

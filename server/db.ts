@@ -14,35 +14,12 @@ import {
   users,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
-import { storagePut } from "./storage";
+import { storagePut, storageRead } from "./storage";
+import { buildSignedPdf } from "./signedPdf";
 import { notificationForDocumentEvent } from "../shared/notificationProjection";
 import { fieldAssignmentError, recipientRoutingError } from "../shared/flowdocs";
 
 let _db: ReturnType<typeof drizzle> | null = null;
-
-function pdfEscape(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
-}
-
-function completionPdf(lines: string[]): Buffer {
-  const safeLines = lines.map(line => line.replace(/[\r\n]+/g, " ").slice(0, 120));
-  const operations = safeLines.map((line, index) => `BT /F1 ${index === 0 ? 18 : 10} Tf 50 ${760 - index * 18} Td (${pdfEscape(line)}) Tj ET`).join("\n");
-  const objects = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
-    `<< /Length ${Buffer.byteLength(operations)} >>\nstream\n${operations}\nendstream`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-  ];
-  let pdf = "%PDF-1.4\n";
-  const offsets = [0];
-  objects.forEach((object, index) => { offsets.push(Buffer.byteLength(pdf)); pdf += `${index + 1} 0 obj\n${object}\nendobj\n`; });
-  const xref = Buffer.byteLength(pdf);
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  offsets.slice(1).forEach(offset => { pdf += `${String(offset).padStart(10, "0")} 00000 n \n`; });
-  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
-  return Buffer.from(pdf);
-}
 
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
@@ -76,7 +53,7 @@ export async function upsertUser(user: InsertUser): Promise<void> {
     }
   }
   values.role = user.role ?? (user.openId === ENV.ownerOpenId ? "admin" : "user");
-  updateSet.role = values.role;
+  if (user.role !== undefined || user.openId === ENV.ownerOpenId) updateSet.role = values.role;
   await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet });
 }
 
@@ -187,12 +164,13 @@ export async function resendDocument(ownerId: number, documentId: number) {
   if (!db) return undefined;
   const existing = await getDocumentDetail(ownerId, documentId);
   if (!existing) return undefined;
-  await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "resent", detail: "Signature request resent to outstanding recipients" });
-  await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "resent", detail: "Signature request resent to outstanding recipients" }, documentId) });
+  if (existing.document.status !== "pending") throw new Error("Only pending requests can be resent");
+  await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "resent", detail: "Signature request delivery requested for outstanding recipients" });
+  await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "resent", detail: "Signature request delivery requested for outstanding recipients" }, documentId) });
   return getDocumentDetail(ownerId, documentId);
 }
 
-export async function attachDocumentFile(ownerId: number, documentId: number, file: { fileKey: string; fileUrl: string }) {
+export async function attachDocumentFile(ownerId: number, documentId: number, file: { fileKey: string; fileUrl: string; pageCount?: number }) {
   const db = await getDb();
   if (!db) return undefined;
   const existing = await getDocumentDetail(ownerId, documentId);
@@ -210,6 +188,7 @@ export async function saveDocumentFields(ownerId: number, documentId: number, fi
   const existing = await getDocumentDetail(ownerId, documentId);
   if (!existing) return [];
   if (existing.document.status !== "draft") throw new Error("Only draft documents can be edited");
+  if (fields.some(field => field.page < 1 || field.page > existing.document.pageCount || field.x > 100 || field.y > 100)) throw new Error("Field position is outside the source document");
   await db.delete(documentFields).where(eq(documentFields.documentId, documentId));
   if (fields.length) await db.insert(documentFields).values(fields.map(field => ({ ...field, documentId })));
   await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "fields_updated", detail: `${fields.length} signing field${fields.length === 1 ? "" : "s"} prepared` });
@@ -263,8 +242,8 @@ export async function sendDocument(ownerId: number, documentId: number, message:
   const document = await getDocumentDetail(ownerId, documentId);
   if (!document) return undefined;
   await db.update(documents).set({ status: "pending", message, sentAt: new Date() }).where(eq(documents.id, documentId));
-  await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "sent", detail: message ? `Signature request sent — message: ${message}` : "Signature request sent" });
-  await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "sent", detail: message ? `Signature request sent — message: ${message}` : "Signature request sent" }, documentId) });
+  await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "sent", detail: message ? `Signature request created — message: ${message}` : "Signature request created" });
+  await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "sent", detail: message ? `Signature request created — message: ${message}` : "Signature request created" }, documentId) });
   return getDocumentDetail(ownerId, documentId);
 }
 
@@ -366,44 +345,43 @@ export async function setRecipientSignatureArtifact(signingToken: string, signat
   return getSigningRequest(signingToken);
 }
 
-export async function completeSigningRequest(signingToken: string, signatureValue: string, fieldValues: Array<{ id: number; value: string }>) {
+export async function completeSigningRequest(signingToken: string, signatureValue: string, fieldValues: Array<{ id: number; value: string }>, useImage = false) {
   const db = await getDb();
-  if (!db) return undefined;
-  const request = await getSigningRequest(signingToken);
-  if (!request) return undefined;
-  if (request.recipient.status === "signed") throw new Error("This signing request has already been completed");
-  if (request.document.status !== "pending") throw new Error("This signing request is no longer active");
-  const { document, recipient } = request;
-  const assignedFields = await db.select().from(documentFields).where(and(eq(documentFields.documentId, document.id), eq(documentFields.recipientId, recipient.id)));
-  const values = new Map(fieldValues.map(field => [field.id, field.value.trim()]));
-  const missingField = assignedFields.find(field => field.isRequired && field.fieldType !== "signature" && !values.get(field.id));
-  if (missingField || (assignedFields.some(field => field.isRequired && field.fieldType === "signature") && !signatureValue.trim())) {
-    throw new Error("All required fields must be completed before signing");
-  }
-  for (const field of assignedFields) {
-    const value = field.fieldType === "signature" ? (recipient.signatureUrl ?? signatureValue) : values.get(field.id);
-    if (value) await db.update(documentFields).set({ value }).where(eq(documentFields.id, field.id));
-  }
-  await db.update(documentRecipients).set({ status: "signed", signedAt: new Date() }).where(eq(documentRecipients.id, recipient.id));
-  await db.insert(documentEvents).values({ documentId: document.id, recipientId: recipient.id, actorName: recipient.name, eventType: "signed", detail: "Document signed" });
-  await createFlowdocsNotification(document.ownerId, { documentId: document.id, ...notificationForDocumentEvent({ eventType: "signed", detail: `${recipient.name} completed their signature` }, document.id) });
-  const outstanding = await db.select().from(documentRecipients).where(eq(documentRecipients.documentId, document.id));
-  if (outstanding.every(current => current.status === "signed")) {
-    const allFields = await db.select().from(documentFields).where(eq(documentFields.documentId, document.id));
-    const evidence = [
-      "Flowdocs completed document",
-      `Document: ${document.title}`,
-      `Completed: ${new Date().toISOString()}`,
-      "Signers:",
-      ...outstanding.map(current => `- ${current.name} (${current.email}) signed ${current.signedAt?.toISOString() ?? "now"}`),
-      "Completed fields:",
-      ...allFields.map(field => `- ${field.label}: ${field.value ?? "completed"}`),
-      "This completion record is generated by Flowdocs and accompanies the source document.",
-    ];
-    const completion = await storagePut(`${document.ownerId}/documents/${document.id}/completed-signed-record.pdf`, completionPdf(evidence), "application/pdf");
-    await db.update(documents).set({ status: "completed", completedAt: new Date(), completionKey: completion.key, completionUrl: completion.url }).where(eq(documents.id, document.id));
-    await db.insert(documentEvents).values({ documentId: document.id, actorName: "Flowdocs", eventType: "completed", detail: "All recipients have completed signing" });
-    await createFlowdocsNotification(document.ownerId, { documentId: document.id, ...notificationForDocumentEvent({ eventType: "completed", detail: "All recipients have completed signing" }, document.id) });
-  }
+  if (!db) throw new Error("Workspace unavailable");
+  const first = await getSigningRequest(signingToken);
+  if (!first) throw new Error("Signing request not found");
+  const result = await db.transaction(async tx => {
+    // Serialize completion for each document and recheck state after locking it.
+    const document = (await tx.select().from(documents).where(eq(documents.id, first.document.id)).for("update"))[0];
+    const recipient = (await tx.select().from(documentRecipients).where(eq(documentRecipients.signingToken, signingToken)).for("update"))[0];
+    if (!document || !recipient || recipient.documentId !== document.id || document.status !== "pending" || recipient.status === "signed") throw new Error("This signing request is no longer active");
+    if (useImage && !recipient.signatureKey) throw new Error("Upload a signature image before completing");
+    const assignedFields = await tx.select().from(documentFields).where(and(eq(documentFields.documentId, document.id), eq(documentFields.recipientId, recipient.id)));
+    const values = new Map(fieldValues.map(field => [field.id, field.value.trim()]));
+    if (assignedFields.some(field => field.isRequired && field.fieldType !== "signature" && !values.get(field.id)) || (assignedFields.some(field => field.isRequired && field.fieldType === "signature") && !signatureValue.trim())) throw new Error("All required fields must be completed before signing");
+    const signedAt = new Date();
+    for (const field of assignedFields) {
+      const value = field.fieldType === "signature" ? (useImage ? recipient.signatureUrl : signatureValue) : values.get(field.id);
+      if (value) await tx.update(documentFields).set({ value }).where(eq(documentFields.id, field.id));
+    }
+    await tx.update(documentRecipients).set({ status: "signed", signedAt, ...(useImage ? {} : { signatureKey: null, signatureUrl: null }) }).where(eq(documentRecipients.id, recipient.id));
+    await tx.insert(documentEvents).values({ documentId: document.id, recipientId: recipient.id, actorName: recipient.name, eventType: "signed", detail: "Document signed with electronic signature consent" });
+    const outstanding = await tx.select().from(documentRecipients).where(eq(documentRecipients.documentId, document.id));
+    const completed = outstanding.every(current => current.status === "signed");
+    if (completed) {
+      const allFields = await tx.select().from(documentFields).where(eq(documentFields.documentId, document.id));
+      if (!document.fileKey) throw new Error("Original PDF not available");
+      // Storage failure rolls back the final signature so the recipient can retry.
+      const signed = await buildSignedPdf(await storageRead(document.fileKey), allFields.map(field => ({ ...field, signatureKey: outstanding.find(signer => signer.id === field.recipientId)?.signatureKey })), outstanding, document.title, storageRead);
+      const completion = await storagePut(`${document.ownerId}/documents/${document.id}/completed-signed.pdf`, signed, "application/pdf");
+      await tx.update(documents).set({ status: "completed", completedAt: signedAt, completionKey: completion.key, completionUrl: completion.url }).where(eq(documents.id, document.id));
+      await tx.insert(documentEvents).values({ documentId: document.id, actorName: "FlowDocs", eventType: "completed", detail: "All recipients have completed signing" });
+    }
+    return { document, recipient, completed };
+  });
+  try {
+    await createFlowdocsNotification(result.document.ownerId, { documentId: result.document.id, ...notificationForDocumentEvent({ eventType: "signed", detail: `${result.recipient.name} completed their signature` }, result.document.id) });
+    if (result.completed) await createFlowdocsNotification(result.document.ownerId, { documentId: result.document.id, ...notificationForDocumentEvent({ eventType: "completed", detail: "All recipients have completed signing" }, result.document.id) });
+  } catch { console.warn("Signing saved; notification projection deferred"); }
   return getSigningRequest(signingToken);
 }
