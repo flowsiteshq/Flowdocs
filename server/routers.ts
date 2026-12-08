@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PLAN_IDS, type PlanId } from "../shared/plans";
 import { PDFDocument } from "pdf-lib";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -69,13 +70,15 @@ export const appRouter = router({
     fields: protectedProcedure.input(documentId.extend({ fields: z.array(preparedField) })).mutation(({ ctx, input }) => saveDocumentFields(ctx.user.id, input.id, input.fields)),
     recipients: protectedProcedure.input(documentId.extend({ recipients: z.array(recipientInput).min(1) })).mutation(({ ctx, input }) => addRecipients(ctx.user.id, input.id, input.recipients)),
     send: protectedProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })), subscriptionSessionId: z.string().max(500).optional() })).mutation(async ({ ctx, input }) => {
+      let planId: PlanId | undefined;
       if (!isOwnerTestAccount(ctx.user)) {
         const subscription = input.subscriptionSessionId
           ? await rememberSubscription(ctx.user.id, input.subscriptionSessionId)
           : await accountSubscriptionStatus(ctx.user.id);
-        if (!subscription.active) throw new Error("An active Flowdocs subscription is required before sending documents");
+        if (!subscription.active || !subscription.planId) throw new Error("An active Flowdocs subscription is required before sending documents");
+        if (!subscription.legacy) planId = subscription.planId;
       }
-      const detail = await sendDocument(ctx.user.id, input.id, input.message, input.recipients, input.fieldAssignments);
+      const detail = await sendDocument(ctx.user.id, input.id, input.message, input.recipients, input.fieldAssignments, planId);
       if (!detail) throw new Error("Document not found");
       const delivery = await deliverSignatureRequests(detail.document, detail.recipients);
       return { ...detail, delivery };
@@ -107,10 +110,10 @@ export const appRouter = router({
     markAllRead: protectedProcedure.mutation(({ ctx }) => markAllNotificationsReadForOwner(ctx.user.id)),
   }),
   subscriptions: router({
-    checkout: protectedProcedure.input(z.object({ documentId: z.number().int().positive().optional() })).mutation(async ({ ctx, input }) => {
+    checkout: protectedProcedure.input(z.object({ documentId: z.number().int().positive().optional(), planId: z.enum(PLAN_IDS).default("professional") })).mutation(async ({ ctx, input }) => {
       const current = await accountSubscriptionStatus(ctx.user.id);
       if (current.active) throw new Error("You already have an active subscription");
-      return createFlowdocsCheckout({ userId: ctx.user.id, email: ctx.user.email, name: ctx.user.name, origin: ctx.req.headers.origin, documentId: input.documentId });
+      return createFlowdocsCheckout({ userId: ctx.user.id, email: ctx.user.email, name: ctx.user.name, origin: ctx.req.headers.origin, documentId: input.documentId, planId: input.planId });
     }),
     ownerTest: protectedProcedure.query(({ ctx }) => isOwnerTestAccount(ctx.user)),
     status: protectedProcedure.query(({ ctx }) => accountSubscriptionStatus(ctx.user.id)),

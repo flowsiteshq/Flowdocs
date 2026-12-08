@@ -9,6 +9,8 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import { FlowMark } from "@/components/FlowdocsShell";
+import PricingPlans from "@/components/PricingPlans";
+import { FLOWDOCS_PLANS, isPlanId } from "../../../shared/plans";
 import { INTAKE_PROCESSING_DELAY_MS, IntakeStage, nextProcessingStage, ProcessingStage } from "../../../shared/intakeProcessing";
 import "./intake.css";
 
@@ -124,11 +126,20 @@ export function GuidedStartPage() {
 
 export function UpgradePage() {
   const [, setLocation] = useLocation();
+  const { user } = useAuth();
   const documentId = Number(searchParam("document")) || undefined;
+  const requested = searchParam("plan");
+  const selected = isPlanId(requested) ? requested : undefined;
   const billingEnabled = trpc.subscriptions.billingEnabled.useQuery();
-  const checkout = trpc.subscriptions.checkout.useMutation({ onSuccess: ({ url }) => { window.location.assign(url); }, onError: () => toast.error("Checkout is temporarily unavailable. Please try again.") });
+  const checkout = trpc.subscriptions.checkout.useMutation({ onSuccess: ({ url }) => { window.location.assign(url); }, onError: error => toast.error(error.message || "Checkout is temporarily unavailable.") });
   const cancelled = searchParam("checkout") === "cancelled";
-  return <div className="upgrade-page"><header className="guided-header"><button onClick={() => setLocation(documentId ? `/send/${documentId}` : "/dashboard")}><ArrowLeft size={16} /> Back</button><FlowMark /></header><main className="upgrade-main"><section className="upgrade-copy"><p className="eyebrow">FLOWDOCS PROFESSIONAL</p><h1>Ready to send your first document?</h1><p>Activate a Flowdocs Professional subscription to deliver signature requests, manage recipients, and retain completion records.</p><div className="upgrade-security"><ShieldCheck size={18} /><span>Secure checkout is handled by Stripe. You will return to Flowdocs once activation is complete.</span></div></section><section className="plan-card"><span className="plan-label">PROFESSIONAL</span><div className="plan-price"><strong>$12</strong><span>USD / month</span></div><p>For individuals and small teams running controlled document workflows.</p><ul><li><Check size={15} /> Send signature requests</li><li><Check size={15} /> Reusable templates</li><li><Check size={15} /> Completion records and audit history</li></ul>{cancelled && <p className="checkout-note">Checkout was not completed. Your draft remains available.</p>}<Button className="flow-button flow-button-dark full-width" disabled={checkout.isPending || !billingEnabled.data} onClick={() => checkout.mutate({ documentId })}>{!billingEnabled.data ? "Checkout not yet available" : checkout.isPending ? "Opening checkout…" : "Continue to secure checkout"} <ArrowRight size={16} /></Button><small>{billingEnabled.data ? "Subscription is required before documents can be delivered for signature." : "Public subscriptions are not yet open."}</small></section></main></div>;
+  return <div className="upgrade-page"><header className="guided-header"><button onClick={() => setLocation(documentId ? `/send/${documentId}` : user ? "/dashboard" : "/")}><ArrowLeft size={16}/> Back</button><FlowMark/></header><main className="fd-upgrade-plans"><div className="fd-upgrade-heading"><p className="eyebrow">FLOWDOCS SUBSCRIPTIONS</p><h1>Choose your plan.</h1><p>Simple monthly billing with no annual commitment. All plans include our core preparation and electronic signature workflow.</p></div>
+  {cancelled && <p className="fd-upgrade-notice">Checkout was not completed. Your draft remains available.</p>}
+  {!billingEnabled.data && <p className="fd-upgrade-notice">Public subscriptions are not yet open. You can explore the plans and begin a document brief in the meantime.</p>}
+  <PricingPlans selected={selected} enabled={!!billingEnabled.data} busy={checkout.isPending} onSelect={planId=>{if(!user){startLogin("/upgrade?"+new URLSearchParams({plan:planId,...(documentId?{document:String(documentId)}:{})}).toString());return;}checkout.mutate({documentId,planId});}}/>
+  <p className="fd-pricing-note">Document allowances reset each calendar month (UTC). Resends do not count again. One sending account per subscription.</p>
+  {!billingEnabled.data&&<Button className="flow-button flow-button-dark" onClick={()=>setLocation("/start")}>Start a document brief <ArrowRight size={16}/></Button>}
+  </main></div>;
 }
 
 export function SubscriptionSuccessPage() {
@@ -138,7 +149,7 @@ export function SubscriptionSuccessPage() {
   const checkoutStatus = trpc.subscriptions.session.useQuery({ sessionId }, { enabled: Boolean(sessionId), retry: false });
   useEffect(() => { if (checkoutStatus.data?.active && sessionId) sessionStorage.setItem("flowdocs_subscription_session", sessionId); }, [checkoutStatus.data?.active, sessionId]);
   const ready = checkoutStatus.data?.active;
-  return <div className="success-page"><FlowMark /><section>{checkoutStatus.isLoading ? <><span className="success-mark">…</span><p className="eyebrow">VERIFYING SUBSCRIPTION</p><h1>Confirming your Flowdocs activation.</h1></> : ready ? <><span className="success-mark"><CheckCircle2 size={27} /></span><p className="eyebrow">SUBSCRIPTION ACTIVE</p><h1>Your workspace is ready to send.</h1><p>Flowdocs Professional is active for this workspace. Continue to your document and send it when ready.</p><Button className="flow-button flow-button-dark" onClick={() => setLocation(documentId ? `/send/${documentId}` : "/dashboard")}>Continue to Flowdocs <ArrowRight size={16} /></Button></> : <><span className="success-mark">!</span><p className="eyebrow">ACTIVATION INCOMPLETE</p><h1>We couldn’t verify this subscription yet.</h1><p>Return to checkout or contact support if your payment was completed.</p><Button className="flow-button flow-button-dark" onClick={() => setLocation(documentId ? `/upgrade?document=${documentId}` : "/upgrade")}>Return to plans</Button></>}</section></div>;
+  return <div className="success-page"><FlowMark /><section>{checkoutStatus.isLoading ? <><span className="success-mark">…</span><p className="eyebrow">VERIFYING SUBSCRIPTION</p><h1>Confirming your Flowdocs activation.</h1></> : ready ? <><span className="success-mark"><CheckCircle2 size={27} /></span><p className="eyebrow">SUBSCRIPTION ACTIVE</p><h1>Your workspace is ready to send.</h1><p>{checkoutStatus.data?.planId ? "FlowDocs " + FLOWDOCS_PLANS[checkoutStatus.data.planId].name : "Your FlowDocs plan"} is active for this workspace. Continue to your document and send it when ready.</p><Button className="flow-button flow-button-dark" onClick={() => setLocation(documentId ? `/send/${documentId}` : "/dashboard")}>Continue to Flowdocs <ArrowRight size={16} /></Button></> : <><span className="success-mark">!</span><p className="eyebrow">ACTIVATION INCOMPLETE</p><h1>We couldn’t verify this subscription yet.</h1><p>Return to checkout or contact support if your payment was completed.</p><Button className="flow-button flow-button-dark" onClick={() => setLocation(documentId ? `/upgrade?document=${documentId}` : "/upgrade")}>Return to plans</Button></>}</section></div>;
 }
 
 const legalCopy = {

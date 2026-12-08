@@ -1,6 +1,8 @@
 import type { Express, Request, Response } from "express";
 import express from "express";
 import Stripe from "stripe";
+import { FLOWDOCS_PLANS, isPlanId } from "../shared/plans";
+import type { PlanId } from "../shared/plans";
 
 function getStripe() {
   const key = process.env.STRIPE_SECRET_KEY;
@@ -22,26 +24,28 @@ export function isActiveSubscriptionStatus(paymentStatus: string, subscriptionSt
   return paymentStatus === "paid" && (subscriptionStatus === "active" || subscriptionStatus === "trialing");
 }
 
-export function checkoutReturnUrls(origin: string, documentId?: number) {
+export function checkoutReturnUrls(origin: string, documentId?: number, planId?: PlanId) {
   const documentParam = documentId ? `&document=${documentId}` : "";
   const cancelQuery = new URLSearchParams({ checkout: "cancelled" });
   if (documentId) cancelQuery.set("document", String(documentId));
+  if (planId) cancelQuery.set("plan", planId);
   return { successUrl: `${origin}/subscription/success?session_id={CHECKOUT_SESSION_ID}${documentParam}`, cancelUrl: `${origin}/upgrade?${cancelQuery.toString()}` };
 }
 
-export async function createFlowdocsCheckout(input: { userId: number; email?: string | null; name?: string | null; origin?: string; documentId?: number }) {
+export async function createFlowdocsCheckout(input: { userId: number; email?: string | null; name?: string | null; origin?: string; documentId?: number; planId?: PlanId }) {
   const stripe = getStripe();
   const origin = safeOrigin(input.origin);
-  const urls = checkoutReturnUrls(origin, input.documentId);
+  const plan = FLOWDOCS_PLANS[input.planId ?? "professional"];
+  const urls = checkoutReturnUrls(origin, input.documentId, plan.id);
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
     payment_method_types: ["card"],
     line_items: [{
       price_data: {
         currency: "usd",
-        unit_amount: 1200,
+        unit_amount: plan.price * 100,
         recurring: { interval: "month" },
-        product_data: { name: "Flowdocs Professional", description: "Unlimited signature requests, templates, and completion records." },
+        product_data: { name: "FlowDocs " + plan.name, description: `${plan.documents} new documents per calendar month, up to ${plan.recipients} recipients per document.` },
       },
       quantity: 1,
     }],
@@ -49,12 +53,14 @@ export async function createFlowdocsCheckout(input: { userId: number; email?: st
     customer_email: input.email ?? undefined,
     client_reference_id: String(input.userId),
     metadata: {
-      flowdocs: "professional-v1",
+      flowdocs: "plans-v2",
+      plan_id: plan.id,
       user_id: String(input.userId),
       customer_email: input.email ?? "",
       customer_name: input.name ?? "",
       document_id: input.documentId ? String(input.documentId) : "",
     },
+    subscription_data: { metadata: { flowdocs: "plans-v2", plan_id: plan.id, user_id: String(input.userId) } },
     success_url: urls.successUrl,
     cancel_url: urls.cancelUrl,
   });
@@ -65,12 +71,18 @@ export async function createFlowdocsCheckout(input: { userId: number; email?: st
 export async function getSubscriptionCheckoutStatus(input: { sessionId: string; userId: number }) {
   const stripe = getStripe();
   const session = await stripe.checkout.sessions.retrieve(input.sessionId, { expand: ["subscription"] });
-  if (session.mode !== "subscription" || session.metadata?.flowdocs !== "professional-v1" || session.client_reference_id !== String(input.userId) || session.metadata?.user_id !== String(input.userId)) {
+  if (session.mode !== "subscription" || !["professional-v1","plans-v2"].includes(session.metadata?.flowdocs ?? "") || session.client_reference_id !== String(input.userId) || session.metadata?.user_id !== String(input.userId)) {
     throw new Error("This checkout session does not belong to the current workspace member");
   }
   const subscription = typeof session.subscription === "object" ? session.subscription : null;
-  const active = isActiveSubscriptionStatus(session.payment_status, subscription?.status);
-  return { active, paymentStatus: session.payment_status, subscriptionStatus: subscription?.status ?? "incomplete", customerId: typeof session.customer === "string" ? session.customer : session.customer?.id ?? null, subscriptionId: subscription?.id ?? null };
+  const legacy = session.metadata?.flowdocs === "professional-v1";
+  const candidate = legacy ? "professional" : session.metadata?.plan_id;
+  const planId = isPlanId(candidate) ? candidate : null;
+  const item = subscription?.items?.data[0];
+  const priceMatches = !!planId && !!item && subscription?.items.data.length === 1 && item.quantity === 1 && item.price.currency === "usd" && item.price.recurring?.interval === "month" && item.price.unit_amount === (legacy ? 1200 : FLOWDOCS_PLANS[planId].price * 100);
+  const active = priceMatches && isActiveSubscriptionStatus(session.payment_status, subscription?.status);
+
+  return { active, planId, legacy, paymentStatus: session.payment_status, subscriptionStatus: subscription?.status ?? "incomplete", customerId: typeof session.customer === "string" ? session.customer : session.customer?.id ?? null, subscriptionId: subscription?.id ?? null };
 }
 
 export async function createBillingPortal(customerId: string, origin?: string) {
@@ -88,7 +100,7 @@ export function registerStripeWebhook(app: Express) {
       if (event.type === "checkout.session.completed") {
         const session = event.data.object;
         const userId = Number(session.client_reference_id);
-        if (Number.isSafeInteger(userId) && userId > 0 && session.mode === "subscription" && session.metadata?.flowdocs === "professional-v1") {
+        if (Number.isSafeInteger(userId) && userId > 0 && session.mode === "subscription" && ["professional-v1","plans-v2"].includes(session.metadata?.flowdocs ?? "")) {
           const { rememberSubscription } = await import("./subscriptions");
           await rememberSubscription(userId, session.id);
         }

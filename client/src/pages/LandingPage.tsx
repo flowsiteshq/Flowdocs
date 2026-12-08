@@ -1,5 +1,6 @@
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
+import PricingPlans from "@/components/PricingPlans";
 import {
   ArrowRight, Bell, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3,
   Download, FileText, FolderOpen, Home, Layers3, LockKeyhole, Menu,
@@ -134,8 +135,9 @@ export default function LandingPage() {
         <div className="fd-security-cards">{[{Icon:LockKeyhole,title:"Private document storage",text:"Document access is tied to the workspace owner or authorized signing link."},{Icon:Users,title:"Recipient-specific links",text:"Give individual recipients access to their assigned signing fields."},{Icon:FileText,title:"Completion records",text:"Record signing activity and retain the completed agreement."}].map(({Icon,title,text})=><article key={title}><Icon size={22}/><div><h3>{title}</h3><p>{text}</p></div></article>)}</div>
       </section>
       <section className="fd-pricing" id="pricing">
-        <div className="fd-section-intro"><span className="fd-kicker"><span/> SIMPLE PRICING</span><h2>Professional tools.<br/>One simple plan.</h2><p>Everything you need to organize agreement workflows, prepare PDFs, and collect electronic signatures.</p></div>
-        <article className="fd-plan"><span className="fd-plan-label">FLOWDOCS PROFESSIONAL</span><div className="fd-price">$12 <span>/ month</span></div><p>Designed for individuals and small teams.</p><ul><li><Check size={17}/> Document preparation and signing</li><li><Check size={17}/> Reusable templates</li><li><Check size={17}/> Completed PDFs and activity records</li></ul><button className="fd-cta fd-cta-primary" onClick={()=>setLocation(billing.data?"/upgrade":"/start")}>{billing.data?"Get started with Professional":"Start a document brief"} <ArrowRight size={16}/></button>{!billing.data&&<small>Public paid subscriptions are not yet open.</small>}</article>
+        <div className="fd-section-intro"><span className="fd-kicker"><span/> SIMPLE, FAIR PRICING</span><h2>The right plan for<br/>every kind of business.</h2><p>Three straightforward monthly plans. Choose the volume that fits your business, with no annual contract.</p></div>
+        <PricingPlans preview onSelect={planId=>setLocation("/upgrade?plan="+planId)}/>
+        <p className="fd-pricing-note">One sending account per subscription. A document counts once when first sent; reminders and resends do not use another allowance. Limits reset on the first day of each calendar month (UTC). {!billing.data && "Public paid subscriptions are not yet open."}</p>
       </section>
       <section className="fd-final"><div><span className="fd-kicker"><span/> YOUR NEXT AGREEMENT STARTS HERE</span><h2>Make paperwork flow.</h2></div><button className="fd-cta fd-cta-primary" onClick={()=>setLocation("/start")}>Get started free <ArrowRight size={16}/></button></section>
     </main>

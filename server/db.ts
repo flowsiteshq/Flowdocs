@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, gte, lt, count } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   contacts,
@@ -17,6 +17,7 @@ import { ENV } from "./_core/env";
 import { storagePut, storageRead } from "./storage";
 import { buildSignedPdf } from "./signedPdf";
 import { notificationForDocumentEvent } from "../shared/notificationProjection";
+import { monthlyUsageWindow, planLimitError, type PlanId } from "../shared/plans";
 import { fieldAssignmentError, recipientRoutingError } from "../shared/flowdocs";
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -229,21 +230,51 @@ export async function assignDocumentFields(ownerId: number, documentId: number, 
   return db.select().from(documentFields).where(eq(documentFields.documentId, documentId));
 }
 
-export async function sendDocument(ownerId: number, documentId: number, message: string | undefined, recipients: Array<{ name: string; email: string; signingOrder: number }>, fieldAssignments: Array<{ fieldId: number; signingOrder: number }>) {
+export async function countMonthlySends(ownerId: number) {
   const db = await getDb();
-  if (!db) return undefined;
-  const existing = await getDocumentDetail(ownerId, documentId);
-  if (!existing) return undefined;
-  if (!existing.document.fileUrl) throw new Error("Attach a source PDF before sending this document");
-  if (!existing.fields.length) throw new Error("Add at least one required field before sending this document");
-  if (existing.document.status !== "draft") throw new Error("Only a draft document can be sent; use resend for an existing request");
-  await addRecipients(ownerId, documentId, recipients);
-  await assignDocumentFields(ownerId, documentId, fieldAssignments);
-  const document = await getDocumentDetail(ownerId, documentId);
-  if (!document) return undefined;
-  await db.update(documents).set({ status: "pending", message, sentAt: new Date() }).where(eq(documents.id, documentId));
-  await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "sent", detail: message ? `Signature request created — message: ${message}` : "Signature request created" });
-  await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "sent", detail: message ? `Signature request created — message: ${message}` : "Signature request created" }, documentId) });
+  if (!db) throw new Error("Workspace unavailable");
+  const { start, end } = monthlyUsageWindow();
+  const [row] = await db.select({ total: count() }).from(documents).where(and(eq(documents.ownerId, ownerId), gte(documents.sentAt, start), lt(documents.sentAt, end)));
+  return Number(row?.total ?? 0);
+}
+
+export async function sendDocument(ownerId: number, documentId: number, message: string | undefined, recipients: Array<{ name: string; email: string; signingOrder: number }>, fieldAssignments: Array<{ fieldId: number; signingOrder: number }>, planId?: PlanId) {
+  const db = await getDb();
+  if (!db) throw new Error("Workspace unavailable");
+  const sent = await db.transaction(async tx => {
+    // Serialize sends for this owner so concurrent requests cannot exceed the allowance.
+    const [owner] = await tx.select({ id: users.id }).from(users).where(eq(users.id, ownerId)).for("update");
+    if (!owner) return false;
+    const [document] = await tx.select().from(documents).where(and(eq(documents.id, documentId), eq(documents.ownerId, ownerId))).for("update");
+    if (!document) return false;
+    if (!document.fileUrl) throw new Error("Attach a source PDF before sending this document");
+    if (document.status !== "draft") throw new Error("Only a draft document can be sent; use resend for an existing request");
+    const fields = await tx.select().from(documentFields).where(eq(documentFields.documentId, documentId));
+    if (!fields.length) throw new Error("Add at least one required field before sending this document");
+    const routingError = recipientRoutingError(recipients);
+    if (routingError) throw new Error(routingError);
+    const assignmentError = fieldAssignmentError(fields.map(field => field.id), fieldAssignments, recipients.map(recipient => recipient.signingOrder));
+    if (assignmentError) throw new Error(assignmentError);
+    const now = new Date();
+    if (planId) {
+      const { start, end } = monthlyUsageWindow(now);
+      const [row] = await tx.select({ total: count() }).from(documents).where(and(eq(documents.ownerId, ownerId), gte(documents.sentAt, start), lt(documents.sentAt, end)));
+      const error = planLimitError(planId, Number(row?.total ?? 0), recipients.length);
+      if (error) throw new Error(error);
+    }
+    await tx.delete(documentRecipients).where(eq(documentRecipients.documentId, documentId));
+    await tx.insert(documentRecipients).values(recipients.map(recipient => ({ ...recipient, documentId, signingToken: crypto.randomUUID().replace(/-/g, "") })));
+    const saved = await tx.select().from(documentRecipients).where(eq(documentRecipients.documentId, documentId));
+    const recipientByOrder = new Map(saved.map(recipient => [recipient.signingOrder, recipient.id]));
+    for (const assignment of fieldAssignments) {
+      await tx.update(documentFields).set({ recipientId: recipientByOrder.get(assignment.signingOrder)! }).where(and(eq(documentFields.id, assignment.fieldId), eq(documentFields.documentId, documentId)));
+    }
+    await tx.update(documents).set({ status: "pending", message, sentAt: now }).where(eq(documents.id, documentId));
+    await tx.insert(documentEvents).values({ documentId, actorName: "You", eventType: "sent", detail: message ? `Signature request created — message: ${message}` : "Signature request created" });
+    return true;
+  });
+  if (!sent) return undefined;
+  try { await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "sent", detail: message ? `Signature request created — message: ${message}` : "Signature request created" }, documentId) }); } catch { console.warn("Document sent; notification projection deferred"); }
   return getDocumentDetail(ownerId, documentId);
 }
 
