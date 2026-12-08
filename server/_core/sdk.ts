@@ -17,6 +17,7 @@ const isNonEmptyString = (value: unknown): value is string =>
 
 class SDKServer {
   private getSessionSecret() {
+    if (!ENV.cookieSecret || ENV.cookieSecret.length < 32) throw new Error("Session signing is not configured");
     return new TextEncoder().encode(ENV.cookieSecret);
   }
 

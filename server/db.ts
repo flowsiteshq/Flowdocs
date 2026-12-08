@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   contacts,
@@ -197,6 +197,7 @@ export async function attachDocumentFile(ownerId: number, documentId: number, fi
   if (!db) return undefined;
   const existing = await getDocumentDetail(ownerId, documentId);
   if (!existing) return undefined;
+  if (existing.document.status !== "draft") throw new Error("Only draft documents can be edited");
   await db.update(documents).set(file).where(eq(documents.id, documentId));
   await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "file_uploaded", detail: "Document PDF uploaded" });
   await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "file_uploaded", detail: "Document PDF uploaded" }, documentId) });
@@ -208,6 +209,7 @@ export async function saveDocumentFields(ownerId: number, documentId: number, fi
   if (!db) return [];
   const existing = await getDocumentDetail(ownerId, documentId);
   if (!existing) return [];
+  if (existing.document.status !== "draft") throw new Error("Only draft documents can be edited");
   await db.delete(documentFields).where(eq(documentFields.documentId, documentId));
   if (fields.length) await db.insert(documentFields).values(fields.map(field => ({ ...field, documentId })));
   await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "fields_updated", detail: `${fields.length} signing field${fields.length === 1 ? "" : "s"} prepared` });
@@ -220,6 +222,7 @@ export async function addRecipients(ownerId: number, documentId: number, recipie
   if (!db) return [];
   const existing = await getDocumentDetail(ownerId, documentId);
   if (!existing) return [];
+  if (existing.document.status !== "draft") throw new Error("Only draft documents can be edited");
   const routingError = recipientRoutingError(recipients);
   if (routingError) throw new Error(routingError);
   await db.delete(documentRecipients).where(eq(documentRecipients.documentId, documentId));
@@ -236,6 +239,7 @@ export async function assignDocumentFields(ownerId: number, documentId: number, 
   if (!db) return [];
   const document = await getDocumentDetail(ownerId, documentId);
   if (!document) return [];
+  if (document.document.status !== "draft") throw new Error("Only draft documents can be edited");
   const recipientByOrder = new Map(document.recipients.map(recipient => [recipient.signingOrder, recipient.id]));
   const assignmentError = fieldAssignmentError(document.fields.map(field => field.id), assignments, Array.from(recipientByOrder.keys()));
   if (assignmentError) throw new Error(assignmentError);
@@ -334,11 +338,28 @@ export async function getSigningRequest(signingToken: string) {
   return { document, recipient, fields };
 }
 
+/** Resolve access to stored files by their persisted document relationship. */
+export async function canAccessStoredFile(key: string, ownerId?: number, signingToken?: string) {
+  const db = await getDb();
+  if (!db) return false;
+  if (ownerId !== undefined) {
+    const ownedDocument = await db.select({ id: documents.id }).from(documents).where(and(eq(documents.ownerId, ownerId), or(eq(documents.fileKey, key), eq(documents.completionKey, key)))).limit(1);
+    if (ownedDocument.length) return true;
+    const ownedSignature = await db.select({ id: documentRecipients.id }).from(documentRecipients).innerJoin(documents, eq(documents.id, documentRecipients.documentId)).where(and(eq(documents.ownerId, ownerId), eq(documentRecipients.signatureKey, key))).limit(1);
+    if (ownedSignature.length) return true;
+  }
+  if (!signingToken) return false;
+  const request = await getSigningRequest(signingToken);
+  if (!request || !["pending", "completed"].includes(request.document.status)) return false;
+  return request.document.fileKey === key || request.recipient.signatureKey === key || (request.recipient.status === "signed" && request.document.completionKey === key);
+}
+
 export async function setRecipientSignatureArtifact(signingToken: string, signature: { key: string; url: string }) {
   const db = await getDb();
   if (!db) return undefined;
   const request = await getSigningRequest(signingToken);
   if (!request) return undefined;
+  if (request.document.status !== "pending" || request.recipient.status === "signed") throw new Error("This signing request is no longer active");
   await db.update(documentRecipients).set({ signatureKey: signature.key, signatureUrl: signature.url }).where(eq(documentRecipients.id, request.recipient.id));
   await db.insert(documentEvents).values({ documentId: request.document.id, recipientId: request.recipient.id, actorName: request.recipient.name, eventType: "signature_uploaded", detail: "Signature image uploaded" });
   await createFlowdocsNotification(request.document.ownerId, { documentId: request.document.id, ...notificationForDocumentEvent({ eventType: "signature_uploaded", detail: `${request.recipient.name} uploaded a signature image` }, request.document.id) });

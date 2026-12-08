@@ -50,7 +50,10 @@ export const appRouter = router({
     detail: protectedProcedure.input(documentId).query(({ ctx, input }) => getDocumentDetail(ctx.user.id, input.id)),
     create: protectedProcedure.input(z.object({ title: z.string().min(1).max(255), message: z.string().max(4000).optional(), intent: z.string().max(4000).optional(), firstRecipient: z.object({ name: z.string().min(1).max(255), email: z.string().email() }).optional() })).mutation(({ ctx, input }) => input.intent || input.firstRecipient ? createGuidedDocument({ ownerId: ctx.user.id, title: input.title, message: input.message, status: "draft", intent: input.intent, firstRecipient: input.firstRecipient }) : createDocument({ ownerId: ctx.user.id, title: input.title, message: input.message, status: "draft" })),
     attachFile: protectedProcedure.input(documentId.extend({ fileName: z.string().min(1).max(255), mimeType: z.literal("application/pdf"), dataBase64: z.string().min(1).max(35_000_000) })).mutation(async ({ ctx, input }) => {
+      const draft = await getDocumentDetail(ctx.user.id, input.id);
+      if (!draft || draft.document.status !== "draft") throw new Error("Only draft documents can be edited");
       const bytes = Buffer.from(input.dataBase64, "base64");
+      if (!bytes.subarray(0, 5).equals(Buffer.from("%PDF-"))) throw new Error("Upload a valid PDF file");
       if (bytes.byteLength > 20_000_000) throw new Error("PDF files must be smaller than 20 MB");
       const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
       const stored = await storagePut(`${ctx.user.id}/documents/${input.id}/${safeName}`, bytes, input.mimeType);
@@ -89,10 +92,13 @@ export const appRouter = router({
     session: protectedProcedure.input(z.object({ sessionId: z.string().min(8) })).query(({ ctx, input }) => getSubscriptionCheckoutStatus({ sessionId: input.sessionId, userId: ctx.user.id })),
   }),
   signing: router({
-    get: publicProcedure.input(z.object({ token: z.string().min(16).max(64) })).query(async ({ input }) => (await getSigningRequest(input.token)) ?? null),
+    get: publicProcedure.input(z.object({ token: z.string().min(16).max(64) })).query(async ({ input }) => {
+      const request = await getSigningRequest(input.token);
+      return request && ["pending", "completed"].includes(request.document.status) ? request : null;
+    }),
     uploadSignature: publicProcedure.input(z.object({ token: z.string().min(16).max(64), fileName: z.string().min(1).max(255), mimeType: z.enum(["image/png", "image/jpeg"]), dataBase64: z.string().min(1).max(10_000_000) })).mutation(async ({ input }) => {
       const request = await getSigningRequest(input.token);
-      if (!request) throw new Error("Signing request not found");
+      if (!request || request.document.status !== "pending" || request.recipient.status === "signed") throw new Error("Signing request not active");
       const bytes = Buffer.from(input.dataBase64, "base64");
       if (bytes.byteLength > 5_000_000) throw new Error("Signature images must be smaller than 5 MB");
       const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");

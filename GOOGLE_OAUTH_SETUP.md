@@ -52,6 +52,6 @@ The Flowdocs Google OAuth consent configuration is currently in **Testing** stat
 
 The intended production callback is:
 
-`https://flowdocs-ogenvwkj.manus.space/api/auth/google/callback`
+`https://myflowdoc.com/api/auth/google/callback`
 
 No OAuth client ID, client secret, token, or other credential is stored in this project file.
