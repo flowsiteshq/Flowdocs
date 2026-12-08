@@ -3,6 +3,7 @@ import mysql from "mysql2/promise";
 import { drizzle } from "drizzle-orm/mysql2";
 import { migrate } from "drizzle-orm/mysql2/migrator";
 import path from "node:path";
+import { verifyPrivateStorage } from "./storage";
 
 async function run() {
   const url = process.env.DATABASE_URL;
@@ -14,5 +15,7 @@ async function run() {
     await connection.query("SELECT id FROM users LIMIT 1");
     console.log("FlowDocs database migrations verified");
   } finally { await connection.end(); }
+  await verifyPrivateStorage();
+  console.log("FlowDocs private file storage verified");
 }
 run().catch(error => { console.error("Database migration failed", error instanceof Error ? error.message : "Unknown error"); process.exitCode = 1; });

@@ -30,9 +30,10 @@ import {
   updateDocumentStatus,
 } from "./db";
 import { storagePut } from "./storage";
-import { createFlowdocsCheckout, getSubscriptionCheckoutStatus } from "./stripe";
+import { createFlowdocsCheckout } from "./stripe";
 import { deliverSignatureRequests } from "./email";
 import { isOwnerTestAccount } from "./ownerTest";
+import { accountSubscriptionStatus, rememberSubscription, accountBillingPortal } from "./subscriptions";
 
 const documentId = z.object({ id: z.number().int().positive() });
 const preparedField = z.object({ fieldType: z.enum(["signature", "initials", "date", "text"]), label: z.string().min(1).max(255), isRequired: z.boolean(), page: z.number().int().positive(), x: z.number().int().nonnegative(), y: z.number().int().nonnegative(), width: z.number().int().positive(), height: z.number().int().positive() });
@@ -69,8 +70,9 @@ export const appRouter = router({
     recipients: protectedProcedure.input(documentId.extend({ recipients: z.array(recipientInput).min(1) })).mutation(({ ctx, input }) => addRecipients(ctx.user.id, input.id, input.recipients)),
     send: protectedProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })), subscriptionSessionId: z.string().max(500).optional() })).mutation(async ({ ctx, input }) => {
       if (!isOwnerTestAccount(ctx.user)) {
-        if (!input.subscriptionSessionId) throw new Error("An active Flowdocs subscription is required before sending documents");
-        const subscription = await getSubscriptionCheckoutStatus({ sessionId: input.subscriptionSessionId, userId: ctx.user.id });
+        const subscription = input.subscriptionSessionId
+          ? await rememberSubscription(ctx.user.id, input.subscriptionSessionId)
+          : await accountSubscriptionStatus(ctx.user.id);
         if (!subscription.active) throw new Error("An active Flowdocs subscription is required before sending documents");
       }
       const detail = await sendDocument(ctx.user.id, input.id, input.message, input.recipients, input.fieldAssignments);
@@ -105,9 +107,16 @@ export const appRouter = router({
     markAllRead: protectedProcedure.mutation(({ ctx }) => markAllNotificationsReadForOwner(ctx.user.id)),
   }),
   subscriptions: router({
-    checkout: protectedProcedure.input(z.object({ documentId: z.number().int().positive().optional() })).mutation(({ ctx, input }) => createFlowdocsCheckout({ userId: ctx.user.id, email: ctx.user.email, name: ctx.user.name, origin: ctx.req.headers.origin, documentId: input.documentId })),
+    checkout: protectedProcedure.input(z.object({ documentId: z.number().int().positive().optional() })).mutation(async ({ ctx, input }) => {
+      const current = await accountSubscriptionStatus(ctx.user.id);
+      if (current.active) throw new Error("You already have an active subscription");
+      return createFlowdocsCheckout({ userId: ctx.user.id, email: ctx.user.email, name: ctx.user.name, origin: ctx.req.headers.origin, documentId: input.documentId });
+    }),
     ownerTest: protectedProcedure.query(({ ctx }) => isOwnerTestAccount(ctx.user)),
-    session: protectedProcedure.input(z.object({ sessionId: z.string().min(8) })).query(({ ctx, input }) => getSubscriptionCheckoutStatus({ sessionId: input.sessionId, userId: ctx.user.id })),
+    status: protectedProcedure.query(({ ctx }) => accountSubscriptionStatus(ctx.user.id)),
+    billingEnabled: publicProcedure.query(() => Boolean(process.env.STRIPE_SECRET_KEY && ["test","live"].includes(process.env.FLOWDOCS_BILLING_MODE ?? ""))),
+    portal: protectedProcedure.mutation(({ ctx }) => accountBillingPortal(ctx.user.id, ctx.req.headers.origin)),
+    session: protectedProcedure.input(z.object({ sessionId: z.string().min(8) })).query(({ ctx, input }) => rememberSubscription(ctx.user.id, input.sessionId)),
   }),
   signing: router({
     get: publicProcedure.input(z.object({ token: z.string().min(16).max(64) })).query(async ({ input }) => {

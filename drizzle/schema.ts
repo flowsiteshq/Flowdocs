@@ -26,6 +26,14 @@ export const ownerCredentials = mysqlTable("ownerCredentials", {
   passwordHash: varchar("passwordHash", { length: 255 }).notNull(),
 });
 
+export const subscriptions = mysqlTable("subscriptions", {
+  userId: int("userId").primaryKey().notNull(),
+  checkoutSessionId: varchar("checkoutSessionId", { length: 255 }).notNull().unique(),
+  stripeCustomerId: varchar("stripeCustomerId", { length: 255 }),
+  stripeSubscriptionId: varchar("stripeSubscriptionId", { length: 255 }),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
 export const documents = mysqlTable("documents", {
   id: int("id").autoincrement().primaryKey(),
   ownerId: int("ownerId").notNull(),

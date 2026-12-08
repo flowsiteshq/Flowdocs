@@ -1,4 +1,7 @@
 import { Button } from "@/components/ui/button";
+import { trpc } from "@/lib/trpc";
+import { toast } from "sonner";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { ArrowRight, BookOpenText, CheckCircle2, CircleHelp, FileCheck2, Landmark, LockKeyhole, Settings2, ShieldCheck, Workflow } from "lucide-react";
 import { useLocation } from "wouter";
 import NotificationsInbox from "./NotificationsInbox";
@@ -38,7 +41,11 @@ export function ResourcesPage() {
 
 export function SettingsPage() {
   const [, setLocation] = useLocation();
-  return <div className="workspace-subject"><div className="subject-workspace-heading"><div><p className="eyebrow">WORKSPACE SETTINGS</p><h1>Configure your Flowdocs workspace.</h1><p>Manage the operational details that make document work consistent for your organization.</p></div><span className="subject-workspace-icon"><Settings2 size={24} /></span></div><div className="workspace-subject-grid"><article><span>01</span><h2>Workspace profile</h2><p>Review your workspace name and organization context.</p><button onClick={() => setLocation("/settings")}>Open workspace profile <ArrowRight size={14} /></button></article><article><span>02</span><h2>Security preferences</h2><p>Control access and the expectations for document activity.</p><button onClick={() => setLocation("/security")}>Open security preferences <ArrowRight size={14} /></button></article><article><span>03</span><h2>Subscription</h2><p>Review the plan required to send signature requests.</p><button onClick={() => setLocation("/upgrade")}>Open subscription <ArrowRight size={14} /></button></article></div><WorkspaceNote /></div>;
+  const { logout } = useAuth();
+  const status = trpc.subscriptions.status.useQuery(undefined, { retry: false });
+  const test = trpc.subscriptions.ownerTest.useQuery();
+  const portal = trpc.subscriptions.portal.useMutation({ onSuccess: ({url}) => window.location.assign(url), onError: () => toast.error("Unable to open billing portal") });
+  return <div className="workspace-subject"><div className="subject-workspace-heading"><div><p className="eyebrow">WORKSPACE SETTINGS</p><h1>Configure your Flowdocs workspace.</h1><p>Manage the operational details that make document work consistent for your organization.</p></div><span className="subject-workspace-icon"><Settings2 size={24} /></span></div><div className="workspace-subject-grid"><article><span>01</span><h2>Workspace profile</h2><p>Review your workspace name and organization context.</p><button onClick={() => setLocation("/settings")}>Open workspace profile <ArrowRight size={14} /></button></article><article><span>02</span><h2>Security preferences</h2><p>Control access and the expectations for document activity.</p><button onClick={() => setLocation("/security")}>Open security preferences <ArrowRight size={14} /></button></article><article><span>03</span><h2>Subscription</h2><p>{test.data ? "Owner pilot — no payment required for testing." : status.data?.active ? "Your Professional plan is active." : "Review the plan required to send signature requests."}</p>{status.data?.active ? <button disabled={portal.isPending} onClick={() => portal.mutate()}>Manage billing <ArrowRight size={14} /></button> : <button onClick={() => setLocation("/upgrade")}>Open subscription <ArrowRight size={14} /></button>}</article></div><Button variant="outline" onClick={async()=>{ await logout(); setLocation("/"); }}>Sign out</Button><WorkspaceNote /></div>;
 }
 
 export function HelpCenterPage() {

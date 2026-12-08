@@ -4,12 +4,18 @@ import Stripe from "stripe";
 
 function getStripe() {
   const key = process.env.STRIPE_SECRET_KEY;
-  if (!key) throw new Error("Stripe is not configured for this environment");
+  const mode = process.env.FLOWDOCS_BILLING_MODE;
+  if (!key || (mode !== "test" && mode !== "live") || (mode === "test" && !/^(sk|rk)_test_/.test(key)) || (mode === "live" && !/^(sk|rk)_live_/.test(key))) throw new Error("Stripe billing is not enabled for this environment");
   return new Stripe(key);
 }
 
 function safeOrigin(origin: string | undefined) {
-  return origin && /^https?:\/\//.test(origin) ? origin : "http://localhost:3000";
+  const allowed = [process.env.FLOWDOCS_PUBLIC_URL, process.env.RAILWAY_PUBLIC_DOMAIN ? "https://" + process.env.RAILWAY_PUBLIC_DOMAIN : undefined].filter(Boolean);
+  for (const candidate of allowed) {
+    if (candidate && origin === new URL(candidate).origin) return origin;
+  }
+  if (allowed[0]) return new URL(allowed[0]).origin;
+  return process.env.NODE_ENV === "production" ? (() => { throw new Error("Public URL is not configured"); })() : "http://localhost:3000";
 }
 
 export function isActiveSubscriptionStatus(paymentStatus: string, subscriptionStatus: string | undefined) {
@@ -43,6 +49,7 @@ export async function createFlowdocsCheckout(input: { userId: number; email?: st
     customer_email: input.email ?? undefined,
     client_reference_id: String(input.userId),
     metadata: {
+      flowdocs: "professional-v1",
       user_id: String(input.userId),
       customer_email: input.email ?? "",
       customer_name: input.name ?? "",
@@ -58,22 +65,34 @@ export async function createFlowdocsCheckout(input: { userId: number; email?: st
 export async function getSubscriptionCheckoutStatus(input: { sessionId: string; userId: number }) {
   const stripe = getStripe();
   const session = await stripe.checkout.sessions.retrieve(input.sessionId, { expand: ["subscription"] });
-  if (session.client_reference_id !== String(input.userId) && session.metadata?.user_id !== String(input.userId)) {
+  if (session.mode !== "subscription" || session.metadata?.flowdocs !== "professional-v1" || session.client_reference_id !== String(input.userId) || session.metadata?.user_id !== String(input.userId)) {
     throw new Error("This checkout session does not belong to the current workspace member");
   }
   const subscription = typeof session.subscription === "object" ? session.subscription : null;
   const active = isActiveSubscriptionStatus(session.payment_status, subscription?.status);
-  return { active, paymentStatus: session.payment_status, subscriptionStatus: subscription?.status ?? "incomplete" };
+  return { active, paymentStatus: session.payment_status, subscriptionStatus: subscription?.status ?? "incomplete", customerId: typeof session.customer === "string" ? session.customer : session.customer?.id ?? null, subscriptionId: subscription?.id ?? null };
+}
+
+export async function createBillingPortal(customerId: string, origin?: string) {
+  const session = await getStripe().billingPortal.sessions.create({ customer: customerId, return_url: safeOrigin(origin) + "/settings" });
+  return { url: session.url };
 }
 
 export function registerStripeWebhook(app: Express) {
-  app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), (req: Request, res: Response) => {
+  app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), async (req: Request, res: Response) => {
     try {
       const signature = req.headers["stripe-signature"];
       const secret = process.env.STRIPE_WEBHOOK_SECRET;
       if (typeof signature !== "string" || !secret) return res.status(400).json({ error: "Missing Stripe webhook signature or secret" });
       const event = getStripe().webhooks.constructEvent(req.body, signature, secret);
-      if (event.id.startsWith("evt_test_")) return res.json({ verified: true });
+      if (event.type === "checkout.session.completed") {
+        const session = event.data.object;
+        const userId = Number(session.client_reference_id);
+        if (Number.isSafeInteger(userId) && userId > 0 && session.mode === "subscription" && session.metadata?.flowdocs === "professional-v1") {
+          const { rememberSubscription } = await import("./subscriptions");
+          await rememberSubscription(userId, session.id);
+        }
+      }
       if (["checkout.session.completed", "invoice.paid", "customer.created"].includes(event.type)) {
         console.info("[Stripe] Received verified event", { id: event.id, type: event.type, created: event.created });
       }

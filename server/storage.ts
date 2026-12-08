@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 let client: S3Client | undefined;
@@ -39,4 +39,17 @@ export async function storageRead(relKey: string): Promise<Buffer> {
   const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: normalizeKey(relKey) }));
   if (!result.Body) throw new Error("Stored file is unavailable");
   return Buffer.from(await result.Body.transformToByteArray());
+}
+
+export async function verifyPrivateStorage() {
+  const { client, bucket } = storageConfig();
+  const expected = Buffer.from("FlowDocs storage readiness " + crypto.randomUUID());
+  const key = "_health/" + crypto.randomUUID() + ".txt";
+  await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: expected, ContentType: "text/plain" }));
+  try {
+    const actual = await storageRead(key);
+    if (!expected.equals(actual)) throw new Error("Private storage verification failed");
+  } finally {
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  }
 }
