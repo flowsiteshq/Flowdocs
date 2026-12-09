@@ -90,6 +90,23 @@ const features = [
   { Icon: ShieldCheck, title: "Stay in control", description: "Follow each signature, maintain an activity record, and keep completed documents organized." },
 ];
 
+export function MarketingHeader() {
+  const [, setLocation] = useLocation();
+  return <header className="fd-home-nav">
+      <a className="fd-home-logo" href="/" aria-label="FlowDocs homepage"><HomeBrand/></a>
+      <nav className="fd-home-nav-links" aria-label="Main navigation">
+        <a href="/platform">Platform <ChevronDown size={13}/></a><a href="/#how-it-works">How it works</a><a href="/#pricing">Pricing</a><a href="/security">Security</a>
+      </nav>
+      <div className="fd-home-nav-actions"><button type="button" className="fd-home-signin" onClick={()=>startLogin("/dashboard")}>Sign in</button><button className="fd-cta fd-cta-primary fd-cta-nav" onClick={()=>setLocation("/start")}>Get started <ArrowRight size={15}/></button>
+        <details className="fd-mobile-menu"><summary aria-label="Open navigation"><Menu size={23}/></summary><nav aria-label="Mobile navigation"><a href="/platform">Platform</a><a href="/#how-it-works">How it works</a><a href="/#pricing">Pricing</a><a href="/security">Security</a><a href="/resources">Resources</a><a href="/login">Sign in</a></nav></details>
+      </div>
+    </header>;
+}
+
+export function MarketingFooter() {
+  return <footer className="fd-home-footer"><div><a href="/" aria-label="FlowDocs homepage"><HomeBrand/></a><p>Less paperwork. More business.</p></div><div className="fd-footer-links"><a href="/resources">Resources</a><a href="/terms">Terms of Use</a><a href="/privacy">Privacy Policy</a><a href="/support">Contact Support</a></div><span>© {new Date().getFullYear()} FlowDocs</span></footer>;
+}
+
 export default function LandingPage() {
   const [, setLocation] = useLocation();
   const [prompt, setPrompt] = useState("");
@@ -102,15 +119,7 @@ export default function LandingPage() {
     setLocation("/start?intent="+encodeURIComponent(intent));
   };
   return <div className="fd-home">
-    <header className="fd-home-nav">
-      <a className="fd-home-logo" href="/" aria-label="FlowDocs homepage"><HomeBrand/></a>
-      <nav className="fd-home-nav-links" aria-label="Main navigation">
-        <a href="/platform">Platform <ChevronDown size={13}/></a><a href="#how-it-works">How it works</a><a href="#pricing">Pricing</a><a href="/security">Security</a>
-      </nav>
-      <div className="fd-home-nav-actions"><button type="button" className="fd-home-signin" onClick={()=>startLogin("/dashboard")}>Sign in</button><button className="fd-cta fd-cta-primary fd-cta-nav" onClick={()=>setLocation("/start")}>Get started <ArrowRight size={15}/></button>
-        <details className="fd-mobile-menu"><summary aria-label="Open navigation"><Menu size={23}/></summary><nav aria-label="Mobile navigation"><a href="/platform">Platform</a><a href="#how-it-works">How it works</a><a href="#pricing">Pricing</a><a href="/security">Security</a><a href="/resources">Resources</a><a href="/login">Sign in</a></nav></details>
-      </div>
-    </header>
+    <MarketingHeader/>
     <main className="fd-home-main">
       <section className="fd-hero" aria-labelledby="fd-hero-title">
         <div className="fd-hero-copy">
@@ -141,6 +150,6 @@ export default function LandingPage() {
       </section>
       <section className="fd-final"><div><span className="fd-kicker"><span/> YOUR NEXT AGREEMENT STARTS HERE</span><h2>Make paperwork flow.</h2></div><button className="fd-cta fd-cta-primary" onClick={()=>setLocation("/start")}>Get started free <ArrowRight size={16}/></button></section>
     </main>
-    <footer className="fd-home-footer"><div><a href="/" aria-label="FlowDocs homepage"><HomeBrand/></a><p>Less paperwork. More business.</p></div><div className="fd-footer-links"><a href="/resources">Resources</a><a href="/terms">Terms of Use</a><a href="/privacy">Privacy Policy</a><a href="/support">Contact Support</a></div><span>© {new Date().getFullYear()} FlowDocs</span></footer>
+    <MarketingFooter/>
   </div>;
 }

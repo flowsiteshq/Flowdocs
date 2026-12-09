@@ -1,3 +1,4 @@
+import { MarketingHeader, MarketingFooter } from "./LandingPage";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import { FLOWDOCS_PLANS } from "../../../shared/plans";
@@ -32,7 +33,14 @@ export function WorkflowPage() {
 
 export function SecurityPage() {
   const [, setLocation] = useLocation();
-  return <div className="subject-page public-subject-page"><PublicNav /><main className="subject-public-main"><section className="subject-hero"><div><p className="eyebrow">FLOWDOCS SECURITY</p><h1>Private documents. Clear accountability.</h1><p>Workspace access, secure signing links, recipient activity, and completed records are designed to make each agreement easier to govern.</p><Button className="flow-button flow-button-dark" onClick={() => setLocation("/start")}>Begin with a document brief <ArrowRight size={15} /></Button></div><div className="subject-hero-stamp"><ShieldCheck size={32} /><span>FLOWDOCS</span><strong>SECURITY</strong></div></section><section className="subject-checklist"><p className="eyebrow">WHAT THIS COVERS</p><article><span>01</span><CheckCircle2 size={18} /><strong>Protected workspace access</strong></article><article><span>02</span><CheckCircle2 size={18} /><strong>Recipient-specific signing links</strong></article><article><span>03</span><CheckCircle2 size={18} /><strong>Completion evidence and audit history</strong></article></section></main><PublicFooter /></div>;
+  return <div className="fd-home fd-security-page"><MarketingHeader/><main className="fd-home-main">
+    <section className="fd-hero fd-security-hero">
+      <div className="fd-hero-copy"><span className="fd-kicker"><span/> FLOWDOCS SECURITY</span><h1>Private documents.<br/>Clear accountability.</h1><p>Keep your agreements, recipient access and signing history organized in one controlled workspace.</p><div className="fd-hero-actions"><button className="fd-cta fd-cta-primary" onClick={()=>setLocation("/start")}>Get started <ArrowRight size={17}/></button><a className="fd-cta fd-cta-outline" href="/privacy">Privacy policy</a></div></div>
+      <div className="fd-security-visual"><div className="fd-security-shield"><ShieldCheck size={76} strokeWidth={1.4}/></div><span className="fd-kicker fd-kicker-light"><span/> BUILT FOR CONTROL</span><h2>Your documents.<br/>Your workspace.</h2><p>Private storage · Recipient-specific access · Activity history</p></div>
+    </section>
+    <section className="fd-workflow"><div className="fd-section-intro"><span className="fd-kicker"><span/> DOCUMENT PROTECTION</span><h2>Control at every step.</h2><p>Designed to keep document access and signing activity clear.</p></div><div className="fd-workflow-grid fd-security-grid">{[{Icon:LockKeyhole,title:"Private document storage",text:"Document access is tied to the workspace owner or authorized signing link."},{Icon:ShieldCheck,title:"Protected signing links",text:"Recipient-specific links provide access to assigned signing fields."},{Icon:FileCheck2,title:"Completion records",text:"Track signing activity and retain the completed agreement."}].map(({Icon,title,text},i)=><article className="fd-step" key={title}><span className="fd-step-number">0{i+1}</span><Icon size={29}/><h3>{title}</h3><p>{text}</p></article>)}</div></section>
+    <section className="fd-final"><div><span className="fd-kicker"><span/> YOUR NEXT AGREEMENT STARTS HERE</span><h2>Make paperwork flow.</h2></div><button className="fd-cta fd-cta-primary" onClick={()=>setLocation("/start")}>Get started <ArrowRight size={16}/></button></section>
+  </main><MarketingFooter/></div>;
 }
 
 export function ResourcesPage() {
