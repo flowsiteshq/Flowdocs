@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/mysql2";
 import { migrate } from "drizzle-orm/mysql2/migrator";
 import path from "node:path";
 import { verifyPrivateStorage } from "./storage";
+import { runKaiSmokeTest } from "./kaiSmoke";
 
 async function run() {
   const url = process.env.DATABASE_URL;
@@ -17,5 +18,6 @@ async function run() {
   } finally { await connection.end(); }
   await verifyPrivateStorage();
   console.log("FlowDocs private file storage verified");
+  if (process.env.KAI_SMOKE_TEST === "true") await runKaiSmokeTest();
 }
 run().catch(error => { console.error("Database migration failed", error instanceof Error ? error.message : "Unknown error"); process.exitCode = 1; });
