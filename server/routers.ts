@@ -1,3 +1,4 @@
+import { kaiRouter } from "./kai";
 import { z } from "zod";
 import { PLAN_IDS, type PlanId } from "../shared/plans";
 import { PDFDocument } from "pdf-lib";
@@ -42,6 +43,7 @@ const recipientInput = z.object({ name: z.string().min(1), email: z.string().ema
 
 export const appRouter = router({
   system: systemRouter,
+  kai: kaiRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {

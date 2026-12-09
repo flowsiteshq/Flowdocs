@@ -4,6 +4,7 @@ import {
   json,
   mysqlEnum,
   mysqlTable,
+  primaryKey,
   text,
   timestamp,
   varchar,
@@ -141,3 +142,5 @@ export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Document = typeof documents.$inferSelect;
 export type InsertDocument = typeof documents.$inferInsert;
+
+export const kaiUsage = mysqlTable("kaiUsage", { userId: int("userId").notNull(), period: varchar("period", {length:7}).notNull(), used: int("used").notNull().default(0), lastRequest: timestamp("lastRequest") }, t => [primaryKey({columns:[t.userId,t.period]})]);

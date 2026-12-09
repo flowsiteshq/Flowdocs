@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Bell,
+  Sparkles,
   BookOpenText,
   ChevronDown,
   FileText,
@@ -21,6 +22,7 @@ import { toast } from "sonner";
 import { useLocation } from "wouter";
 
 const navItems = [
+  { label: "Kai AI", path: "/kai", icon: Sparkles },
   { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
   { label: "Documents", path: "/documents", icon: FileText },
   { label: "Templates", path: "/templates", icon: FolderKanban },
