@@ -11,8 +11,8 @@ describe("workspace design studios",()=>{
     expect(app).toContain('<Route path="/settings/branding">{() => <AuthenticatedPage><BrandCenter');
   });
   it("keeps design-only signature creation separate from signing and delivery",()=>{
-    expect(studio).toContain("typedSignatureImage");
-    expect(studio).toContain("signatureImage(strokes.current,true");
+    expect(studio).toContain("gallerySignatureImage");
+    expect(studio).toContain("finishedSignatureImage(strokes.current,finish,edits");
     expect(studio).toContain("Download signature image");
     expect(studio).toContain("URL.createObjectURL(new Blob");
     expect(studio).not.toContain("trpc.signing");

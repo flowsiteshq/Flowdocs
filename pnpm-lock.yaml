@@ -22,6 +22,81 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: ^3.693.0
         version: 3.907.0
+      '@fontsource/alex-brush':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/allura':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/arizonia':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/birthstone':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/bonheur-royale':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/caveat':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/comforter':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/corinthia':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/dancing-script':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/edu-nsw-act-foundation':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/grape-nuts':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/great-vibes':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/herr-von-muellerhoff':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/italianno':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/kaushan-script':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/kristi':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/mr-dafoe':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/mrs-saint-delafield':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/nanum-pen-script':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/oooh-baby':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/parisienne':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/pinyon-script':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/rouge-script':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/sacramento':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/satisfy':
+        specifier: 5.3.1
+        version: 5.3.1
       '@hookform/resolvers':
         specifier: ^5.2.2
         version: 5.2.2(react-hook-form@7.64.0(react@19.2.1))
@@ -1029,6 +1104,81 @@ packages:
 
   '@floating-ui/utils@0.2.10':
     resolution: {integrity: sha512-aGTxbpbg8/b5JfU1HXSrbH3wXZuLPJcNEcZQFMxLs3oSzgtVu6nFPkbbGGUvBcUjKV2YyB9Wxxabo+HEH9tcRQ==}
+
+  '@fontsource/alex-brush@5.3.1':
+    resolution: {integrity: sha512-B1TEtmEO8taAiL4OqQcjMYuM4+H1Fqb0Rz46ShVvCLzcF1FYnFLzRldIUzsD1vj2qNnZtToXgP8PN3SlrybEaw==}
+
+  '@fontsource/allura@5.3.1':
+    resolution: {integrity: sha512-SVZIBHubt2m1D9IAQDG5ShGKGnlFZBJ2izTHMcxLVLhyRIA9g522PghTw0v4+g4NzQviGzOvX4uz/RxRvRzNbA==}
+
+  '@fontsource/arizonia@5.3.1':
+    resolution: {integrity: sha512-K8vYhGrEUDxCX/XP5J3bQsE56cnUb+ZxfWl326toS/++xgUU1P6bCM4Fzf2Bv6V0Zei+8U5+yLdu8pcbadoEIg==}
+
+  '@fontsource/birthstone@5.3.1':
+    resolution: {integrity: sha512-pg6+dRYIF/Q7I1Vdrdq4RrDL2ZIigvMeevSeVGf0r9uMkye9RAXlHbSauwrKRZ/mNciA0AB2bNQ49iTQAk22ZA==}
+
+  '@fontsource/bonheur-royale@5.3.1':
+    resolution: {integrity: sha512-F7eqOQHdsI2N2ykYR5V3aN4iFsh0uSCof+G8cgD3RukrDmexoGSm4VUtCJmBn6fJDqXAzNVdVAEmmOSkhuVi/A==}
+
+  '@fontsource/caveat@5.3.1':
+    resolution: {integrity: sha512-iLWolDy4/kxYfQBOOfiTDNqTCKuGon5sU29GDXPyYJbR3FZABOpjQf+FTnEFhv7yCIY6klQZ1ex6oBi3umnSsQ==}
+
+  '@fontsource/comforter@5.3.1':
+    resolution: {integrity: sha512-iCsFU7WARcP4WRd1voX0c6auuKBlAHyow4vSn3+t/t/xeUNos/F78xKlKvuF1BOlpw1lCdU+QrpQzK1P4VJerg==}
+
+  '@fontsource/corinthia@5.3.1':
+    resolution: {integrity: sha512-mmHLLWkxaIPHS4CGtkTtTsWc3D6wZMl0cQYY1o4GaGZEdH9tnnU645XXYb02V+p+JkxBUIjTbtj/9ghvDwbSHQ==}
+
+  '@fontsource/dancing-script@5.3.1':
+    resolution: {integrity: sha512-BwWzi5Q+zNZkjrGdO0Ttwjnp5VgM6O3tSyeiyZzZFhTmXI2l2CLC3cpqYwBnstcCYezylbgK6dJPbwur6NkW2Q==}
+
+  '@fontsource/edu-nsw-act-foundation@5.3.1':
+    resolution: {integrity: sha512-wYbn/huDg+VpiX0YiKs6/bL92xQ6p1kYBB0q9g5kfcqchfm+UHWwqVXx3sCOtZJ/Ih/tYzprv2PeQO0b49C4WA==}
+
+  '@fontsource/grape-nuts@5.3.1':
+    resolution: {integrity: sha512-eUItsb2/ECqhxMSmwq8CkZJoS2jziJoWrjH1Uys1ycIOJC7q30QtQlyeVppJTVFiLX/DOf2lAUcw3mTBiMrUzw==}
+
+  '@fontsource/great-vibes@5.3.1':
+    resolution: {integrity: sha512-5EebbH7ArbGPjQUjbrJso1LmLyVC/ONpDKc3+C3GT3mfgfWfMu94KbuoyEcnbRCx2ti/LkksmSCHnri3ZhE27A==}
+
+  '@fontsource/herr-von-muellerhoff@5.3.1':
+    resolution: {integrity: sha512-/0DgVyReZTroRYBe5D3HAGsH1t4ubQMrn6WjpebIyIlZvw1vRDFWqVvXlm366HxN1l3I2AR8qpkUrp1xUpP75g==}
+
+  '@fontsource/italianno@5.3.1':
+    resolution: {integrity: sha512-z2YwyFGANuvkTMPJd+MjbuUX5QEMwMqGbCitGQgn5jT7WiXvcCetULqC/J4R1AvhR5RM8gccFEEdUqIsL5bCLQ==}
+
+  '@fontsource/kaushan-script@5.3.1':
+    resolution: {integrity: sha512-rpqZeyeDw4c6imBUyq7gly64QyfKpI76WaPzZtOFyTx9kXidjtFVnEZeAyJgBPjT5/ruHccANYn+/hQNLDENHA==}
+
+  '@fontsource/kristi@5.3.1':
+    resolution: {integrity: sha512-5XMznd+ZPKNsCZj2sVs/Dy9vsciLTgZjAQpxAAAUY/0VnWKaNasRo/tMgIkHgm9lbYu4AeSIvQI21QIhIUGAnA==}
+
+  '@fontsource/mr-dafoe@5.3.1':
+    resolution: {integrity: sha512-Ow79il07G82SX5OpKvJKjDZibeNmbSbdZKnzJ4KJ0XZDCaEWvaobrmDKHsgCqhuINF48+oh5gY8mr9/oGg9TgQ==}
+
+  '@fontsource/mrs-saint-delafield@5.3.1':
+    resolution: {integrity: sha512-JYytzXwEfEyDrqs/st8BoFimAQ2L/6oh73eLWBdSqiR3yJnn8cQfdr8s9Woael/a2d3YLw/sFj1m+lzngVCR7g==}
+
+  '@fontsource/nanum-pen-script@5.3.1':
+    resolution: {integrity: sha512-rEj1lFM1bwsXuwNIg7ZIsJq9vQWoNillCEbnlH3ZD0vjreNGswMngKA+bYtxJQLrf7Kx4LjyByxhy232EfOkhA==}
+
+  '@fontsource/oooh-baby@5.3.1':
+    resolution: {integrity: sha512-C2aa/AaVZPicQRoA+7J4jbBOpbwUEDSy70V30k34zArXGCTlUcSWKC0EQfUI/JSAMrE490EiOA1K76IB6tV+og==}
+
+  '@fontsource/parisienne@5.3.1':
+    resolution: {integrity: sha512-lm7z2NgPRtfe0N9MqkNQ76kGYuDq00EX3nwshHtevJ0e0IQGh1sxWDzx95RVMPrfp9Wn6Mob1xf71DQidcSj0w==}
+
+  '@fontsource/pinyon-script@5.3.1':
+    resolution: {integrity: sha512-lvUyvf5/mXGIUbzA2qxtnXT2o8scyLDXfpP0Fa3mbLQE0/qwg13KZSW+A2rwMWjSXNOXGbfkfJmMcwpCXuWX1g==}
+
+  '@fontsource/rouge-script@5.3.1':
+    resolution: {integrity: sha512-DahdittB6uQeZduXndUCSAxfN7sRWu9TuCeywe043WIs+PDTz9QTc/jkmosE9+ocTmV4QRG5xeIAyW2qDTzZeQ==}
+
+  '@fontsource/sacramento@5.3.1':
+    resolution: {integrity: sha512-qlwbeO2Dd+AaC+o8MDK8Fr1vi+x8Vdlqv1MDr9MsJHO1buSYb2Oo5aRfi+Vvdw4Z2P9zldiBwCah0dZyGjcA4A==}
+
+  '@fontsource/satisfy@5.3.1':
+    resolution: {integrity: sha512-cLohgqlxUpQFOnMAFgV8y700M82qcnDxCIqJfY/LgzlTKuqksV+jgs1pYarUv77SfL8sDMVTAVbvHIa1oIs8sg==}
 
   '@hookform/resolvers@5.2.2':
     resolution: {integrity: sha512-A/IxlMLShx3KjV/HeTcTfaMxdwy690+L/ZADoeaTltLx+CVuzkeVIPuybK3jrRfw7YZnmdKsVVHAlEPIAEUNlA==}
@@ -5386,6 +5536,56 @@ snapshots:
       react-dom: 19.2.1(react@19.2.1)
 
   '@floating-ui/utils@0.2.10': {}
+
+  '@fontsource/alex-brush@5.3.1': {}
+
+  '@fontsource/allura@5.3.1': {}
+
+  '@fontsource/arizonia@5.3.1': {}
+
+  '@fontsource/birthstone@5.3.1': {}
+
+  '@fontsource/bonheur-royale@5.3.1': {}
+
+  '@fontsource/caveat@5.3.1': {}
+
+  '@fontsource/comforter@5.3.1': {}
+
+  '@fontsource/corinthia@5.3.1': {}
+
+  '@fontsource/dancing-script@5.3.1': {}
+
+  '@fontsource/edu-nsw-act-foundation@5.3.1': {}
+
+  '@fontsource/grape-nuts@5.3.1': {}
+
+  '@fontsource/great-vibes@5.3.1': {}
+
+  '@fontsource/herr-von-muellerhoff@5.3.1': {}
+
+  '@fontsource/italianno@5.3.1': {}
+
+  '@fontsource/kaushan-script@5.3.1': {}
+
+  '@fontsource/kristi@5.3.1': {}
+
+  '@fontsource/mr-dafoe@5.3.1': {}
+
+  '@fontsource/mrs-saint-delafield@5.3.1': {}
+
+  '@fontsource/nanum-pen-script@5.3.1': {}
+
+  '@fontsource/oooh-baby@5.3.1': {}
+
+  '@fontsource/parisienne@5.3.1': {}
+
+  '@fontsource/pinyon-script@5.3.1': {}
+
+  '@fontsource/rouge-script@5.3.1': {}
+
+  '@fontsource/sacramento@5.3.1': {}
+
+  '@fontsource/satisfy@5.3.1': {}
 
   '@hookform/resolvers@5.2.2(react-hook-form@7.64.0(react@19.2.1))':
     dependencies:

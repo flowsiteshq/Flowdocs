@@ -68,3 +68,43 @@ export function typedSignatureImage(name:string, styleId:SignatureStyle, ink:Sig
   ctx.fillText(name.trim(),480,120,880);
   return cropTransparentMargin(canvas).toDataURL("image/png");
 }
+
+import { finishSignatureStrokes,strokeProgress,taperedStrokeWidth,type SignatureFinish,type StrokeAdjustment } from "../../../shared/signatureFinish";
+import { galleryStyle,type GalleryStyle } from "../../../shared/signatureGallery";
+
+export async function gallerySignatureImage(name:string,id:GalleryStyle,ink:SignatureInk){
+  if(!name.trim())return "";
+  const family=galleryStyle(id).family;
+  // Canvas should never export a fallback font while the selected face loads.
+  const faces=await document.fonts.load('400 94px "'+family+'"',name.trim());
+  if(!faces.length)throw Error("Signature style is still loading.");
+  const canvas=document.createElement("canvas");canvas.width=1600;canvas.height=460;
+  const ctx=canvas.getContext("2d");if(!ctx)return "";
+  let size=160;ctx.font='400 '+size+'px "'+family+'"';
+  let m=ctx.measureText(name.trim());
+  if(m.width>1400){size=Math.max(13,size*1400/m.width);ctx.font='400 '+size+'px "'+family+'"';m=ctx.measureText(name.trim())}
+  const height=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;
+  if(height>350){size*=350/height;ctx.font='400 '+size+'px "'+family+'"';m=ctx.measureText(name.trim())}
+  ctx.fillStyle=signatureInk(ink).color;ctx.textAlign="center";ctx.textBaseline="alphabetic";
+  ctx.fillText(name.trim(),800,230+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2);
+  return cropTransparentMargin(canvas).toDataURL("image/png");
+}
+export function finishedSignatureImage(strokes:readonly SignatureStroke[],finish:SignatureFinish,adjustments:readonly StrokeAdjustment[],options:DrawingOptions={}){
+  const canvas=document.createElement("canvas"),pad=90;
+  canvas.width=(SIGNATURE_WIDTH+pad*2)*3;canvas.height=(SIGNATURE_HEIGHT+pad*2)*3;
+  const ctx=canvas.getContext("2d");if(!ctx)return "";
+  ctx.scale(3,3);ctx.translate(pad,pad);
+  ctx.strokeStyle=signatureInk(options.ink??"black").color;ctx.fillStyle=ctx.strokeStyle;ctx.lineCap="round";ctx.lineJoin="round";
+  const base=signaturePen(options.pen??"medium").width;
+  for(const stroke of finishSignatureStrokes(strokes,finish,adjustments)){
+    if(!stroke.length)continue;
+    const progress=strokeProgress(stroke);
+    if(stroke.length===1){ctx.beginPath();ctx.arc(stroke[0].x,stroke[0].y,base*finish.weight/200,0,2*Math.PI);ctx.fill();continue}
+    for(let i=1;i<stroke.length;i++){
+      const a=stroke[i-1],b=stroke[i],angle=Math.atan2(b.y-a.y,b.x-a.x);
+      ctx.lineWidth=taperedStrokeWidth(base,(progress[i-1]+progress[i])/2,finish.taper,angle,finish.weight);
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+    }
+  }
+  return cropTransparentMargin(canvas).toDataURL("image/png");
+}

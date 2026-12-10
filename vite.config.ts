@@ -157,6 +157,10 @@ function pdfViewerAssets(): Plugin {
   return {
     name: "flowdocs-pdf-assets",
     closeBundle() {
+      const fontsRoot=path.join(PROJECT_ROOT,"node_modules","@fontsource");
+      const licenseText=fs.readdirSync(fontsRoot).sort().map(name=>name+"\n"+fs.readFileSync(path.join(fontsRoot,name,"LICENSE"),"utf8")).join("\n\n--------------------\n\n");
+      fs.mkdirSync(path.join(PROJECT_ROOT,"dist/public"),{recursive:true});
+      fs.writeFileSync(path.join(PROJECT_ROOT,"dist/public/signature-font-licenses.txt"),licenseText);
       for (const folder of folders) {
         fs.cpSync(path.join(source, folder), path.join(PROJECT_ROOT, "dist/public/pdf-assets", folder), { recursive: true });
       }

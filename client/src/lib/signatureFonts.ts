@@ -1,0 +1,26 @@
+// Locally hosted Latin font subsets; no signer information is sent to a font service.
+import "@fontsource/allura/latin-400.css";
+import "@fontsource/alex-brush/latin-400.css";
+import "@fontsource/arizonia/latin-400.css";
+import "@fontsource/birthstone/latin-400.css";
+import "@fontsource/bonheur-royale/latin-400.css";
+import "@fontsource/caveat/latin-400.css";
+import "@fontsource/comforter/latin-400.css";
+import "@fontsource/corinthia/latin-400.css";
+import "@fontsource/dancing-script/latin-400.css";
+import "@fontsource/edu-nsw-act-foundation/latin-400.css";
+import "@fontsource/grape-nuts/latin-400.css";
+import "@fontsource/great-vibes/latin-400.css";
+import "@fontsource/herr-von-muellerhoff/latin-400.css";
+import "@fontsource/italianno/latin-400.css";
+import "@fontsource/kaushan-script/latin-400.css";
+import "@fontsource/kristi/latin-400.css";
+import "@fontsource/mrs-saint-delafield/latin-400.css";
+import "@fontsource/mr-dafoe/latin-400.css";
+import "@fontsource/nanum-pen-script/latin-400.css";
+import "@fontsource/oooh-baby/latin-400.css";
+import "@fontsource/parisienne/latin-400.css";
+import "@fontsource/pinyon-script/latin-400.css";
+import "@fontsource/rouge-script/latin-400.css";
+import "@fontsource/sacramento/latin-400.css";
+import "@fontsource/satisfy/latin-400.css";
