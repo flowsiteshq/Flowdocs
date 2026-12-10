@@ -48,6 +48,7 @@ export const documents = mysqlTable("documents", {
   completionUrl: varchar("completionUrl", { length: 1024 }),
   pageCount: int("pageCount").default(1).notNull(),
   message: text("message"),
+  signingMode: mysqlEnum("signingMode", ["parallel", "sequential"]).notNull().default("parallel"),
   sentAt: timestamp("sentAt"),
   completedAt: timestamp("completedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -175,5 +176,21 @@ export const workspacePreferences = mysqlTable("workspacePreferences", {
   workspaceName: varchar("workspaceName", { length: 80 }).notNull().default("Default workspace"),
   organizationName: varchar("organizationName", { length: 120 }).notNull().default(""),
   sendingPaused: boolean("sendingPaused").notNull().default(false),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const documentStudioDrafts = mysqlTable("documentStudioDrafts", {
+  documentId: int("documentId").primaryKey().notNull(),
+  ownerId: int("ownerId").notNull(),
+  body: text("body").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const documentReminders = mysqlTable("documentReminders", {
+  documentId: int("documentId").primaryKey().notNull(),
+  ownerId: int("ownerId").notNull(),
+  enabled: boolean("enabled").default(false).notNull(),
+  attempts: int("attempts").default(0).notNull(),
+  nextAt: timestamp("nextAt"),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

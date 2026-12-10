@@ -47,3 +47,13 @@ export function fieldAssignmentError(fieldIds: number[], assignments: Array<{ fi
   if (assignments.some(assignment => !fieldIds.includes(assignment.fieldId) || !validSigningOrders.includes(assignment.signingOrder))) return "Assign every prepared field to a configured recipient.";
   return null;
 }
+
+export function deliverableRecipients<T extends {status:string;signingOrder?:number}>(recipients:T[], mode?:string):T[] {
+  const pending=recipients.filter(r=>r.status==="pending"||r.status==="viewed");
+  if(mode!=="sequential")return pending;
+  const next=[...recipients].filter(r=>r.status!=="signed").sort((a,b)=>(a.signingOrder??0)-(b.signingOrder??0))[0];
+  return next&&pending.includes(next)?[next]:[];
+}
+export function canSignInSequence(recipient:{signingOrder:number;status:string}, recipients:Array<{signingOrder:number;status:string}>,mode?:string) {
+  return mode!=="sequential"||recipient.status==="signed"||recipients.every(r=>r.signingOrder>=recipient.signingOrder||r.status==="signed");
+}

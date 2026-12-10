@@ -1,3 +1,4 @@
+import { STUDIO_TEMPLATES } from "../../../shared/studioTemplates";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
 import PricingPlans from "@/components/PricingPlans";
@@ -122,9 +123,9 @@ export default function LandingPage() {
         <div className="fd-hero-copy">
           <span className="fd-kicker"><span/> THE MODERN DOCUMENT WORKSPACE</span>
           <h1 id="fd-hero-title">Less paperwork.<br/>More business.</h1>
-          <p>Prepare, send and sign documents in one beautifully simple workspace.</p>
+          <p>Draft with Kai AI, edit your agreements, collect signatures and stay on top of every document — in one workspace.</p>
           <div className="fd-hero-actions"><button className="fd-cta fd-cta-primary" onClick={()=>setLocation("/start")}>Get started free <ArrowRight size={17}/></button><a className="fd-cta fd-cta-outline" href="#how-it-works"><span className="fd-play-icon"><Play size={12} fill="currentColor"/></span> See how it works</a></div>
-          <div className="fd-hero-note"><LockKeyhole size={14}/> Your documents. Your signatures. Your workspace.</div>
+          <div className="fd-hero-note"><LockKeyhole size={14}/> Three introductory signature requests for eligible verified Google accounts — no card required.</div>
         </div>
         <SampleSigningPreview/>
       </section>
@@ -132,10 +133,20 @@ export default function LandingPage() {
       <section className="fd-workflow" id="how-it-works">
         <div className="fd-section-intro"><span className="fd-kicker"><span/> A SIMPLER WAY TO WORK</span><h2>From first thought to<br/>final signature.</h2><p>Every agreement deserves a clear path forward. FlowDocs guides you through each step, keeping everything in one place.</p></div>
         <div className="fd-workflow-grid">
-          {[{Icon:Sparkles,title:"Describe",text:"Tell FlowDocs what agreement you need and capture the essentials."},{Icon:FolderOpen,title:"Prepare",text:"Upload your PDF, add recipients, and place fields through a guided workflow."},{Icon:Send,title:"Share & sign",text:"Share each recipient's signing link and track progress."},{Icon:CheckCircle2,title:"Complete",text:"Download the signed PDF and keep its completion record in your workspace."}].map(({Icon,title,text},i)=><article key={title} className="fd-step"><span className="fd-step-number">0{i+1}</span><Icon size={25}/><h3>{title}</h3><p>{text}</p></article>)}
+          {[{Icon:Sparkles,title:"Describe",text:"Tell FlowDocs what agreement you need and capture the essentials."},{Icon:FolderOpen,title:"Prepare",text:"Create a PDF in Document Studio or upload your own, then place signing fields."},{Icon:Send,title:"Share & sign",text:"Share each recipient's signing link and track progress."},{Icon:CheckCircle2,title:"Complete",text:"Download the signed PDF and keep its completion record in your workspace."}].map(({Icon,title,text},i)=><article key={title} className="fd-step"><span className="fd-step-number">0{i+1}</span><Icon size={25}/><h3>{title}</h3><p>{text}</p></article>)}
         </div>
         <form className="fd-prompt" onSubmit={startFromPrompt}><div className="fd-prompt-copy"><Sparkles size={21}/><div><strong>Start with your idea.</strong><span>Try it now — describe the document you need.</span></div></div><div className="fd-prompt-input"><input value={prompt} onChange={e=>setPrompt(e.target.value)} aria-label="Describe the document you want to create" placeholder="A consulting agreement for a new client…"/><button type="submit" className="fd-cta fd-cta-primary">Start <ArrowRight size={16}/></button></div></form>
       </section>
+      <section className="fd-product-suite" id="document-studio">
+        <div className="fd-section-intro"><span className="fd-kicker"><span/> FROM CONVERSATION TO CONTRACT</span><h2>One workspace. Every step.</h2><p>Spend less time switching tools and more time moving agreements forward.</p></div>
+        <div className="fd-product-suite-grid">
+          <article><Sparkles size={30}/><h3>Meet Kai AI</h3><p>Describe what you need, ask questions, generate and review drafts, and refine the same deliverable without a new document credit.</p><a href="/kai">Try Kai <ArrowRight size={16}/></a></article>
+          <article><FileText size={30}/><h3>Document Studio</h3><p>Write your own agreements, import Word text, start from editable outlines and create a PDF ready for signature.</p><a href="/studio">Open Studio <ArrowRight size={16}/></a></article>
+          <article><PenLine size={30}/><h3>Signature Suite</h3><p>Place and resize signature fields, send in order or together, and choose typed, drawn or uploaded signatures.</p><a href="/start">Prepare a signature request <ArrowRight size={16}/></a></article>
+          <article><Clock3 size={30}/><h3>Keep agreements moving</h3><p>Track pending requests, opt in to scheduled reminders and download completed PDFs with signing activity.</p><a href="/documents">Explore your documents <ArrowRight size={16}/></a></article>
+        </div>
+      </section>
+      <section className="fd-product-suite" id="template-library"><div className="fd-section-intro"><span className="fd-kicker"><span/> READY-TO-EDIT STARTING POINTS</span><h2>Start with a template, not a blank page.</h2><p>Adapt a starter outline to your business and review the terms before sending.</p></div><div className="fd-template-library-grid">{STUDIO_TEMPLATES.filter(t=>t.id!=="blank").map(t=><a href={"/studio?template="+t.id} key={t.id}><FileText size={23}/><small>{t.category}</small><h3>{t.title}</h3><p>{t.description}</p><span>Customize <ArrowRight size={15}/></span></a>)}</div></section>
       <section className="fd-security" id="security">
         <div><span className="fd-kicker fd-kicker-light"><span/> DESIGNED FOR CONTROL</span><h2>Private documents.<br/>Clear records.</h2><p>Keep your agreements, signing activity and completed PDFs in a single controlled workspace.</p><a href="/security" className="fd-text-link">Explore document security <ArrowRight size={16}/></a></div>
         <div className="fd-security-cards">{[{Icon:LockKeyhole,title:"Private document storage",text:"Document access is tied to the workspace owner or authorized signing link."},{Icon:Users,title:"Recipient-specific links",text:"Give individual recipients access to their assigned signing fields."},{Icon:FileText,title:"Completion records",text:"Record signing activity and retain the completed agreement."}].map(({Icon,title,text})=><article key={title}><Icon size={22}/><div><h3>{title}</h3><p>{text}</p></div></article>)}</div>
@@ -145,6 +156,14 @@ export default function LandingPage() {
         <PricingPlans preview onSelect={planId=>setLocation("/upgrade?plan="+planId)}/>
         <p className="fd-pricing-note">One sending account per subscription. A document counts once when first sent; reminders and resends do not use another allowance. Limits reset on the first day of each calendar month (UTC). {!billing.data && "Public paid subscriptions are not yet open."}</p>
       </section>
+      <section className="fd-product-suite fd-home-faq"><div className="fd-section-intro"><span className="fd-kicker"><span/> QUESTIONS, ANSWERED</span><h2>Everything you need to get started.</h2></div>{[
+        ["Can I try FlowDocs without a credit card?","Eligible verified Google accounts with no previous subscription can send up to three introductory documents, with up to two recipients each. Paid plans are optional until this allowance is used."],
+        ["Do recipients need a FlowDocs account?","No. Send a recipient-specific link, and they can complete their assigned fields in their browser."],
+        ["Can I import an existing Word document?","Document Studio imports the text and headings from .docx documents. Complex layouts and embedded objects are not retained; upload the original as a PDF if exact formatting matters."],
+        ["How does Kai AI billing work?","A completed draft or review consumes one AI document credit. Questions and revisions of the same deliverable do not use another credit within fair-use limits."],
+        ["Can I remind someone to sign?","Yes. You can manually resend pending requests, or enable scheduled reminders for an outstanding agreement."],
+        ["Can I cancel my subscription?","Open Billing & usage in the workspace to manage your subscription through Stripe and review the effective cancellation date."]
+      ].map(([q,a])=><details key={q}><summary>{q}</summary><p>{a}</p></details>)}</section>
       <section className="fd-final"><div><span className="fd-kicker"><span/> YOUR NEXT AGREEMENT STARTS HERE</span><h2>Make paperwork flow.</h2></div><button className="fd-cta fd-cta-primary" onClick={()=>setLocation("/start")}>Get started free <ArrowRight size={16}/></button></section>
     </main>
     <MarketingFooter/>

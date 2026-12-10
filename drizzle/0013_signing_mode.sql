@@ -1,0 +1,1 @@
+ALTER TABLE `documents` ADD `signingMode` enum('parallel','sequential') DEFAULT 'parallel' NOT NULL;

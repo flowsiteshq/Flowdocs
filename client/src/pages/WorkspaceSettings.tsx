@@ -57,6 +57,7 @@ function Meter({label,used,limit}:{label:string;used:number;limit:number}) {retu
 export function BillingPage() {
   const status=trpc.subscriptions.status.useQuery(undefined,{retry:false});
   const kai=trpc.kai.available.useQuery(undefined,{retry:false});
+  const trial=trpc.subscriptions.trial.useQuery(undefined,{retry:false});
   const owner=trpc.subscriptions.ownerTest.useQuery();
   const portal=trpc.subscriptions.portal.useMutation({onSuccess:({url})=>window.location.assign(url),onError:()=>toast.error("Unable to open secure billing. Please contact support before trying another purchase.")});
   const s=status.data, plan=s?.active&&s.planId?FLOWDOCS_PLANS[s.planId]:null, hasBilling=Boolean(s?.hasBillingAccount||s?.active);
@@ -71,7 +72,7 @@ export function BillingPage() {
     </div><div className="fd-settings-grid">
       <div className="fd-settings-stack">
         <Section title="Monthly allowances" description={"Usage resets "+reset+" (UTC)."} icon={<FileText size={22}/>}>
-          {s.usage?<Meter label="Documents sent" used={s.usage.sent} limit={s.usage.limit}/>:<p className="fd-settings-muted">{owner.data?"Owner test access is not subject to a standard sending allowance.":s.active?"Standard sending allowance is not available for this subscription.":"An active subscription is required to send signature requests."}</p>}
+          {s.usage?<Meter label="Documents sent" used={s.usage.sent} limit={s.usage.limit}/>:<p className="fd-settings-muted">{owner.data?"Owner test access is not subject to a standard sending allowance.":s.active?"Standard sending allowance is not available for this subscription.":trial.data?.eligible?`${trial.data.remaining} of ${trial.data.limit} one-time introductory signature requests remaining (up to two recipients each).`:"An active subscription is required to send signature requests."}</p>}
           {kai.data?<Meter label="Kai AI document & review credits" used={kai.data.used} limit={kai.data.limit}/>:<p className="fd-settings-muted">{kai.isError?"Kai usage unavailable.":"Loading Kai usage…"}</p>}
           <p className="fd-settings-muted">Kai discussions and revisions do not use document credits. A generated agreement or completed review uses one credit. Fair-use limits apply.</p>
           {s.usage&&<div className="fd-settings-option"><span>Recipients per document</span><strong>{s.usage.recipients}</strong></div>}

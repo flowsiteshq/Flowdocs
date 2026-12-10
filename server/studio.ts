@@ -1,0 +1,45 @@
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
+import { randomUUID } from "node:crypto";
+import { documents, documentStudioDrafts, documentEvents, documentFields } from "../drizzle/schema";
+import { createDocument, getDb, getDocumentDetail } from "./db";
+import { storagePut } from "./storage";
+import { protectedProcedure, router } from "./_core/trpc";
+import { buildStudioPdf } from "./studioPdf";
+
+export const studioInput=z.object({id:z.number().int().positive().optional(),title:z.string().trim().min(1).max(255),body:z.string().trim().min(1).max(60_000)}).refine(v=>Buffer.byteLength(v.body,"utf8")<=60000,"Document text exceeds 60 KB.");
+export const studioRouter=router({
+  detail:protectedProcedure.input(z.object({id:z.number().int().positive()})).query(async({ctx,input})=>{
+    const db=await getDb();if(!db)throw new Error("Workspace unavailable");
+    const detail=await getDocumentDetail(ctx.user.id,input.id);
+    if(!detail||detail.document.status!=="draft")throw new TRPCError({code:"NOT_FOUND",message:"Draft not found"});
+    const [studio]=await db.select().from(documentStudioDrafts).where(and(eq(documentStudioDrafts.ownerId,ctx.user.id),eq(documentStudioDrafts.documentId,input.id))).limit(1);
+    return {title:detail.document.title,body:studio?.body??"",editable:!!studio&&!!detail.document.fileKey?.includes("/studio-"),hasPdf:!!detail.document.fileKey,fieldCount:detail.fields.length};
+  }),
+  save:protectedProcedure.input(studioInput).mutation(async({ctx,input})=>{
+    const db=await getDb();if(!db)throw new Error("Workspace unavailable");
+    const ownerId=ctx.user.id;
+    if(input.id){
+      const existing=await getDocumentDetail(ownerId,input.id);
+      if(!existing||existing.document.status!=="draft")throw new TRPCError({code:"NOT_FOUND",message:"Draft not found"});
+      if(existing.document.fileKey){const [prior]=await db.select().from(documentStudioDrafts).where(and(eq(documentStudioDrafts.ownerId,ownerId),eq(documentStudioDrafts.documentId,input.id))).limit(1);if(!prior||!existing.document.fileKey.includes("/studio-"))throw new TRPCError({code:"BAD_REQUEST",message:"This draft contains an uploaded PDF. Create a new Studio draft instead."});}
+    }
+    const pdf=await buildStudioPdf(input.title,input.body);
+    const id=input.id??(await createDocument({ownerId,title:input.title,status:"draft"}))?.id;
+    if(!id)throw new Error("Unable to create draft");
+    const stored=await storagePut(`${ownerId}/documents/${id}/studio-${randomUUID()}.pdf`,Buffer.from(pdf.bytes),"application/pdf");
+    await db.transaction(async tx=>{
+      const [doc]=await tx.select().from(documents).where(and(eq(documents.ownerId,ownerId),eq(documents.id,id))).for("update");
+      if(!doc||doc.status!=="draft")throw new TRPCError({code:"CONFLICT",message:"Draft is no longer editable."});
+      const [old]=await tx.select().from(documentStudioDrafts).where(and(eq(documentStudioDrafts.ownerId,ownerId),eq(documentStudioDrafts.documentId,id))).limit(1);
+      if(doc.fileKey&&(!old||!doc.fileKey.includes("/studio-")))throw new TRPCError({code:"CONFLICT",message:"An uploaded PDF is already attached."});
+      // Studio content revisions must be prepared again, so signatures never land on an outdated layout.
+      await tx.delete(documentFields).where(eq(documentFields.documentId,id));
+      await tx.insert(documentStudioDrafts).values({documentId:id,ownerId,body:input.body}).onDuplicateKeyUpdate({set:{body:input.body}});
+      await tx.update(documents).set({title:input.title,fileKey:stored.key,fileUrl:stored.url,pageCount:pdf.pageCount}).where(and(eq(documents.id,id),eq(documents.ownerId,ownerId)));
+      await tx.insert(documentEvents).values({documentId:id,actorName:"You",eventType:"file_uploaded",detail:"Document Studio PDF generated; signing fields need preparation."});
+    });
+    return {id,pageCount:pdf.pageCount,url:stored.url};
+  }),
+});

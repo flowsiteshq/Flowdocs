@@ -1,0 +1,58 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useSearch } from "wouter";
+import { ArrowRight, BookOpen, FilePenLine, FileText, Heading2, List, Save, Upload, Sparkles } from "lucide-react";
+import { trpc } from "@/lib/trpc";
+import { STUDIO_TEMPLATES } from "../../../shared/studioTemplates";
+import { importWordText } from "@/lib/importWord";
+import { toast } from "sonner";
+import "./document-studio.css";
+
+export default function DocumentStudio(){
+  const search=useSearch();
+  return <Editor key={search} search={search}/>;
+}
+function Editor({search}:{search:string}){
+  const params=new URLSearchParams(search), id=Number(params.get("draft")), draftId=Number.isSafeInteger(id)&&id>0?id:undefined;
+  const workflow=params.get("kai")??"", validWorkflow=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(workflow);
+  const selected=STUDIO_TEMPLATES.find(t=>t.id===params.get("template"))??STUDIO_TEMPLATES[0];
+  const [,navigate]=useLocation();
+  const detail=trpc.studio.detail.useQuery({id:draftId??1},{enabled:!!draftId,retry:false});
+  const kai=trpc.kai.workflow.useQuery({workflowId:validWorkflow?workflow:"00000000-0000-4000-8000-000000000000"},{enabled:validWorkflow,retry:false});
+  const [title,setTitle]=useState(selected.id==="blank"?"":selected.title),[body,setBody]=useState<string>(selected.body);
+  const [initialized,setInitialized]=useState(false),[importing,setImporting]=useState(false);
+  const input=useRef<HTMLTextAreaElement>(null),file=useRef<HTMLInputElement>(null),utils=trpc.useUtils();
+  const save=trpc.studio.save.useMutation({onError:e=>toast.error(e.message)});
+  useEffect(()=>{
+    if(initialized||draftId&&!detail.data||validWorkflow&&!kai.data)return;
+    if(detail.data){setTitle(detail.data.title);setBody(detail.data.body)}
+    if(validWorkflow&&kai.data?.mode==="draft"&&kai.data.output){setBody(kai.data.output);if(!detail.data)setTitle("Agreement draft");}
+    setInitialized(true);
+  },[initialized,detail.data,kai.data,draftId,validWorkflow]);
+  const locked=!!draftId&&(detail.isError||detail.data?.hasPdf&&!detail.data.editable);
+  const loading=(!!draftId&&detail.isLoading)||(validWorkflow&&kai.isLoading);
+  const applyTemplate=(template:typeof STUDIO_TEMPLATES[number])=>{
+    if(body.trim()&&!window.confirm("Replace the current editor text with this template?"))return;
+    setTitle(template.id==="blank"?"":template.title);setBody(template.body);
+  };
+  const insert=(prefix:string)=>{const el=input.current;if(!el)return;const at=el.selectionStart;const start=body.lastIndexOf("\n",at-1)+1;setBody(body.slice(0,start)+prefix+body.slice(start));el.focus()};
+  const importFile=async(selectedFile:File)=>{if(body.trim()&&!window.confirm("Replace the current editor text with the imported text?"))return;setImporting(true);try{const text=selectedFile.name.toLowerCase().endsWith(".txt")?(await (selectedFile.size<=240000?selectedFile.text():Promise.reject(new Error("Text file too large.")))):await importWordText(selectedFile);if(typeof text!=="string"||!text.trim()||text.length>60000)throw new Error("Import requires text under 60,000 characters.");setBody(text);if(!title)setTitle(selectedFile.name.replace(/\.[^.]+$/,"").slice(0,255));toast.success("Text imported. Review formatting before preparing.")}catch(e){toast.error(e instanceof Error?e.message:"Unable to import file")}finally{setImporting(false);if(file.current)file.current.value=""}};
+  const submit=async(prepare:boolean)=>{
+    if(!title.trim()||!body.trim())return;
+    if(detail.data?.fieldCount&&!window.confirm("Updating the document regenerates the PDF and clears its existing signing fields. Continue?"))return;
+    try{const result=await save.mutateAsync({id:draftId,title,body});void utils.documents.list.invalidate();void utils.documents.detail.invalidate({id:result.id});void utils.studio.detail.invalidate({id:result.id});toast.success("Draft and PDF saved.");navigate(prepare?"/prepare/"+result.id:"/studio?draft="+result.id)}catch{}
+  };
+  return <div className="fd-studio"><header className="fd-studio-hero"><div><span>FLOWDOCS DOCUMENT STUDIO</span><h1>Write. Prepare. Sign.</h1><p>Create a document from scratch, import Word text, or bring a Kai draft to life.</p></div><FilePenLine size={46}/></header>
+    {locked?<section className="fd-studio-card"><h2>This draft cannot be edited in Studio</h2><p>Uploaded PDFs remain untouched. Start a new Studio document or prepare the existing PDF.</p><Link href="/studio">New Studio document</Link>{draftId&&<Link href={"/prepare/"+draftId}>Prepare existing PDF</Link>}</section>:loading?<section className="fd-studio-card">Loading document…</section>:<div className="fd-studio-grid">
+      <aside className="fd-studio-card fd-studio-library"><h2><BookOpen size={20}/> Starter library</h2><p>Fill in the placeholders and review terms before signing.</p>{STUDIO_TEMPLATES.map(t=><button key={t.id} disabled={save.isPending} onClick={()=>applyTemplate(t)}><span>{t.category}</span><strong>{t.title}</strong><small>{t.description}</small></button>)}<Link href="/templates">My saved templates <ArrowRight size={15}/></Link></aside>
+      <section className="fd-studio-card fd-studio-editor"><div className="fd-studio-toolbar"><h2><FileText size={20}/> Editor</h2><button onClick={()=>file.current?.click()} disabled={importing||save.isPending}><Upload size={16}/>{importing?"Importing…":"Import Word / text"}</button><input ref={file} type="file" hidden accept=".docx,.txt" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f)}}/></div>
+      <label>Document title<input value={title} maxLength={255} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Service agreement" disabled={save.isPending}/></label>
+      <div className="fd-studio-format"><button title="Format line as heading" onClick={()=>insert("## ")}><Heading2 size={18}/> Heading</button><button title="Format line as a bullet" onClick={()=>insert("- ")}><List size={18}/> Bullet</button><Link href="/kai"><Sparkles size={16}/> Draft with Kai</Link></div>
+      <label>Document text<textarea ref={input} value={body} maxLength={60000} onChange={e=>setBody(e.target.value)} disabled={save.isPending} placeholder="Enter the agreement text. Start a line with ## for a section heading."/></label>
+      <p className="fd-studio-note">{body.length.toLocaleString()} / 60,000 characters · Word import retains text and headings, not complex formatting, charts or embedded objects. Review your PDF before sending.</p>
+      {validWorkflow&&kai.isError&&<p role="alert">Kai draft unavailable. You can paste your text manually.</p>}
+      {detail.data?.fieldCount? <p className="fd-studio-note">Changes regenerate the PDF and require you to place signing fields again.</p>:null}
+      <div className="fd-studio-actions"><button disabled={!title.trim()||!body.trim()||save.isPending||importing} onClick={()=>void submit(false)}><Save size={17}/> Save draft</button><button className="primary" disabled={!title.trim()||!body.trim()||save.isPending||importing} onClick={()=>void submit(true)}>{save.isPending?"Saving…":"Save & prepare signatures"} <ArrowRight size={17}/></button></div></section>
+      <section className="fd-studio-card fd-studio-preview"><h2>Text preview</h2><div className="fd-studio-paper"><h2>{title||"Your document"}</h2>{body.split("\n").map((line,i)=>/^#{1,3}\s/.test(line)?<h3 key={i}>{line.replace(/^#{1,3}\s+/,"")}</h3>:<p key={i}>{line.replace(/^[-*]\s+/,"• ")||"\u00a0"}</p>)}</div><p className="fd-studio-note">Preview is approximate. The generated PDF is paginated automatically.</p></section>
+    </div>}
+  </div>
+}

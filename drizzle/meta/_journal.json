@@ -85,6 +85,27 @@
       "when": 1796899926765,
       "tag": "0011_workspace_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1796901648977,
+      "tag": "0012_document_studio",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1796901907955,
+      "tag": "0013_signing_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1796901982858,
+      "tag": "0014_document_reminders",
+      "breakpoints": true
     }
   ]
 }

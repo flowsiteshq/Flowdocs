@@ -1,5 +1,6 @@
+import { trialSendError } from "../shared/trial";
 import { isFieldGeometryInBounds } from "../shared/fieldGeometry";
-import { and, asc, desc, eq, inArray, or, gte, lt, count } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, gte, lt, count, isNotNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   contacts,
@@ -13,13 +14,15 @@ import {
   notifications,
   teamMembers,
   users,
+  workspacePreferences,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 import { storagePut, storageRead } from "./storage";
+import { deliverSignatureRequests } from "./email";
 import { buildSignedPdf } from "./signedPdf";
 import { notificationForDocumentEvent } from "../shared/notificationProjection";
 import { monthlyUsageWindow, planLimitError, type PlanId } from "../shared/plans";
-import { fieldAssignmentError, recipientRoutingError } from "../shared/flowdocs";
+import { canSignInSequence, fieldAssignmentError, recipientRoutingError } from "../shared/flowdocs";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -239,7 +242,13 @@ export async function countMonthlySends(ownerId: number) {
   return Number(row?.total ?? 0);
 }
 
-export async function sendDocument(ownerId: number, documentId: number, message: string | undefined, recipients: Array<{ name: string; email: string; signingOrder: number }>, fieldAssignments: Array<{ fieldId: number; signingOrder: number }>, planId?: PlanId) {
+export async function countLifetimeSends(ownerId:number){
+  const db=await getDb();if(!db)throw new Error("Workspace unavailable");
+  const [row]=await db.select({total:count()}).from(documents).where(and(eq(documents.ownerId,ownerId),isNotNull(documents.sentAt)));
+  return Number(row?.total??0);
+}
+
+export async function sendDocument(ownerId: number, documentId: number, message: string | undefined, recipients: Array<{ name: string; email: string; signingOrder: number }>, fieldAssignments: Array<{ fieldId: number; signingOrder: number }>, planId?: PlanId, introductory=false, signingMode:"parallel"|"sequential"="parallel") {
   const db = await getDb();
   if (!db) throw new Error("Workspace unavailable");
   const sent = await db.transaction(async tx => {
@@ -257,6 +266,11 @@ export async function sendDocument(ownerId: number, documentId: number, message:
     const assignmentError = fieldAssignmentError(fields.map(field => field.id), fieldAssignments, recipients.map(recipient => recipient.signingOrder));
     if (assignmentError) throw new Error(assignmentError);
     const now = new Date();
+    if(introductory){
+      const [row]=await tx.select({total:count()}).from(documents).where(and(eq(documents.ownerId,ownerId),isNotNull(documents.sentAt)));
+      const error=trialSendError(Number(row?.total??0),recipients.length);
+      if(error)throw new Error(error);
+    }
     if (planId) {
       const { start, end } = monthlyUsageWindow(now);
       const [row] = await tx.select({ total: count() }).from(documents).where(and(eq(documents.ownerId, ownerId), gte(documents.sentAt, start), lt(documents.sentAt, end)));
@@ -270,7 +284,7 @@ export async function sendDocument(ownerId: number, documentId: number, message:
     for (const assignment of fieldAssignments) {
       await tx.update(documentFields).set({ recipientId: recipientByOrder.get(assignment.signingOrder)! }).where(and(eq(documentFields.id, assignment.fieldId), eq(documentFields.documentId, documentId)));
     }
-    await tx.update(documents).set({ status: "pending", message, sentAt: now }).where(eq(documents.id, documentId));
+    await tx.update(documents).set({ status: "pending", message, sentAt: now, signingMode }).where(eq(documents.id, documentId));
     await tx.insert(documentEvents).values({ documentId, actorName: "You", eventType: "sent", detail: message ? `Signature request created — message: ${message}` : "Signature request created" });
     return true;
   });
@@ -345,6 +359,7 @@ export async function getSigningRequest(signingToken: string) {
   if (!recipient) return undefined;
   const document = (await db.select().from(documents).where(eq(documents.id, recipient.documentId)).limit(1))[0];
   if (!document) return undefined;
+  if(document.signingMode==="sequential"&&recipient.status!=="signed"){const route=await db.select().from(documentRecipients).where(eq(documentRecipients.documentId,document.id));if(!canSignInSequence(recipient,route,document.signingMode))return undefined;}
   const fields = await db.select().from(documentFields).where(and(eq(documentFields.documentId, document.id), eq(documentFields.recipientId, recipient.id)));
   return { document, recipient, fields };
 }
@@ -387,6 +402,7 @@ export async function completeSigningRequest(signingToken: string, signatureValu
     const document = (await tx.select().from(documents).where(eq(documents.id, first.document.id)).for("update"))[0];
     const recipient = (await tx.select().from(documentRecipients).where(eq(documentRecipients.signingToken, signingToken)).for("update"))[0];
     if (!document || !recipient || recipient.documentId !== document.id || document.status !== "pending" || recipient.status === "signed") throw new Error("This signing request is no longer active");
+    if(document.signingMode==="sequential"){const route=await tx.select().from(documentRecipients).where(eq(documentRecipients.documentId,document.id));if(!canSignInSequence(recipient,route,document.signingMode))throw new Error("This recipient is not next in the signing order");}
     if (useImage && !recipient.signatureKey) throw new Error("Upload a signature image before completing");
     const assignedFields = await tx.select().from(documentFields).where(and(eq(documentFields.documentId, document.id), eq(documentFields.recipientId, recipient.id)));
     const values = new Map(fieldValues.map(field => [field.id, field.value.trim()]));
@@ -409,11 +425,17 @@ export async function completeSigningRequest(signingToken: string, signatureValu
       await tx.update(documents).set({ status: "completed", completedAt: signedAt, completionKey: completion.key, completionUrl: completion.url }).where(eq(documents.id, document.id));
       await tx.insert(documentEvents).values({ documentId: document.id, actorName: "FlowDocs", eventType: "completed", detail: "All recipients have completed signing" });
     }
-    return { document, recipient, completed };
+    return { document, recipient, completed, outstanding };
   });
   try {
     await createFlowdocsNotification(result.document.ownerId, { documentId: result.document.id, ...notificationForDocumentEvent({ eventType: "signed", detail: `${result.recipient.name} completed their signature` }, result.document.id) });
     if (result.completed) await createFlowdocsNotification(result.document.ownerId, { documentId: result.document.id, ...notificationForDocumentEvent({ eventType: "completed", detail: "All recipients have completed signing" }, result.document.id) });
   } catch { console.warn("Signing saved; notification projection deferred"); }
+  if(!result.completed&&result.document.signingMode==="sequential"){
+    try {
+      const [prefs]=await db.select().from(workspacePreferences).where(eq(workspacePreferences.userId,result.document.ownerId)).limit(1);
+      if(!prefs?.sendingPaused)await deliverSignatureRequests(result.document,result.outstanding);
+    } catch { console.warn("Next signing request delivery deferred; sender can resend"); }
+  }
   return getSigningRequest(signingToken);
 }

@@ -12,6 +12,7 @@ import {
   BookOpenText,
   ChevronDown,
   FileText,
+  FilePenLine,
   FolderKanban,
   LayoutDashboard,
   Menu,
@@ -30,6 +31,7 @@ import { useLocation } from "wouter";
 const navItems = [
   { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
   { label: "Kai AI", path: "/kai", icon: Sparkles },
+  { label: "Document Studio", path: "/studio", icon: FilePenLine },
   { label: "Documents", path: "/documents", icon: FileText },
   { label: "Templates", path: "/templates", icon: FolderKanban },
   { label: "Contacts", path: "/contacts", icon: BookOpenText },

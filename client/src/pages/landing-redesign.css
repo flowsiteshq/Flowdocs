@@ -230,3 +230,16 @@
 .fd-security-visual p { color:#dce4f7; font-size:14px; }
 .fd-security-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
 @media(max-width:760px){.fd-security-hero,.fd-security-grid{grid-template-columns:1fr}.fd-security-visual{min-height:280px}}
+
+.fd-product-suite{margin:0 auto 80px;max-width:1250px;width:100%;padding:0 8px 42px;border-bottom:1px solid var(--fd-border)}
+.fd-product-suite .fd-section-intro{margin-bottom:24px}
+.fd-product-suite-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.fd-product-suite-grid article,.fd-template-library-grid a{padding:24px;border:1px solid #dce4ee;background:#fff;border-radius:12px;display:flex;flex-direction:column;gap:12px;text-decoration:none;color:#16243b;box-shadow:0 3px 14px #0a315608}
+.fd-product-suite-grid svg,.fd-template-library-grid svg{color:#145fe4}
+.fd-product-suite-grid h3,.fd-template-library-grid h3{font-weight:650;font-size:19px;line-height:1.2;margin:0}
+.fd-product-suite-grid p,.fd-template-library-grid p{font-size:14px;line-height:1.55;color:#56677e;margin:0}
+.fd-product-suite-grid a,.fd-template-library-grid a span{font-weight:650;color:#155dcc;font-size:13px;display:flex;align-items:center;gap:8px;margin-top:auto;text-decoration:none}
+.fd-template-library-grid{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}.fd-template-library-grid a:hover{border-color:#3b88f6;box-shadow:0 5px 18px #0b5eff17}.fd-template-library-grid small{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:#54728f}
+.fd-home-faq details{padding:17px 2px;border-bottom:1px solid #dce4ee}.fd-home-faq summary{font-size:16px;font-weight:650;cursor:pointer}.fd-home-faq details p{font-size:14px;color:#556981;line-height:1.7;max-width:850px;padding:10px 0 0}
+@media(max-width:900px){.fd-product-suite-grid,.fd-template-library-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.fd-product-suite{margin-bottom:40px}}
+@media(max-width:540px){.fd-product-suite-grid,.fd-template-library-grid{grid-template-columns:1fr}.fd-product-suite-grid article,.fd-template-library-grid a{padding:18px}}

@@ -1,4 +1,7 @@
-import { kaiRouter } from "./kai";
+import { remindersRouter } from "./reminders";
+import { studioRouter } from "./studio";
+import { kaiRouter, eligibleForFreeKai } from "./kai";
+import { trialRemaining, TRIAL_SEND_LIMIT, TRIAL_RECIPIENT_LIMIT } from "../shared/trial";
 import { workspaceRouter, assertWorkspaceSendingAllowed } from "./workspace";
 import { z } from "zod";
 import { PLAN_IDS, type PlanId } from "../shared/plans";
@@ -13,6 +16,7 @@ import {
   completeSigningRequest,
   createGuidedDocument,
   createContact,
+  countLifetimeSends,
   createDocument,
   createFromTemplate,
   getDocumentDetail,
@@ -36,7 +40,7 @@ import { storagePut, storageRead } from "./storage";
 import { createFlowdocsCheckout, publicBillingEnabled, checkoutConfigured, billingFailureDetails } from "./stripe";
 import { deliverSignatureRequests } from "./email";
 import { isOwnerTestAccount } from "./ownerTest";
-import { accountSubscriptionStatus, rememberSubscription, accountBillingPortal } from "./subscriptions";
+import { accountSubscriptionStatus, rememberSubscription, accountBillingPortal, savedSubscription } from "./subscriptions";
 
 const documentId = z.object({ id: z.number().int().positive() });
 const preparedField = z.object({ fieldType: z.enum(["signature", "initials", "date", "text"]), label: z.string().min(1).max(255), isRequired: z.boolean(), page: z.number().int().positive(), x: z.number().int().nonnegative(), y: z.number().int().nonnegative(), width: z.number().int().positive(), height: z.number().int().positive() });
@@ -45,6 +49,8 @@ const recipientInput = z.object({ name: z.string().min(1), email: z.string().ema
 export const appRouter = router({
   system: systemRouter,
   kai: kaiRouter,
+  studio: studioRouter,
+  reminders: remindersRouter,
   workspace: workspaceRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
@@ -79,17 +85,20 @@ export const appRouter = router({
     }),
     fields: protectedProcedure.input(documentId.extend({ fields: z.array(preparedField) })).mutation(({ ctx, input }) => saveDocumentFields(ctx.user.id, input.id, input.fields)),
     recipients: protectedProcedure.input(documentId.extend({ recipients: z.array(recipientInput).min(1) })).mutation(({ ctx, input }) => addRecipients(ctx.user.id, input.id, input.recipients)),
-    send: protectedProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })), subscriptionSessionId: z.string().max(500).optional() })).mutation(async ({ ctx, input }) => {
+    send: protectedProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })), subscriptionSessionId: z.string().max(500).optional(), signingMode:z.enum(["parallel","sequential"]).default("parallel") })).mutation(async ({ ctx, input }) => {
       await assertWorkspaceSendingAllowed(ctx.user.id);
       let planId: PlanId | undefined;
+      let introductory=false;
       if (!isOwnerTestAccount(ctx.user)) {
         const subscription = input.subscriptionSessionId
           ? await rememberSubscription(ctx.user.id, input.subscriptionSessionId)
           : await accountSubscriptionStatus(ctx.user.id);
-        if (!subscription.active || !subscription.planId) throw new Error("An active Flowdocs subscription is required before sending documents");
-        if (!subscription.legacy) planId = subscription.planId;
+        if (!subscription.active || !subscription.planId) {
+          if(!eligibleForFreeKai(ctx.user)||await savedSubscription(ctx.user.id))throw new Error("An active FlowDocs subscription is required before sending documents");
+          introductory=true;
+        } else if (!subscription.legacy) planId = subscription.planId;
       }
-      const detail = await sendDocument(ctx.user.id, input.id, input.message, input.recipients, input.fieldAssignments, planId);
+      const detail = await sendDocument(ctx.user.id, input.id, input.message, input.recipients, input.fieldAssignments, planId, introductory,input.signingMode);
       if (!detail) throw new Error("Document not found");
       const delivery = await deliverSignatureRequests(detail.document, detail.recipients);
       return { ...detail, delivery };
@@ -127,6 +136,10 @@ export const appRouter = router({
       const current = await accountSubscriptionStatus(ctx.user.id);
       if (current.active) throw new Error("You already have an active subscription");
       try { return await createFlowdocsCheckout({ userId: ctx.user.id, email: ctx.user.email, name: ctx.user.name, origin: ctx.req.headers.origin, documentId: input.documentId, planId: input.planId }); } catch (error) { console.error("[Stripe] Checkout failed", billingFailureDetails(error)); throw new Error("Checkout is temporarily unavailable. Please contact support before retrying."); }
+    }),
+    trial: protectedProcedure.query(async({ctx})=>{
+      const eligible=eligibleForFreeKai(ctx.user)&&!await savedSubscription(ctx.user.id);
+      return {eligible,limit:TRIAL_SEND_LIMIT,remaining:eligible?trialRemaining(await countLifetimeSends(ctx.user.id)):0,recipients:TRIAL_RECIPIENT_LIMIT};
     }),
     ownerTest: protectedProcedure.query(({ ctx }) => isOwnerTestAccount(ctx.user)),
     status: protectedProcedure.query(({ ctx }) => accountSubscriptionStatus(ctx.user.id)),
