@@ -1,3 +1,5 @@
+import { FlowBrand } from "./FlowBrand";
+import { FLOWDOCS_PLANS } from "../../../shared/plans";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
@@ -5,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Bell,
+  Crown, CreditCard, CircleHelp, Sun, Moon, Search, ArrowRight,
   Sparkles,
   BookOpenText,
   ChevronDown,
@@ -22,20 +25,20 @@ import { toast } from "sonner";
 import { useLocation } from "wouter";
 
 const navItems = [
-  { label: "Kai AI", path: "/kai", icon: Sparkles },
   { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
+  { label: "Kai AI", path: "/kai", icon: Sparkles },
   { label: "Documents", path: "/documents", icon: FileText },
   { label: "Templates", path: "/templates", icon: FolderKanban },
   { label: "Contacts", path: "/contacts", icon: BookOpenText },
   { label: "Team", path: "/team", icon: UsersRound },
+  { label: "Billing", path: "/upgrade", icon: CreditCard },
   { label: "Settings", path: "/settings", icon: Settings2 },
 ];
 
 export function FlowMark({ inverse = false }: { inverse?: boolean }) {
   return (
     <div className={`flow-mark ${inverse ? "flow-mark-inverse" : ""}`}>
-      <span className="flow-mark-symbol"><i /><i /><i /></span>
-      <span>flowdocs</span>
+      <FlowBrand inverse={inverse}/>
     </div>
   );
 }
@@ -44,6 +47,23 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
   const { user, loading } = useAuth();
   const [location, setLocation] = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [dark,setDark]=useState(()=>localStorage.getItem("flowdocs_workspace_theme")==="dark");
+  const [search,setSearch]=useState("");
+  const status=trpc.subscriptions.status.useQuery(undefined,{enabled:!!user,retry:false});
+  const owner=trpc.subscriptions.ownerTest.useQuery(undefined,{enabled:!!user});
+  const notifications=trpc.notifications.list.useQuery(undefined,{enabled:!!user});
+  const searchEnabled=!!user&&search.trim().length>=2;
+  const docs=trpc.documents.list.useQuery(undefined,{enabled:searchEnabled});
+  const templates=trpc.templates.list.useQuery(undefined,{enabled:searchEnabled});
+  const contacts=trpc.contacts.list.useQuery(undefined,{enabled:searchEnabled});
+  const searchTerm=search.trim().toLowerCase();
+  const searchResults=[
+    ...(docs.data??[]).filter(d=>d.title.toLowerCase().includes(searchTerm)).map(d=>({id:"doc-"+d.id,title:d.title,kind:"Document",path:"/documents/"+d.id})),
+    ...(templates.data??[]).filter(t=>t.name.toLowerCase().includes(searchTerm)).map(t=>({id:"template-"+t.id,title:t.name,kind:"Template",path:"/templates"})),
+    ...(contacts.data??[]).filter(c=>(c.name+" "+c.email).toLowerCase().includes(searchTerm)).map(c=>({id:"contact-"+c.id,title:c.name,kind:"Contact",path:"/contacts"})),
+  ].slice(0,8);
+  const plan=status.data?.active&&status.data.planId?FLOWDOCS_PLANS[status.data.planId]:null;
+  const usage=status.data?.usage;
   const utils = trpc.useUtils();
   const createDocument = trpc.documents.create.useMutation({
     onSuccess: document => {
@@ -75,26 +95,27 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
 
   const utilityLabels: Record<string, string> = { "/help": "Guides & resources", "/notifications": "Notifications", "/activity": "Activity" };
   const activeLabel = navItems.find((item) => location.startsWith(item.path))?.label ?? utilityLabels[location] ?? "Workspace";
-  const navigate = (path: string) => { setLocation(path); setMenuOpen(false); };
+  const navigate = (path: string) => { setLocation(path); setMenuOpen(false); setSearch(""); };
 
   return (
-    <div className="app-frame">
+    <div className={`app-frame fd-workspace ${dark?"fd-workspace-dark":""} ${location==="/dashboard"?"fd-workspace-overview":""}`}>
       <aside className={`app-sidebar ${menuOpen ? "app-sidebar-open" : ""}`}>
-        <div className="sidebar-head"><div><FlowMark /><div className="workspace-context"><span>ORGANIZATION WORKSPACE</span><button>Default workspace <ChevronDown size={12} /></button></div></div><button className="mobile-menu-close" onClick={() => setMenuOpen(false)}><X size={18} /></button></div>
+        <div className="sidebar-head"><div><FlowMark inverse/><div className="workspace-context"><span>ORGANIZATION WORKSPACE</span><button onClick={()=>navigate("/settings")}>Default workspace <ChevronDown size={12} /></button></div></div><button className="mobile-menu-close" onClick={() => setMenuOpen(false)}><X size={18} /></button></div>
         <button className="new-document-button" disabled={createDocument.isPending} onClick={() => createDocument.mutate({ title: "Untitled Flowdocs agreement" })}><Plus size={17} /> {createDocument.isPending ? "Creating…" : "New document"}</button>
         <nav className="main-nav" aria-label="Main navigation">
           <span className="nav-label">WORKSPACE</span>
           {navItems.map(({ label, path, icon: Icon }) => (
-            <button key={path} className={location.startsWith(path) ? "nav-item nav-item-active" : "nav-item"} onClick={() => navigate(path)}>
+            <button key={path} className={location.startsWith(path) ? "nav-item nav-item-active" : "nav-item"} onClick={() => navigate(path==="/upgrade"&&status.data?.active?"/settings":path)}>
               <Icon size={17} /><span>{label}</span>
             </button>
           ))}
         </nav>
         <div className="sidebar-bottom">
+          <div className="fd-sidebar-plan"><div><Crown size={19}/><strong>{owner.data?"Owner workspace":status.isPending||owner.isPending?"Checking plan…":status.isError?"Plan unavailable":plan?.name??(status.data?.active?"Active subscription":"Free workspace")}</strong></div>{usage&&!owner.data?<><small>{usage.sent} of {usage.limit} documents used</small><div className="fd-sidebar-progress"><span style={{width:Math.min(100,usage.sent/usage.limit*100)+"%"}}/></div></>:<small>{owner.data?"Owner testing access":status.data?.active?"Subscription active":"Explore before subscribing"}</small>}<button onClick={()=>navigate(status.data?.active?"/settings":"/upgrade")}>{status.data?.active?"Manage plan":"View plans"}<ArrowRight size={15}/></button></div>
           <div className="help-box"><span>FLOWDOCS SUPPORT</span><button onClick={() => navigate("/help")}>Guides & resources <span>→</span></button></div>
           <button className="profile-summary" onClick={() => navigate("/settings")}>
             <Avatar><AvatarFallback>{user.name?.slice(0, 2).toUpperCase() ?? "FD"}</AvatarFallback></Avatar>
-            <span><strong>{user.name ?? "Flowdocs user"}</strong><small>Workspace member</small></span><ChevronDown size={14} />
+            <span><strong>{user.name ?? "Flowdocs user"}</strong><small>{owner.data?"Workspace owner":"Workspace member"}</small></span><ChevronDown size={14} />
           </button>
         </div>
       </aside>
@@ -102,7 +123,13 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
       <section className="app-content">
         <header className="app-topbar">
           <div className="topbar-title"><button className="mobile-menu-button" onClick={() => setMenuOpen(true)}><Menu size={19} /></button><span className="eyebrow">FLOWDOCS</span><span className="topbar-slash">/</span><strong>{activeLabel}</strong></div>
-          <div className="topbar-actions"><button className="icon-button" aria-label="Notifications" onClick={() => navigate("/notifications")}><Bell size={18} /><span className="notification-dot" /></button><Avatar className="top-avatar"><AvatarFallback>{user.name?.slice(0, 2).toUpperCase() ?? "FD"}</AvatarFallback></Avatar></div>
+          <div className="topbar-actions">
+            <div className="fd-top-search"><Search size={18}/><input aria-label="Search documents, templates, or contacts" placeholder="Search your workspace…" value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Escape")setSearch("");if(e.key==="Enter"&&searchResults[0])navigate(searchResults[0].path);}}/>{searchEnabled&&<div className="fd-search-results">{docs.isFetching||templates.isFetching||contacts.isFetching?<p>Searching…</p>:searchResults.length?searchResults.map(r=><button key={r.id} onClick={()=>navigate(r.path)}><strong>{r.title}</strong><small>{r.kind}</small></button>):<p>{docs.isError||templates.isError||contacts.isError?"Some search results unavailable":"No matches found"}</p>}</div>}</div>
+            <button className="icon-button" aria-label="Notifications" onClick={() => navigate("/notifications")}><Bell size={19} />{notifications.data?.some(n=>!n.isRead)&&<span className="notification-dot" />}</button>
+            <button className="icon-button" aria-label="Help and resources" onClick={()=>navigate("/help")}><CircleHelp size={19}/></button>
+            <button className="icon-button fd-theme-button" aria-label={dark?"Switch to light mode":"Switch to dark mode"} onClick={()=>{setDark(!dark);localStorage.setItem("flowdocs_workspace_theme",!dark?"dark":"light");}}>{dark?<Sun size={19}/>:<Moon size={19}/>}</button>
+            <button aria-label="Account settings" onClick={()=>navigate("/settings")}><Avatar className="top-avatar"><AvatarFallback>{user.name?.split(/\s+/).slice(0,2).map(n=>n[0]).join("").toUpperCase() ?? "FD"}</AvatarFallback></Avatar></button>
+          </div>
         </header>
         <main className="workspace-content">{children}</main>
       </section>

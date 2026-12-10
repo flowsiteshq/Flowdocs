@@ -17,17 +17,7 @@ function DataState({ type, message }: { type: "loading" | "empty" | "error"; mes
   return <div className={`data-state data-state-${type}`}><div className="data-state-document"><FileText size={22} /><span>{type === "error" ? "!" : type === "loading" ? "…" : "+"}</span></div><div><small>{label}</small><h3>{title}</h3><p>{message}</p></div></div>;
 }
 
-export function OverviewDashboard() {
-  const [, setLocation] = useLocation();
-  const documentsQuery = trpc.documents.list.useQuery();
-  const documents = documentsQuery.data ?? [];
-  const pending = documents.filter(document => document.status === "pending").length;
-  const completed = documents.filter(document => document.status === "completed").length;
-  const drafts = documents.filter(document => document.status === "draft").length;
-  return <div className="page-stack"><section className="dashboard-hero"><div><p className="eyebrow">YOUR WORKSPACE</p><h1>Make every agreement<br /><em>move forward.</em></h1><p className="hero-subtitle">Prepare, share, and complete documents without losing the flow.</p></div><div className="hero-figure"><div className="hero-document"><span>FLOWDOCS / 2026</span><strong>Project<br />agreement</strong><div className="doc-lines"><i /><i /><i /></div><div className="signature-stamp">Signed <span>✓</span></div></div><div className="figure-orbit orbit-one" /><div className="figure-orbit orbit-two" /></div></section><section className="metrics-grid"><MetricCard label="Waiting on others" value={String(pending).padStart(2, "0")} note={pending ? "Signature requests in progress" : "No outstanding signature requests"} tone="warm" /><MetricCard label="Completed documents" value={String(completed).padStart(2, "0")} note={completed ? "Completion records are ready" : "No completed documents yet"} tone="green" /><MetricCard label="Drafts in progress" value={String(drafts).padStart(2, "0")} note="Ready to prepare and send" tone="plain" /></section><section className="panel documents-panel"><div className="panel-heading"><div><p className="eyebrow">DOCUMENTS</p><h2>Recent activity</h2></div><Button variant="ghost" className="view-all" onClick={() => setLocation("/documents")}>View all <span>→</span></Button></div>{documentsQuery.isLoading ? <DataState type="loading" message="Loading recent activity…" /> : documentsQuery.isError ? <DataState type="error" message="Recent documents could not be loaded." /> : documents.length ? <div className="document-table">{documents.slice(0, 5).map(document => <button className="document-row" key={document.id} onClick={() => setLocation(`/documents/${document.id}`)}><span className="document-type-icon"><FileText size={18} /></span><span className="document-primary"><strong>{document.title}</strong><small>{document.recipients[0]?.email ?? "No recipient added yet"}</small></span><span className="document-updated">Updated {new Date(document.updatedAt).toLocaleDateString()}</span><StatusBadge status={document.status} /><span /></button>)}</div> : <DataState type="empty" message="No documents yet. Use the New document action to start your first workflow." />}</section></div>;
-}
-
-function MetricCard({ label, value, note, tone }: { label: string; value: string; note: string; tone: string }) { return <div className={`metric-card metric-${tone}`}><span>{label}</span><strong>{value}</strong><small><span className="metric-dot" />{note}</small></div>; }
+export { default as OverviewDashboard } from "./DashboardOverview";
 
 export function PersistedDocumentsPage() {
   const [, setLocation] = useLocation();

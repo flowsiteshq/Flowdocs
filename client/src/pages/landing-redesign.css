@@ -18,13 +18,6 @@
 .fd-home h1,.fd-home h2,.fd-home h3,.fd-home p { margin: 0; }
 .fd-home-nav { min-height: 80px; max-width: 1640px; padding: 18px clamp(24px,3vw,52px); margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 26px; }
 .fd-home-logo { display: inline-flex; flex: 0 0 auto; }
-.fd-brand { display: inline-flex; align-items: center; gap: 11px; font: 600 34px/1 var(--fd-serif); letter-spacing: -1.9px; white-space: nowrap; color: #111216; }
-.fd-brand-inverse { color: #fff; }
-.fd-brand-symbol { display: inline-flex; align-items: center; width: 50px; height: 33px; position: relative; flex: 0 0 auto; }
-.fd-brand-symbol i { border-radius: 100%; background: var(--fd-blue); position: absolute; display: block; }
-.fd-brand-symbol i:nth-child(1) { width: 8px; height: 8px; left: 0; bottom: 3px; }
-.fd-brand-symbol i:nth-child(2) { width: 13px; height: 13px; left: 15px; bottom: 9px; }
-.fd-brand-symbol i:nth-child(3) { width: 17px; height: 17px; left: 33px; bottom: 17px; }
 .fd-home-nav-links { display: flex; align-items: center; justify-content: center; gap: clamp(19px,3vw,45px); }
 .fd-home-nav-links a { font-size: 15px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .fd-home-nav-links a:hover, .fd-home-signin:hover { color: var(--fd-blue); }

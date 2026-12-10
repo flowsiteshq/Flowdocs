@@ -1,3 +1,4 @@
+import { FlowBrand } from "@/components/FlowBrand";
 import { MarketingHeader, MarketingFooter } from "./LandingPage";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
@@ -11,7 +12,7 @@ import "./subject-pages.css";
 
 function PublicNav() {
   const [, setLocation] = useLocation();
-  return <header className="subject-public-header"><button className="subject-wordmark" onClick={() => setLocation("/")}><span>•••</span> flowdocs</button><nav aria-label="Platform navigation"><button onClick={() => setLocation("/platform")}>Platform</button><button onClick={() => setLocation("/workflow")}>Workflow</button><button onClick={() => setLocation("/security")}>Security</button><button onClick={() => setLocation("/resources")}>Resources</button></nav><Button className="flow-button flow-button-dark" onClick={() => setLocation("/start")}>Start a document <ArrowRight size={15} /></Button></header>;
+  return <header className="subject-public-header"><button className="subject-wordmark" onClick={() => setLocation("/")}><FlowBrand/></button><nav aria-label="Platform navigation"><button onClick={() => setLocation("/platform")}>Platform</button><button onClick={() => setLocation("/workflow")}>Workflow</button><button onClick={() => setLocation("/security")}>Security</button><button onClick={() => setLocation("/resources")}>Resources</button></nav><Button className="flow-button flow-button-dark" onClick={() => setLocation("/start")}>Start a document <ArrowRight size={15} /></Button></header>;
 }
 
 function PublicFooter() {

@@ -10,11 +10,8 @@ import { FormEvent, useState } from "react";
 import { useLocation } from "wouter";
 import "./landing-redesign.css";
 
-export function HomeBrand({ inverse = false }: { inverse?: boolean }) {
-  return <span className={"fd-brand" + (inverse ? " fd-brand-inverse" : "")}>
-    <span className="fd-brand-symbol" aria-hidden="true"><i/><i/><i/></span><span>FlowDocs</span>
-  </span>;
-}
+export { FlowBrand as HomeBrand } from "@/components/FlowBrand";
+import { FlowBrand as HomeBrand } from "@/components/FlowBrand";
 
 function SignatureInk({ second = false }: { second?: boolean }) {
   // Original illustrative pen strokes, animated as if being drawn on the agreement.

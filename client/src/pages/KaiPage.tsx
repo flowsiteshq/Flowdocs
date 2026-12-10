@@ -1,4 +1,5 @@
-import {useState} from "react";
+import {useEffect,useState} from "react";
+import {useAuth} from "@/_core/hooks/useAuth";
 import {trpc} from "@/lib/trpc";
 import {Button} from "@/components/ui/button";
 import {Textarea} from "@/components/ui/textarea";
@@ -6,9 +7,12 @@ import {Sparkles} from "lucide-react";
 import {Link} from "wouter";
 type Message={role:"user"|"assistant";content:string};
 export default function KaiPage(){
- const [mode,setMode]=useState<"draft"|"review"|"help">("draft");
+ const {user}=useAuth();
+ const initialMode=()=>{const value=new URLSearchParams(window.location.search).get("mode");return value==="review"||value==="help"?value:"draft";};
+ const [mode,setMode]=useState<"draft"|"review"|"help">(initialMode);
  const [messages,setMessages]=useState<Message[]>([]);
  const [input,setInput]=useState("");
+ useEffect(()=>{try{const raw=sessionStorage.getItem("flowdocs_kai_prompt");sessionStorage.removeItem("flowdocs_kai_prompt");if(!raw)return;const draft=JSON.parse(raw);if(draft.userId===user?.id&&typeof draft.value==="string"&&["draft","review","help"].includes(draft.mode)){setMode(draft.mode);setInput(draft.value.slice(0,12000));}}catch{}},[user?.id]);
  const available=trpc.kai.available.useQuery();
  const chat=trpc.kai.chat.useMutation();
  const send=async()=>{if(!input.trim()||chat.isPending)return;const next:Message[]=[...messages,{role:"user",content:input.trim()}];while(next.length>12||next.reduce((n,m)=>n+m.content.length,0)>48000)next.shift();try{const result=await chat.mutateAsync({mode,messages:next});setMessages([...next,{role:"assistant",content:result.reply}]);setInput("");}catch{}finally{void available.refetch();}};

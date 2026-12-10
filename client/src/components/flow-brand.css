@@ -1,0 +1,12 @@
+.fd-brand { display:inline-flex;align-items:center;gap:11px;font:600 34px/1 "Fraunces",Georgia,serif;letter-spacing:-1.9px;white-space:nowrap;color:#111216; }
+.fd-brand.fd-brand-inverse {color:#fff;}
+.fd-brand-symbol {display:inline-flex;align-items:center;width:50px;height:33px;position:relative;flex:0 0 auto;}
+.fd-brand-symbol i {border-radius:100%;background:#1745ed;position:absolute;display:block;}
+.fd-brand-symbol i:nth-child(1){width:8px;height:8px;left:0;bottom:3px;}
+.fd-brand-symbol i:nth-child(2){width:13px;height:13px;left:15px;bottom:9px;}
+.fd-brand-symbol i:nth-child(3){width:17px;height:17px;left:33px;bottom:17px;}
+.fd-brand-inverse .fd-brand-symbol i {background:#2e9bff;}
+.flow-mark .fd-brand,.subject-wordmark .fd-brand,.signing-brand .fd-brand {font-size:24px;letter-spacing:-1px;}
+.flow-mark .fd-brand-symbol,.subject-wordmark .fd-brand-symbol,.signing-brand .fd-brand-symbol {transform:scale(.7);transform-origin:left center;margin-right:-14px;}
+.subject-wordmark .fd-brand,.subject-wordmark .fd-brand span {background:none;color:inherit;padding:0;border-radius:0;letter-spacing:inherit;}
+.subject-wordmark .fd-brand-symbol{display:inline-flex;position:relative;}
