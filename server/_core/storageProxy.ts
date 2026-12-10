@@ -1,9 +1,37 @@
 import type { Express } from "express";
-import { storageConfigured, storageGetSignedUrl } from "../storage";
+import { storageConfigured, storageGetSignedUrl, storageRead } from "../storage";
 import { sdk } from "./sdk";
-import { canAccessStoredFile } from "../db";
+import { canAccessStoredFile, getDocumentDetail } from "../db";
 
 export function registerStorageProxy(app: Express) {
+  // Workspace-only PDF delivery: no signing tokens or cross-origin storage redirects.
+  app.get("/api/documents/:id/pdf", async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    res.set("Referrer-Policy", "no-referrer");
+    res.set("X-Content-Type-Options", "nosniff");
+    let ownerId: number;
+    try { ownerId = (await sdk.authenticateRequest(req)).id; }
+    catch { res.status(401).send("Sign in to view this document"); return; }
+    const id = Number(req.params.id);
+    const version = req.query.version ?? "original";
+    if (!Number.isSafeInteger(id) || id < 1 || (version !== "original" && version !== "signed")) {
+      res.status(404).send("Document not found"); return;
+    }
+    try {
+      const detail = await getDocumentDetail(ownerId, id);
+      const key = version === "signed" ? detail?.document.completionKey : detail?.document.fileKey;
+      if (!detail || !key) { res.status(404).send("PDF not found"); return; }
+      if (!storageConfigured()) { res.status(503).send("PDF temporarily unavailable"); return; }
+      const bytes = await storageRead(key);
+      const title = detail.document.title.replace(/[^a-zA-Z0-9 _.-]/g, "_").replace(/\.pdf$/i, "").trim().slice(0, 120) || "FlowDocs";
+      const filename = title + (version === "signed" ? " - signed" : " - original") + ".pdf";
+      res.type("application/pdf");
+      res.set("Content-Disposition", (req.query.download === "1" ? "attachment" : "inline") + '; filename="' + filename + '"');
+      res.send(bytes);
+    } catch {
+      res.status(503).send("PDF temporarily unavailable");
+    }
+  });
   app.get("/manus-storage/*", async (req, res) => {
     const key = (req.params as Record<string, string>)[0];
     if (!key) {

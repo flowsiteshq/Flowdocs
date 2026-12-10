@@ -150,7 +150,20 @@ function vitePluginManusDebugCollector(): Plugin {
   };
 }
 
-const plugins = [react(), tailwindcss(), jsxLocPlugin(), vitePluginManusRuntime(), vitePluginManusDebugCollector()];
+// Serve the bundled PDF renderer's auxiliary resources on the same origin.
+function pdfViewerAssets(): Plugin {
+  const source = path.join(PROJECT_ROOT, "node_modules", "pdfjs-dist");
+  const folders = ["cmaps", "standard_fonts", "wasm", "iccs"];
+  return {
+    name: "flowdocs-pdf-assets",
+    closeBundle() {
+      for (const folder of folders) {
+        fs.cpSync(path.join(source, folder), path.join(PROJECT_ROOT, "dist/public/pdf-assets", folder), { recursive: true });
+      }
+    },
+  };
+}
+const plugins = [pdfViewerAssets(),react(), tailwindcss(), jsxLocPlugin(), vitePluginManusRuntime(), vitePluginManusDebugCollector()];
 
 export default defineConfig({
   plugins,
