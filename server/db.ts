@@ -1,3 +1,4 @@
+import { normalizePayerEmail } from "../shared/pay";
 import { trialSendError } from "../shared/trial";
 import { isFieldGeometryInBounds } from "../shared/fieldGeometry";
 import { and, asc, desc, eq, inArray, or, gte, lt, count, isNotNull } from "drizzle-orm";
@@ -15,6 +16,7 @@ import {
   teamMembers,
   users,
   workspacePreferences,
+  payRequests,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 import { storagePut, storageRead } from "./storage";
@@ -181,7 +183,12 @@ export async function attachDocumentFile(ownerId: number, documentId: number, fi
   const existing = await getDocumentDetail(ownerId, documentId);
   if (!existing) return undefined;
   if (existing.document.status !== "draft") throw new Error("Only draft documents can be edited");
-  await db.update(documents).set(file).where(eq(documents.id, documentId));
+  await db.transaction(async tx=>{
+    const [draft]=await tx.select().from(documents).where(and(eq(documents.id,documentId),eq(documents.ownerId,ownerId))).for("update");
+    if(!draft||draft.status!=="draft")throw new Error("Only draft documents can be edited");
+    await tx.update(payRequests).set({enabled:false,stripeAccountId:null}).where(and(eq(payRequests.documentId,documentId),eq(payRequests.ownerId,ownerId)));
+    await tx.update(documents).set(file).where(and(eq(documents.id,documentId),eq(documents.ownerId,ownerId)));
+  });
   await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "file_uploaded", detail: "Document PDF uploaded" });
   await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "file_uploaded", detail: "Document PDF uploaded" }, documentId) });
   return getDocumentDetail(ownerId, documentId);
@@ -248,7 +255,7 @@ export async function countLifetimeSends(ownerId:number){
   return Number(row?.total??0);
 }
 
-export async function sendDocument(ownerId: number, documentId: number, message: string | undefined, recipients: Array<{ name: string; email: string; signingOrder: number }>, fieldAssignments: Array<{ fieldId: number; signingOrder: number }>, planId?: PlanId, introductory=false, signingMode:"parallel"|"sequential"="parallel") {
+export async function sendDocument(ownerId: number, documentId: number, message: string | undefined, recipients: Array<{ name: string; email: string; signingOrder: number }>, fieldAssignments: Array<{ fieldId: number; signingOrder: number }>, planId?: PlanId, introductory=false, signingMode:"parallel"|"sequential"="parallel", paymentAccountId:string|null=null) {
   const db = await getDb();
   if (!db) throw new Error("Workspace unavailable");
   const sent = await db.transaction(async tx => {
@@ -259,6 +266,8 @@ export async function sendDocument(ownerId: number, documentId: number, message:
     if (!document) return false;
     if (!document.fileUrl) throw new Error("Attach a source PDF before sending this document");
     if (document.status !== "draft") throw new Error("Only a draft document can be sent; use resend for an existing request");
+    const [payment]=await tx.select().from(payRequests).where(and(eq(payRequests.documentId,documentId),eq(payRequests.ownerId,ownerId))).for("update");
+    if(payment?.enabled&&(!paymentAccountId||payment.stripeAccountId!==paymentAccountId||!recipients.some(r=>normalizePayerEmail(r.email)===payment.payerEmail)))throw new Error("Payment terms changed. Review the document before sending.");
     const fields = await tx.select().from(documentFields).where(eq(documentFields.documentId, documentId));
     if (!fields.length) throw new Error("Add at least one required field before sending this document");
     const routingError = recipientRoutingError(recipients);

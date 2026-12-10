@@ -1,3 +1,4 @@
+import { payRouter,assertPaymentReadyForSend } from "./pay";
 import { remindersRouter } from "./reminders";
 import { studioRouter } from "./studio";
 import { kaiRouter, eligibleForFreeKai } from "./kai";
@@ -50,6 +51,7 @@ export const appRouter = router({
   system: systemRouter,
   kai: kaiRouter,
   studio: studioRouter,
+  pay: payRouter,
   reminders: remindersRouter,
   workspace: workspaceRouter,
   auth: router({
@@ -87,6 +89,7 @@ export const appRouter = router({
     recipients: protectedProcedure.input(documentId.extend({ recipients: z.array(recipientInput).min(1) })).mutation(({ ctx, input }) => addRecipients(ctx.user.id, input.id, input.recipients)),
     send: protectedProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })), subscriptionSessionId: z.string().max(500).optional(), signingMode:z.enum(["parallel","sequential"]).default("parallel") })).mutation(async ({ ctx, input }) => {
       await assertWorkspaceSendingAllowed(ctx.user.id);
+      const paymentAccountId=await assertPaymentReadyForSend(ctx.user.id,input.id,input.recipients);
       let planId: PlanId | undefined;
       let introductory=false;
       if (!isOwnerTestAccount(ctx.user)) {
@@ -98,7 +101,7 @@ export const appRouter = router({
           introductory=true;
         } else if (!subscription.legacy) planId = subscription.planId;
       }
-      const detail = await sendDocument(ctx.user.id, input.id, input.message, input.recipients, input.fieldAssignments, planId, introductory,input.signingMode);
+      const detail = await sendDocument(ctx.user.id, input.id, input.message, input.recipients, input.fieldAssignments, planId, introductory,input.signingMode,paymentAccountId);
       if (!detail) throw new Error("Document not found");
       const delivery = await deliverSignatureRequests(detail.document, detail.recipients);
       return { ...detail, delivery };

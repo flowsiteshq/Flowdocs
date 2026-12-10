@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { randomUUID } from "node:crypto";
-import { documents, documentStudioDrafts, documentEvents, documentFields } from "../drizzle/schema";
+import { documents, documentStudioDrafts, documentEvents, documentFields, payRequests } from "../drizzle/schema";
 import { createDocument, getDb, getDocumentDetail } from "./db";
 import { storagePut } from "./storage";
 import { protectedProcedure, router } from "./_core/trpc";
@@ -36,6 +36,8 @@ export const studioRouter=router({
       if(doc.fileKey&&(!old||!doc.fileKey.includes("/studio-")))throw new TRPCError({code:"CONFLICT",message:"An uploaded PDF is already attached."});
       // Studio content revisions must be prepared again, so signatures never land on an outdated layout.
       await tx.delete(documentFields).where(eq(documentFields.documentId,id));
+      // A changed agreement needs a fresh review of any separately configured payment terms.
+      await tx.update(payRequests).set({enabled:false,stripeAccountId:null}).where(and(eq(payRequests.documentId,id),eq(payRequests.ownerId,ownerId)));
       await tx.insert(documentStudioDrafts).values({documentId:id,ownerId,body:input.body}).onDuplicateKeyUpdate({set:{body:input.body}});
       await tx.update(documents).set({title:input.title,fileKey:stored.key,fileUrl:stored.url,pageCount:pdf.pageCount}).where(and(eq(documents.id,id),eq(documents.ownerId,ownerId)));
       await tx.insert(documentEvents).values({documentId:id,actorName:"You",eventType:"file_uploaded",detail:"Document Studio PDF generated; signing fields need preparation."});

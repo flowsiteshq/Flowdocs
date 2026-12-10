@@ -194,3 +194,34 @@ export const documentReminders = mysqlTable("documentReminders", {
   nextAt: timestamp("nextAt"),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
+
+// FlowDocs Pay is separate from the SaaS subscription integration.
+// Only sandbox-connected merchants are supported in the initial pilot.
+export const payMerchants = mysqlTable("payMerchants", {
+  ownerId: int("ownerId").primaryKey().notNull(),
+  stripeAccountId: varchar("stripeAccountId", {length:255}).notNull().unique(),
+  mode: mysqlEnum("mode",["test"]).notNull().default("test"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+export const payRequests = mysqlTable("payRequests",{
+  documentId:int("documentId").primaryKey().notNull(),
+  ownerId:int("ownerId").notNull(),
+  payerEmail:varchar("payerEmail",{length:320}).notNull(),
+  items:json("items").notNull(),
+  amount:int("amount").notNull(),
+  currency:varchar("currency",{length:3}).notNull().default("usd"),
+  enabled:boolean("enabled").notNull().default(false),
+  stripeAccountId:varchar("stripeAccountId",{length:255}),
+  status:mysqlEnum("status",["unpaid","processing","paid","failed","partially_refunded","refunded","disputed"]).notNull().default("unpaid"),
+  checkoutSessionId:varchar("checkoutSessionId",{length:255}).unique(),
+  paymentIntentId:varchar("paymentIntentId",{length:255}).unique(),
+  checkoutAttempt:int("checkoutAttempt").notNull().default(0),
+  paidAt:timestamp("paidAt"),
+  updatedAt:timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export const payEvents = mysqlTable("payEvents",{
+  eventId:varchar("eventId",{length:255}).primaryKey().notNull(),
+  documentId:int("documentId").notNull(),
+  eventType:varchar("eventType",{length:100}).notNull(),
+  createdAt:timestamp("createdAt").defaultNow().notNull(),
+});

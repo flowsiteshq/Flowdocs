@@ -10,6 +10,7 @@ import { startReminderScheduler } from "../reminders";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import { registerPayWebhook } from "../payWebhook";
 import { registerStripeWebhook } from "../stripe";
 import { getDb } from "../db";
 import { sql } from "drizzle-orm";
@@ -47,6 +48,7 @@ async function startServer() {
     } catch { res.status(503).json({ status: "unavailable" }); }
   });
   registerStripeWebhook(app);
+  registerPayWebhook(app);
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
