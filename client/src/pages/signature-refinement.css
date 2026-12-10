@@ -22,3 +22,49 @@
 .fd-adopt-status{font-weight:650}
 .fd-draw-privacy{display:block;margin-top:8px}
 @media(max-width:420px){.fd-signature-choices{grid-template-columns:1fr}}
+
+/* Signature Studio: signer-owned choices and exact on-document preview. */
+.signing-screen .signing-content{max-width:1450px;grid-template-columns:minmax(0,1fr) minmax(360px,500px);gap:24px;align-items:start}
+.signing-screen .fd-signature-studio{border:1px solid #dce5f0;border-radius:16px;box-shadow:0 12px 35px #132e5610;min-height:0;padding:24px;gap:16px}
+.fd-studio-heading{border-bottom:1px solid #e5ecf5;padding:0 0 16px}
+.signing-screen .fd-studio-heading .eyebrow{display:flex;align-items:center;gap:6px;color:#215bc0;font-weight:750;letter-spacing:.075em;font-size:10px}
+.signing-screen .fd-studio-heading h2{font-size:28px;color:#102744;letter-spacing:-.035em;font-weight:750;margin:7px 0}
+.signing-screen .signature-panel .fd-studio-heading>p:not(.eyebrow){font-size:13px;color:#536782;line-height:1.5}
+.signing-screen .signature-tabs.fd-studio-methods{border:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.signing-screen .fd-studio-methods button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid #d5deea;border-radius:10px;min-height:78px;background:#fff;color:#344b69;padding:9px 4px}
+.signing-screen .fd-studio-methods button.selected{border-color:#2563eb;background:#ebf3ff;color:#164bb6;box-shadow:0 0 0 1px #2563eb}
+.fd-studio-methods button strong{font-size:13px}.fd-studio-methods button small{font-size:10px;font-weight:500;color:#637692}
+.fd-studio-toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;background:#f6f8fc;border:1px solid #e1e8f3;border-radius:10px;padding:10px}
+.fd-ink-options,.fd-pen-options{display:flex;align-items:center;gap:5px;color:#2c405d}
+.fd-studio-toolbar span{font-size:11px;font-weight:700;margin-right:3px}
+.fd-ink-options button{width:34px;height:34px;border:1px solid transparent;border-radius:50%;display:grid;place-items:center;background:white}
+.fd-ink-options button i{width:21px;height:21px;border-radius:50%;display:block}
+.fd-ink-options button.selected{border-color:#2563eb;box-shadow:0 0 0 1px #2563eb}
+.fd-pen-options button{border:1px solid #d6e0ee;border-radius:7px;padding:7px 9px;background:white;color:#344b69;font-size:11px;min-height:33px}
+.fd-pen-options button.selected{background:#e6efff;border-color:#2563eb;color:#164bb6;font-weight:700}
+.fd-studio-typed{display:grid;gap:10px;border:1px solid #dce4ee;background:#f6f8fc!important;border-radius:12px;padding:12px!important}
+.fd-studio-label,.fd-style-caption{font-family:inherit!important;font-size:12px!important;font-style:normal!important;color:#30415f!important;font-weight:700}
+.fd-studio-typed .fd-studio-styles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.fd-studio-styles button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;border:1px solid #cdd8e8;border-radius:8px;background:white;color:#152a4a;padding:4px}
+.fd-studio-styles button.selected{border-color:#2563eb;background:#eaf1ff;box-shadow:0 0 0 1px #2563eb}
+.fd-studio-styles button small{font-size:10px;font-weight:600}
+.fd-studio-preview{display:grid;place-items:center;min-height:105px;border:1px solid #d6e0ec;border-radius:8px;background:#fff;overflow:hidden;padding:8px;margin:0}
+.fd-studio-preview img{max-width:100%;width:auto;max-height:140px;object-fit:contain}
+.fd-studio-preview>span{font-size:12px!important;color:#60728c;font-family:inherit}
+.fd-draw-edit-buttons{display:flex;gap:3px;align-items:center}
+.signing-screen .fd-draw-edit-buttons button{display:flex;align-items:center;gap:5px;min-height:38px;padding:6px 8px;color:#344b69;font-size:11px}
+.signing-screen .fd-draw-edit-buttons button:disabled{opacity:.42;cursor:not-allowed}
+.fd-upload-studio{display:grid;gap:8px}
+.signing-screen .fd-upload-studio .signature-upload{border:1px dashed #a6bee2;border-radius:10px;background:#f5f9ff;padding:20px;color:#1c50a1;gap:6px;text-align:center}
+.fd-studio-confirm{display:grid;gap:9px;padding:12px;border-radius:10px;border:1px solid #d9e9e2;background:#f5faf7}
+.fd-studio-confirm p{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:650;color:#256047;margin:0}
+.signing-screen .fd-studio-confirm .consent-check{margin:0;font-size:12px;line-height:1.5}
+.signing-screen .fd-studio-complete{background:#175bd9;color:white;min-height:45px;border-radius:9px;font-weight:700}
+.signing-screen .fd-studio-complete:hover{background:#1248b5}
+.fd-signature-studio button:focus-visible{outline:2px solid #2470e7;outline-offset:2px}
+@media(max-width:900px){.signing-screen .signing-content{display:flex;flex-direction:column;gap:16px;padding:16px 12px}.signing-screen .fd-signature-studio{width:100%;padding:18px}}
+@media(max-width:380px){.fd-studio-typed .fd-studio-styles{grid-template-columns:repeat(2,minmax(0,1fr))}.fd-draw-actions{flex-wrap:wrap}}
+
+.signing-screen .fd-studio-typed>div{font-family:inherit;font-size:12px;font-style:normal;min-height:0;padding-top:0}
+.signing-screen .fd-studio-typed>.fd-studio-preview{min-height:105px;padding:8px}
+.signing-screen .fd-studio-typed input{border-radius:7px;height:42px;font-size:13px;color:#162d53}

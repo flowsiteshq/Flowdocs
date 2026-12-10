@@ -1,5 +1,5 @@
-import { paintSignature, signatureImage } from "@/lib/signatureDrawing";
-import { hasSignatureInk, signaturePoint, type SignatureStroke } from "../../../shared/signatureStrokes";
+import { paintSignature, signatureImage, typedSignatureImage } from "@/lib/signatureDrawing";
+import { hasSignatureInk, signaturePoint, SIGNATURE_INKS, SIGNATURE_PENS, SIGNATURE_STYLES, type SignatureStroke, type SignatureInk, type SignaturePen, type SignatureStyle } from "../../../shared/signatureStrokes";
 import "./signature-refinement.css";
 import { FlowBrand } from "@/components/FlowBrand";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { trpc } from "@/lib/trpc";
 import { canCompleteSigning, sendReadiness } from "../../../shared/flowdocs";
 import { accessibleFieldLabel, signingErrorMessage } from "../../../shared/accessibility";
 import { hasVerifiedSubscriptionSession, subscriptionGateMessage, subscriptionUpgradePath } from "../../../shared/subscription";
-import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronRight, CircleAlert, FileText, GripVertical, ImageUp, MoreHorizontal, PenLine, Plus, Send, Signature, Sparkles, Stamp, Type, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronRight, CircleAlert, FileText, GripVertical, ImageUp, MoreHorizontal, PenLine, Plus, Send, Signature, Sparkles, Stamp, Type, Upload, Undo2, RotateCcw, ShieldCheck } from "lucide-react";
 import { ChangeEvent, PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLocation, useRoute } from "wouter";
@@ -89,12 +89,22 @@ function SigningRequest({token}: {token:string}) {
   const [originalImage,setOriginalImage] = useState("");
   const [refinedImage,setRefinedImage] = useState("");
   const [adopted,setAdopted] = useState<"original"|"refined">("original");
+  const [ink,setInk]=useState<SignatureInk>("black");
+  const [pen,setPen]=useState<SignaturePen>("medium");
+  const [typedStyle,setTypedStyle]=useState<SignatureStyle>("classic");
+  const [typedPreview,setTypedPreview]=useState("");
+  const [uploadedImage,setUploadedImage]=useState<{url:string;name:string;mime:"image/png"|"image/jpeg"}|null>(null);
+  const [uploadReading,setUploadReading]=useState(false);
+  const [uploadAttempted,setUploadAttempted]=useState(false);
+  const uploadRevision=useRef(0);
+  const [hasStrokes,setHasStrokes]=useState(false);
   const completeMutation = trpc.signing.complete.useMutation({ onSuccess: () => { toast.success("Signature recorded."); utils.signing.get.invalidate({ token }); }, onError: () => toast.error("We couldn't complete this signature request.") });
   const uploadSignatureMutation = trpc.signing.uploadSignature.useMutation({ onSuccess: () => { utils.signing.get.invalidate({ token }); toast.success("Signature image securely uploaded."); }, onError: () => toast.error("Signature image upload failed. Use a PNG or JPG under 5 MB.") });
   useEffect(() => { if (signingQuery.data?.recipient.name) setSignature(signingQuery.data.recipient.name); }, [signingQuery.data?.recipient.name]);
-  const busy = completeMutation.isPending || uploadSignatureMutation.isPending;
+  const busy = completeMutation.isPending || uploadSignatureMutation.isPending || uploadReading;
   const selectedDrawing = adopted === "refined" && refinedImage ? refinedImage : originalImage;
-  useEffect(() => { if(mode==="draw"&&canvasRef.current) paintSignature(canvasRef.current,strokes.current); },[mode]);
+  useEffect(() => { if(mode==="draw"&&canvasRef.current) paintSignature(canvasRef.current,strokes.current,false,{ink,pen}); },[mode,ink,pen]);
+  useEffect(()=>{setTypedPreview(typedSignatureImage(signature,typedStyle,ink));},[signature,typedStyle,ink]);
   const invalidateRefinement=()=>{setRefinedImage("");setAdopted("original");setAgreed(false);};
   const startDraw = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const canvas=canvasRef.current;
@@ -104,8 +114,8 @@ function SigningRequest({token}: {token:string}) {
     canvas.setPointerCapture(event.pointerId);
     drawing.current=event.pointerId;
     invalidateRefinement();
-    strokes.current.push([signaturePoint(event.clientX,event.clientY,canvas.getBoundingClientRect())]);
-    paintSignature(canvas,strokes.current);
+    strokes.current.push([signaturePoint(event.clientX,event.clientY,canvas.getBoundingClientRect())]);setHasStrokes(true);
+    paintSignature(canvas,strokes.current,false,{ink,pen});
   };
   const draw = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const canvas=canvasRef.current;
@@ -116,30 +126,47 @@ function SigningRequest({token}: {token:string}) {
     const last=stroke.at(-1);
     if(last&&Math.hypot(point.x-last.x,point.y-last.y)<0.2)return;
     stroke.push(point);
-    paintSignature(canvas,strokes.current);
+    paintSignature(canvas,strokes.current,false,{ink,pen});
     setHasDrawn(hasSignatureInk(strokes.current));
   };
   const stopDraw=(event:ReactPointerEvent<HTMLCanvasElement>)=>{
     if(drawing.current!==event.pointerId)return;
     if(event.type==="pointerup")draw(event);
     drawing.current=null;
-    const ink=hasSignatureInk(strokes.current);
-    setHasDrawn(ink);
-    setOriginalImage(ink?signatureImage(strokes.current):"");
+    const validInk=hasSignatureInk(strokes.current);
+    setHasDrawn(validInk);
+    setOriginalImage(validInk?signatureImage(strokes.current,false,{ink,pen}):"");
     const canvas=canvasRef.current;
     if(canvas?.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);
   };
   const clearDrawing=()=>{
     if(busy)return;
-    strokes.current=[];drawing.current=null;
+    strokes.current=[];drawing.current=null;setHasStrokes(false);
     if(canvasRef.current)paintSignature(canvasRef.current,[]);
     setHasDrawn(false);setOriginalImage("");invalidateRefinement();
   };
-  const changeMode=(next:"type"|"draw"|"upload")=>{if(busy)return;setMode(next);setAgreed(false);};
+  const undoDrawing=()=>{
+    if(busy||drawing.current!==null)return;
+    strokes.current.pop();
+    setHasStrokes(strokes.current.length>0);
+    const valid=hasSignatureInk(strokes.current);
+    setHasDrawn(valid);setOriginalImage(valid?signatureImage(strokes.current,false,{ink,pen}):"");
+    if(canvasRef.current)paintSignature(canvasRef.current,strokes.current,false,{ink,pen});
+    invalidateRefinement();
+  };
+  const changeDrawingOptions=(nextInk:SignatureInk,nextPen:SignaturePen)=>{
+    if(busy||drawing.current!==null)return;
+    setInk(nextInk);setPen(nextPen);setAgreed(false);
+    if(hasSignatureInk(strokes.current)){
+      setOriginalImage(signatureImage(strokes.current,false,{ink:nextInk,pen:nextPen}));
+      if(refinedImage)setRefinedImage(signatureImage(strokes.current,true,{ink:nextInk,pen:nextPen}));
+    }
+  };
+  const changeMode=(next:"type"|"draw"|"upload")=>{if(busy||drawing.current!==null)return;setMode(next);setAgreed(false);};
   const refineDrawing=()=>{
     if(!hasDrawn||drawing.current!==null||busy)return;
-    setOriginalImage(signatureImage(strokes.current));
-    setRefinedImage(signatureImage(strokes.current,true));
+    setOriginalImage(signatureImage(strokes.current,false,{ink,pen}));
+    setRefinedImage(signatureImage(strokes.current,true,{ink,pen}));
     setAdopted("original");setAgreed(false);
   };
   const chooseDrawing=(choice:"original"|"refined")=>{
@@ -152,15 +179,52 @@ function SigningRequest({token}: {token:string}) {
   if (request?.recipient.status === "signed") return <div className="workflow-empty"><Check size={24} /><h1>Your signature is complete</h1><p>Your signature was recorded.</p>{request.document.completionUrl && <a href={request.document.completionUrl+"?token="+encodeURIComponent(token)} target="_blank" rel="noreferrer">Download signed PDF</a>}<Button className="flow-button flow-button-dark" onClick={() => setLocation("/")}>Return to Flowdocs</Button></div>;
   const title = request?.document.title ?? "Freelance services agreement";
   const signerName = request?.recipient.name ?? "Harper Cole";
-  const signatureValue = mode === "draw" ? (hasDrawn && selectedDrawing ? (adopted==="refined"?"Refined handwritten signature":"Drawn signature") : "") : mode === "upload" ? (request?.recipient.signatureKey ? "Uploaded signature" : "") : signature;
+  const signatureValue = mode === "draw" ? (hasDrawn && selectedDrawing ? (adopted==="refined"?"Refined handwritten signature":"Drawn signature") : "") : mode === "upload" ? ((uploadedImage || (!uploadAttempted&&request?.recipient.signatureKey)) ? "Uploaded signature" : "") : (typedPreview?signature.trim():"");
   const requiredValues = request?.fields.filter(field => field.isRequired && field.fieldType !== "signature").map(field => fieldValues[field.id] ?? "") ?? [];
-  const uploadSignatureImage = (event: ChangeEvent<HTMLInputElement>) => { const file = event.target.files?.[0]; if (!file) return; setAgreed(false); if (!(file.type === "image/png" || file.type === "image/jpeg")) { toast.error("Please select a PNG or JPG signature image."); return; } if (!request) { setSignature("Uploaded signature"); toast.success("Signature image ready to use"); return; } const reader = new FileReader(); reader.onload = () => { const dataBase64 = String(reader.result).split(",")[1]; if (dataBase64) uploadSignatureMutation.mutate({ token, fileName: file.name, mimeType: file.type as "image/png" | "image/jpeg", dataBase64 }); }; reader.readAsDataURL(file); };
-  const finish = async () => { if(busy||drawing.current!==null)return; const isComplete = canCompleteSigning([signatureValue, ...requiredValues], agreed); const error = signingErrorMessage(agreed, isComplete); if (error) { toast.error(error); return; } if (request) { if (mode === "draw" && selectedDrawing) { try { await uploadSignatureMutation.mutateAsync({ token, fileName: adopted==="refined"?"refined-signature.png":"drawn-signature.png", mimeType: "image/png", dataBase64: selectedDrawing.split(",")[1] }); } catch { return; } } completeMutation.mutate({ token, signatureValue, consent: true, useImage: mode !== "type", fieldValues: Object.entries(fieldValues).map(([id, value]) => ({ id: Number(id), value })) }); } };
-  return <div className="signing-screen"><header className="signing-header"><span className="signing-brand"><FlowBrand/></span><span>Secure signature request</span><span className="signing-progress">Ready to complete</span></header><main className="signing-content"><section className="signing-document"><div className="signing-page"><span className="eyebrow">FLOWDOCS / CONFIDENTIAL</span><h1>{title}</h1><p>This signature request was securely sent to {signerName}. Review the document and complete every required field.</p>{request?.document.fileUrl ? <div className="signing-source-pdf"><a href={`${request.document.fileUrl}?token=${encodeURIComponent(token)}`} target="_blank" rel="noreferrer">Open original PDF in a new tab</a><iframe src={`${request.document.fileUrl}?token=${encodeURIComponent(token)}`} title="Original document to review before signing" referrerPolicy="no-referrer" /></div> : <div className="prepared-copy"><i /><i /><i /><i /><i /><i /></div>}<h3>Signature required</h3><p>Your signature will be linked to this completion record and timestamped in the document audit trail.</p><div className="signing-inline-field">{mode==="draw"&&selectedDrawing?<img className="signature-artifact-preview" src={selectedDrawing} alt={adopted==="refined"?"Selected refined signature":"Original handwritten signature"}/>:mode==="upload"&&request?.recipient.signatureUrl ? <img className="signature-artifact-preview" src={`${request.recipient.signatureUrl}?token=${encodeURIComponent(token)}`} referrerPolicy="no-referrer" alt="Uploaded signature" /> : <>{signatureValue || "Your full name"}<Signature size={16} /></>}</div><div className="signing-inline-field small-field">{new Date().toLocaleDateString()}<CalendarDays size={16} /></div></div></section><aside className="signature-panel"><div><p className="eyebrow">FINAL STEP</p><h2>Add your signature</h2><p>This signature will be securely attached to this agreement.</p></div><div className="signature-tabs"><button className={mode === "type" ? "selected" : ""} aria-pressed={mode==="type"} disabled={busy} onClick={() => changeMode("type")}>Type</button><button className={mode === "draw" ? "selected" : ""} aria-pressed={mode==="draw"} disabled={busy} onClick={() => changeMode("draw")}>Draw</button><button className={mode === "upload" ? "selected" : ""} aria-pressed={mode==="upload"} disabled={busy} onClick={() => changeMode("upload")}>Upload</button></div>{mode === "type" && <div className="typed-signature"><Input value={signature} disabled={busy} onChange={event => {setSignature(event.target.value);setAgreed(false);}} /><div>{signature || "Your signature"}</div><span>Style: Classic script</span></div>}{mode === "draw" && <div className="draw-signature fd-handwritten-signature">
+  const uploadSignatureImage = (event: ChangeEvent<HTMLInputElement>) => {
+    const file=event.target.files?.[0];
+    if(!file||busy)return;
+    setAgreed(false);setUploadedImage(null);setUploadAttempted(true);
+    if(!["image/png","image/jpeg"].includes(file.type)||file.size>5_000_000){toast.error("Please select a PNG or JPG under 5 MB.");return;}
+    setUploadReading(true);
+    const version=++uploadRevision.current;
+    const reader=new FileReader();
+    const fail=()=>{if(version===uploadRevision.current){setUploadReading(false);toast.error("Could not read this signature image.");}};
+    reader.onerror=fail;
+    reader.onload=()=>{
+      if(version!==uploadRevision.current)return;
+      const url=String(reader.result);
+      const img=new Image();
+      img.onerror=fail;
+      img.onload=()=>{if(version===uploadRevision.current){setUploadedImage({url,name:file.name,mime:file.type as "image/png"|"image/jpeg"});setUploadReading(false);}};
+      img.src=url;
+    };
+    reader.readAsDataURL(file);
+  };
+  const finish = async () => {
+    if(busy||drawing.current!==null)return;
+    const isComplete=canCompleteSigning([signatureValue,...requiredValues],agreed);
+    const error=signingErrorMessage(agreed,isComplete);
+    if(error){toast.error(error);return;}
+    if(!request)return;
+    const image=mode==="draw"&&selectedDrawing?{url:selectedDrawing,name:adopted==="refined"?"refined-signature.png":"drawn-signature.png",mime:"image/png" as const}:mode==="type"&&typedPreview?{url:typedPreview,name:"typed-signature.png",mime:"image/png" as const}:mode==="upload"?uploadedImage:null;
+    if(image){
+      try{await uploadSignatureMutation.mutateAsync({token,fileName:image.name,mimeType:image.mime,dataBase64:image.url.split(",")[1]});}catch{return;}
+    }
+    completeMutation.mutate({token,signatureValue,consent:true,useImage:!!image||mode==="upload",fieldValues:Object.entries(fieldValues).map(([id,value])=>({id:Number(id),value}))});
+  };
+  const previewImage=mode==="draw"?selectedDrawing:mode==="type"?typedPreview:uploadedImage?.url|| (!uploadAttempted&&request?.recipient.signatureUrl?request.recipient.signatureUrl+"?token="+encodeURIComponent(token):"");
+  return <div className="signing-screen"><header className="signing-header"><span className="signing-brand"><FlowBrand/></span><span>Secure signature request</span><span className="signing-progress">Ready to complete</span></header><main className="signing-content"><section className="signing-document"><div className="signing-page"><span className="eyebrow">FLOWDOCS / CONFIDENTIAL</span><h1>{title}</h1><p>This signature request was securely sent to {signerName}. Review the document and complete every required field.</p>{request?.document.fileUrl ? <div className="signing-source-pdf"><a href={`${request.document.fileUrl}?token=${encodeURIComponent(token)}`} target="_blank" rel="noreferrer">Open original PDF in a new tab</a><iframe src={`${request.document.fileUrl}?token=${encodeURIComponent(token)}`} title="Original document to review before signing" referrerPolicy="no-referrer" /></div> : <div className="prepared-copy"><i /><i /><i /><i /><i /><i /></div>}<h3>Signature required</h3><p>Your signature will be linked to this completion record and timestamped in the document audit trail.</p><div className="signing-inline-field">{previewImage?<img className="signature-artifact-preview" src={previewImage} referrerPolicy="no-referrer" alt={mode==="draw"&&adopted==="refined"?"Selected refined signature":"Selected signature preview"}/>:<>{signatureValue || "Your full name"}<Signature size={16}/></>}</div><div className="signing-inline-field small-field">{new Date().toLocaleDateString()}<CalendarDays size={16} /></div></div></section><aside className="signature-panel fd-signature-studio"><div className="fd-studio-heading"><p className="eyebrow"><ShieldCheck size={14}/> FLOWDOCS SIGNATURE SUITE</p><h2>Signature Studio</h2><p>Make your signature your own. Choose a method, customize the appearance, and review the exact mark before signing.</p></div><div className="signature-tabs fd-studio-methods"><button className={mode === "type" ? "selected" : ""} aria-pressed={mode==="type"} disabled={busy} onClick={() => changeMode("type")}><Type size={19}/><strong>Type</strong><small>Choose a style</small></button><button className={mode === "draw" ? "selected" : ""} aria-pressed={mode==="draw"} disabled={busy} onClick={() => changeMode("draw")}><PenLine size={19}/><strong>Draw</strong><small>By hand</small></button><button className={mode === "upload" ? "selected" : ""} aria-pressed={mode==="upload"} disabled={busy} onClick={() => changeMode("upload")}><ImageUp size={19}/><strong>Upload</strong><small>Own image</small></button></div>{mode!=="upload"&&<div className="fd-studio-toolbar"><div role="group" aria-label="Ink color" className="fd-ink-options"><span>Ink</span>{SIGNATURE_INKS.map(item=><button key={item.id} type="button" aria-label={item.name} title={item.name} aria-pressed={ink===item.id} disabled={busy} className={ink===item.id?"selected":""} onClick={()=>changeDrawingOptions(item.id,pen)}><i style={{background:item.color}}/></button>)}</div>{mode==="draw"&&<div role="group" aria-label="Pen thickness" className="fd-pen-options"><span>Pen</span>{SIGNATURE_PENS.map(item=><button key={item.id} type="button" disabled={busy} aria-pressed={pen===item.id} className={pen===item.id?"selected":""} onClick={()=>changeDrawingOptions(ink,item.id)}>{item.name}</button>)}</div>}</div>}{mode === "type" && <div className="typed-signature fd-studio-typed">
+  <label className="fd-studio-label" htmlFor="signature-name">Your signature name</label>
+  <Input id="signature-name" value={signature} maxLength={120} disabled={busy} onChange={event=>{setSignature(event.target.value);setAgreed(false);}}/>
+  <div className="fd-style-caption">Choose a signature style</div>
+  <div role="group" aria-label="Signature styles" className="fd-studio-styles">{SIGNATURE_STYLES.map(style=><button key={style.id} type="button" disabled={busy} className={typedStyle===style.id?"selected":""} aria-pressed={typedStyle===style.id} onClick={()=>{setTypedStyle(style.id);setAgreed(false);}}><span style={{fontFamily:style.family,fontStyle:"italic",fontSize:21}} aria-hidden="true">Aa</span><small>{style.name}</small></button>)}</div>
+  <div className="fd-studio-preview">{typedPreview?<img src={typedPreview} alt="Your selected typed signature"/>:<span>Enter your name to preview</span>}</div>
+</div>}{mode === "draw" && <div className="draw-signature fd-handwritten-signature">
   <label className="fd-draw-label">Draw your own signature using your mouse, finger or pen.</label>
   <canvas ref={canvasRef} width={640} height={280} aria-label="Handwritten signature drawing pad" style={{touchAction:"none"}} onPointerDown={startDraw} onPointerMove={draw} onPointerUp={stopDraw} onPointerCancel={stopDraw} onLostPointerCapture={stopDraw}/>
   <div className="fd-draw-actions">
-    <button type="button" disabled={busy} onClick={clearDrawing}>Clear</button>
+    <div className="fd-draw-edit-buttons"><button type="button" disabled={busy||!hasStrokes} onClick={undoDrawing}><Undo2 size={15}/> Undo</button><button type="button" disabled={busy||!hasStrokes} onClick={clearDrawing}><RotateCcw size={14}/> Clear</button></div>
     <Button type="button" className="fd-refine-button" disabled={busy||!hasDrawn} onClick={refineDrawing}><Sparkles size={16}/> Refine signature</Button>
   </div>
   {refinedImage&&<section className="fd-refine-comparison" aria-label="Compare your original and refined signatures">
@@ -172,5 +236,5 @@ function SigningRequest({token}: {token:string}) {
     <p role="status" className="fd-adopt-status">{adopted==="refined"?"Refined signature selected. Review and consent below to complete.":"Original signature selected. Choose the refined version if you prefer."}</p>
   </section>}
   <small className="fd-draw-privacy">Your drawing is processed in your browser and only the selected signature is uploaded when you complete the document.</small>
-</div>}{mode === "upload" && <label className="signature-upload"><ImageUp size={22} /><strong>{uploadSignatureMutation.isPending ? "Uploading signature…" : "Upload signature image"}</strong><span>PNG or JPG, up to 5 MB</span><input type="file" accept="image/png,image/jpeg" onChange={uploadSignatureImage} /></label>}{request?.fields.filter(field => field.fieldType !== "signature").map(field => <label className="signing-extra-field" key={field.id}><span>{accessibleFieldLabel(field.label, field.isRequired)}</span><Input aria-label={accessibleFieldLabel(field.label, field.isRequired)} aria-invalid={field.isRequired && Boolean(agreed) && !fieldValues[field.id] ? "true" : "false"} value={fieldValues[field.id] ?? ""} onChange={event => setFieldValues(current => ({ ...current, [field.id]: event.target.value }))} placeholder={field.fieldType === "date" ? "MM/DD/YYYY" : `Enter ${field.label.toLowerCase()}`} /></label>)}<label className="consent-check"><input type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)} /><span>I agree to use this electronic signature for this document.</span></label><Button className="flow-button flow-button-dark full-width" disabled={completeMutation.isPending || uploadSignatureMutation.isPending} onClick={finish}><Check size={17} /> Complete agreement</Button><p className="secure-note"><Stamp size={14} /> Secured by Flowdocs</p></aside></main></div>;
+</div>}{mode === "upload" && <div className="fd-upload-studio"><label className="signature-upload"><ImageUp size={25}/><strong>{uploadReading?"Reading signature…":uploadedImage?"Replace signature image":"Upload your signature"}</strong><span>PNG or JPG · up to 5 MB · use only your own signature</span><input type="file" disabled={busy} accept="image/png,image/jpeg" onChange={uploadSignatureImage}/></label>{previewImage&&<div className="fd-studio-preview"><img src={previewImage} alt="Your uploaded signature preview" referrerPolicy="no-referrer"/></div>}<p className="fd-draw-privacy">Review your image before completing. New uploads stay in this browser until you consent and complete the agreement.</p></div>}{request?.fields.filter(field => field.fieldType !== "signature").map(field => <label className="signing-extra-field" key={field.id}><span>{accessibleFieldLabel(field.label, field.isRequired)}</span><Input aria-label={accessibleFieldLabel(field.label, field.isRequired)} aria-invalid={field.isRequired && Boolean(agreed) && !fieldValues[field.id] ? "true" : "false"} value={fieldValues[field.id] ?? ""} onChange={event => setFieldValues(current => ({ ...current, [field.id]: event.target.value }))} placeholder={field.fieldType === "date" ? "MM/DD/YYYY" : `Enter ${field.label.toLowerCase()}`} /></label>)}<div className="fd-studio-confirm"><p><ShieldCheck size={17}/> Your selection is private until you complete.</p><label className="consent-check"><input type="checkbox" disabled={busy} checked={agreed} onChange={event => setAgreed(event.target.checked)} /><span>I agree to use this electronic signature for this document.</span></label></div><Button className="flow-button flow-button-dark full-width fd-studio-complete" disabled={completeMutation.isPending || uploadSignatureMutation.isPending} onClick={finish}><Check size={17} /> Complete agreement</Button><p className="secure-note"><Stamp size={14} /> Secured by Flowdocs</p></aside></main></div>;
 }

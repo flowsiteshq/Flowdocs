@@ -30,3 +30,26 @@ export function refineSignatureStrokes(strokes: readonly SignatureStroke[]): Sig
     return {x: point.x + dx * scale, y: point.y + dy * scale};
   }));
 }
+
+export const SIGNATURE_INKS = [
+  {id:"black",name:"Black ink",color:"#111111"},
+  {id:"blue",name:"Blue ink",color:"#16458c"},
+  {id:"navy",name:"Navy ink",color:"#15253f"},
+] as const;
+export const SIGNATURE_PENS = [
+  {id:"fine",name:"Fine",width:1.5},
+  {id:"medium",name:"Medium",width:2.3},
+  {id:"bold",name:"Bold",width:3.5},
+] as const;
+export const SIGNATURE_STYLES = [
+  {id:"classic",name:"Classic",font:"italic 600",family:"Georgia, serif"},
+  {id:"flowing",name:"Flowing",font:"italic 400",family:"'Segoe Script', 'Brush Script MT', cursive"},
+  {id:"modern",name:"Modern",font:"italic 500",family:"Arial, sans-serif"},
+  {id:"formal",name:"Formal",font:"italic 400",family:"'Times New Roman', serif"},
+] as const;
+export type SignatureInk = typeof SIGNATURE_INKS[number]["id"];
+export type SignaturePen = typeof SIGNATURE_PENS[number]["id"];
+export type SignatureStyle = typeof SIGNATURE_STYLES[number]["id"];
+export function signatureInk(id: SignatureInk) { return SIGNATURE_INKS.find(ink=>ink.id===id)??SIGNATURE_INKS[0]; }
+export function signaturePen(id: SignaturePen) { return SIGNATURE_PENS.find(pen=>pen.id===id)??SIGNATURE_PENS[1]; }
+export function signatureStyle(id: SignatureStyle) { return SIGNATURE_STYLES.find(style=>style.id===id)??SIGNATURE_STYLES[0]; }

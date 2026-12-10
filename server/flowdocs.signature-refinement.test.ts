@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {hasSignatureInk,refineSignatureStrokes,signaturePoint,type SignatureStroke} from "../shared/signatureStrokes";
+import {hasSignatureInk,refineSignatureStrokes,signaturePoint,signatureInk,signaturePen,signatureStyle,SIGNATURE_STYLES,SIGNATURE_INKS,SIGNATURE_PENS,type SignatureStroke} from "../shared/signatureStrokes";
 
 describe("Signer-controlled signature refinement",()=>{
   it("maps pointer positions correctly on a resized drawing surface",()=>{
@@ -27,3 +27,14 @@ describe("Signer-controlled signature refinement",()=>{
     expect(hasSignatureInk([[{x:1,y:1},{x:4,y:3}]])).toBe(true);
   });
 });
+
+ describe("Signature Studio presets",()=>{
+ it("offers distinct style, ink and thickness choices with safe defaults",()=>{
+ expect(new Set(SIGNATURE_STYLES.map(x=>x.id)).size).toBe(4);
+ expect(new Set(SIGNATURE_INKS.map(x=>x.color)).size).toBe(3);
+ expect(SIGNATURE_PENS.map(x=>x.width)).toEqual([1.5,2.3,3.5]);
+ expect(signatureInk("blue").color).toBe("#16458c");
+ expect(signaturePen("bold").width).toBe(3.5);
+ expect(signatureStyle("classic").family).toContain("Georgia");
+ });
+ });
