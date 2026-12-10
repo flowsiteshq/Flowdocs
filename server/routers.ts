@@ -1,3 +1,4 @@
+import { brandKitRouter } from "./brandKit";
 import { payRouter,assertPaymentReadyForSend } from "./pay";
 import { remindersRouter } from "./reminders";
 import { studioRouter } from "./studio";
@@ -54,6 +55,7 @@ export const appRouter = router({
   pay: payRouter,
   reminders: remindersRouter,
   workspace: workspaceRouter,
+  brandKit: brandKitRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {

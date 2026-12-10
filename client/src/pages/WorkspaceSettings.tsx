@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, Link } from "wouter";
-import { ArrowRight, Building2, CheckCircle2, ChevronRight, CreditCard, Crown, FileText, LifeBuoy, LockKeyhole, LogOut, Settings2, ShieldCheck, Sparkles, UsersRound } from "lucide-react";
+import { ArrowRight, Building2, CheckCircle2, ChevronRight, CreditCard, Crown, FileText, LifeBuoy, LockKeyhole, LogOut, Settings2, ShieldCheck, Sparkles, Stamp, UsersRound } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { FLOWDOCS_PLANS, monthlyUsageWindow, PLAN_LIST, KAI_LIMITS } from "../../../shared/plans";
@@ -10,7 +10,7 @@ import "./workspace-settings.css";
 function Header({title,description,icon}:{title:string;description:string;icon:ReactNode}) {
   return <header className="fd-settings-heading"><div><span className="fd-settings-kicker">WORKSPACE MANAGEMENT</span><h1>{title}</h1><p>{description}</p></div><div className="fd-settings-header-icon">{icon}</div></header>;
 }
-const tabs = [{path:"/settings",label:"Workspace profile",Icon:Building2},{path:"/settings/security",label:"Security",Icon:ShieldCheck},{path:"/billing",label:"Billing & usage",Icon:CreditCard}];
+const tabs = [{path:"/settings",label:"Workspace profile",Icon:Building2},{path:"/settings/branding",label:"Brand & seal",Icon:Stamp},{path:"/settings/security",label:"Security",Icon:ShieldCheck},{path:"/billing",label:"Billing & usage",Icon:CreditCard}];
 function Tabs({active}:{active:string}) {return <nav className="fd-settings-tabs" aria-label="Workspace settings">{tabs.map(({path,label,Icon})=><Link key={path} href={path} className={active===path?"selected":""} aria-current={active===path?"page":undefined}><Icon size={18}/>{label}</Link>)}</nav>}
 function Section({title,description,icon,children}:{title:string;description?:string;icon:ReactNode;children:ReactNode}) {return <section className="fd-settings-card"><div className="fd-settings-section-head"><div className="fd-settings-icon">{icon}</div><div><h2>{title}</h2>{description&&<p>{description}</p>}</div></div>{children}</section>}
 function Loading({error,retry}:{error:boolean;retry:()=>void}) {return <div className="fd-settings-card">{error?<><p>We couldn't load this information.</p><button className="fd-settings-secondary" onClick={retry}>Try again</button></>:<p role="status">Loading your workspace…</p>}</div>}
@@ -45,7 +45,7 @@ export function SettingsPage() {
       </div>
       <aside className="fd-settings-stack">
         <Section title={security?"Always-on protections":"Workspace shortcuts"} description={security?"These protections are not optional.":"Manage the rest of your workspace."} icon={security?<ShieldCheck size={22}/>:<Settings2 size={22}/>}>
-          {security?<ul className="fd-settings-checks"><li><CheckCircle2/>Private document storage</li><li><CheckCircle2/>Recipient-specific signing links</li><li><CheckCircle2/>Required signing consent</li><li><CheckCircle2/>Document activity history</li></ul>:<div className="fd-settings-shortcuts"><Link href="/settings/security"><ShieldCheck/>Security preferences<ChevronRight/></Link><Link href="/billing"><CreditCard/>Billing and usage<ChevronRight/></Link><Link href="/team"><UsersRound/>Team members<ChevronRight/></Link></div>}
+          {security?<ul className="fd-settings-checks"><li><CheckCircle2/>Private document storage</li><li><CheckCircle2/>Recipient-specific signing links</li><li><CheckCircle2/>Required signing consent</li><li><CheckCircle2/>Document activity history</li></ul>:<div className="fd-settings-shortcuts"><Link href="/settings/branding"><Stamp/>Brand & seal center<ChevronRight/></Link><Link href="/settings/security"><ShieldCheck/>Security preferences<ChevronRight/></Link><Link href="/billing"><CreditCard/>Billing and usage<ChevronRight/></Link><Link href="/team"><UsersRound/>Team members<ChevronRight/></Link></div>}
         </Section>
         <Section title="Need assistance?" icon={<LifeBuoy size={22}/>}><p className="fd-settings-muted">Find answers or contact FlowDocs support for help with your account.</p><Link className="fd-settings-link" href="/support">Contact support <ArrowRight size={16}/></Link></Section>
       </aside>

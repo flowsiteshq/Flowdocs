@@ -6,12 +6,13 @@ import { documents, documentStudioDrafts, documentEvents, documentFields, payReq
 import { createDocument, getDb, getDocumentDetail } from "./db";
 import { storagePut } from "./storage";
 import { protectedProcedure, router } from "./_core/trpc";
+import { getBrandKit } from "./brandKit";
 import { buildStudioPdf } from "./studioPdf";
 
 export const studioInput=z.object({id:z.number().int().positive().optional(),title:z.string().trim().min(1).max(255),body:z.string().trim().min(1).max(60_000)}).refine(v=>Buffer.byteLength(v.body,"utf8")<=60000,"Document text exceeds 60 KB.");
 export const studioRouter=router({
-  preview:protectedProcedure.input(studioInput).mutation(async({input})=>{
-    const pdf=await buildStudioPdf(input.title,input.body);
+  preview:protectedProcedure.input(studioInput).mutation(async({ctx,input})=>{
+    const pdf=await buildStudioPdf(input.title,input.body,await getBrandKit(ctx.user.id));
     return {base64:Buffer.from(pdf.bytes).toString("base64"),pageCount:pdf.pageCount};
   }),
   detail:protectedProcedure.input(z.object({id:z.number().int().positive()})).query(async({ctx,input})=>{
@@ -29,7 +30,7 @@ export const studioRouter=router({
       if(!existing||existing.document.status!=="draft")throw new TRPCError({code:"NOT_FOUND",message:"Draft not found"});
       if(existing.document.fileKey){const [prior]=await db.select().from(documentStudioDrafts).where(and(eq(documentStudioDrafts.ownerId,ownerId),eq(documentStudioDrafts.documentId,input.id))).limit(1);if(!prior||!existing.document.fileKey.includes("/studio-"))throw new TRPCError({code:"BAD_REQUEST",message:"This draft contains an uploaded PDF. Create a new Studio draft instead."});}
     }
-    const pdf=await buildStudioPdf(input.title,input.body);
+    const pdf=await buildStudioPdf(input.title,input.body,await getBrandKit(ownerId));
     const id=input.id??(await createDocument({ownerId,title:input.title,status:"draft"}))?.id;
     if(!id)throw new Error("Unable to create draft");
     const stored=await storagePut(`${ownerId}/documents/${id}/studio-${randomUUID()}.pdf`,Buffer.from(pdf.bytes),"application/pdf");

@@ -3,6 +3,7 @@ import {
   int,
   json,
   mysqlEnum,
+  mediumtext,
   mysqlTable,
   primaryKey,
   text,
@@ -224,4 +225,17 @@ export const payEvents = mysqlTable("payEvents",{
   documentId:int("documentId").notNull(),
   eventType:varchar("eventType",{length:100}).notNull(),
   createdAt:timestamp("createdAt").defaultNow().notNull(),
+});
+
+// Account-owned decorative branding; never represents authentication or signing consent.
+export const workspaceBrandKits = mysqlTable("workspaceBrandKits", {
+  userId: int("userId").primaryKey().notNull(),
+  companyName: varchar("companyName",{length:60}).notNull().default(""),
+  monogram: varchar("monogram",{length:4}).notNull().default(""),
+  color: mysqlEnum("color",["navy","blue","gold","black","teal"]).notNull().default("navy"),
+  style: mysqlEnum("style",["round","square"]).notNull().default("round"),
+  showLogo: boolean("showLogo").notNull().default(false),
+  showSeal: boolean("showSeal").notNull().default(false),
+  logo: mediumtext("logo"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

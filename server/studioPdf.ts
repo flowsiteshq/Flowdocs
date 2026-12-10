@@ -1,5 +1,7 @@
-import { PDFDocument, type PDFFont, type RGB } from "pdf-lib";
+import { PDFDocument, rgb, type PDFFont, type RGB } from "pdf-lib";
 import { designFonts, normalizePdfText, pageChrome, pageFooter, palette, paper, wrapPdf } from "./pdfDesign";
+
+import { brandColors, type BrandKit } from "../shared/brandKit";
 
 type PriceRow={description:string;quantity:string;unit:string;amount:string};
 const currency="\\$(?:[0-9]{1,3}(?:,[0-9]{3})*|[0-9]+)\\.[0-9]{2}";
@@ -22,7 +24,7 @@ export function parsePricingBlock(lines:string[], start:number) {
   if(lines[i+1]?.trim()&&!/^#{1,3}\s+/.test(lines[i+1]))return null;
   return {rows,total,end:i};
 }
-export async function buildStudioPdf(title:string,body:string){
+export async function buildStudioPdf(title:string,body:string,brand?:BrandKit){
   const pdf=await PDFDocument.create(),fonts=await designFonts(pdf);
   const width=paper.right-paper.left;
   let page=pdf.addPage([paper.width,paper.height]), y=paper.top;
@@ -30,6 +32,13 @@ export async function buildStudioPdf(title:string,body:string){
   const proposal=lines.some((_,i)=>!!parsePricingBlock(lines,i));
   const label=proposal?"PROPOSAL":"DOCUMENT";
   pageChrome(page,fonts,label);
+  const logo=brand?.showLogo&&brand.logo;
+  if(logo){
+    const data=Buffer.from(logo.split(",")[1],"base64");
+    const image=logo.startsWith("data:image/png;")?await pdf.embedPng(data):await pdf.embedJpg(data);
+    const dimensions=image.scaleToFit(120,35);
+    page.drawImage(image,{x:paper.right-dimensions.width,y:732+(35-dimensions.height)/2,...dimensions});
+  }
   function nextPage(){
     if(pdf.getPageCount()>=100)throw new Error("Document exceeds 100 pages.");
     page=pdf.addPage([paper.width,paper.height]);pageChrome(page,fonts,label+"  /  CONTINUED");y=paper.top;
@@ -86,6 +95,28 @@ export async function buildStudioPdf(title:string,body:string){
       const b=line.match(/^[-*]\s+(.+)$/);
       if(b){ensure(16);draw("•",paper.left+3,10.5,fonts.bold,palette.teal,y-10.5);print(b[1],10.5,fonts.regular,16,palette.ink,paper.left+17,width-17)}
       else print(line,10.5,fonts.regular,16);
+    }
+    if(brand?.showSeal&&brand.companyName&&brand.monogram){
+      ensure(147);y-=14;
+      const hex=brandColors[brand.color];const c=rgb(parseInt(hex.slice(1,3),16)/255,parseInt(hex.slice(3,5),16)/255,parseInt(hex.slice(5,7),16)/255);
+      const cx=paper.left+56,cy=y-56;
+      if(brand.style==="round"){
+        page.drawCircle({x:cx,y:cy,size:54,borderColor:c,borderWidth:1.8});
+        page.drawCircle({x:cx,y:cy,size:49,borderColor:c,borderWidth:.8});
+      }else{
+        page.drawRectangle({x:cx-54,y:cy-54,width:108,height:108,borderColor:c,borderWidth:1.8});
+        page.drawRectangle({x:cx-49,y:cy-49,width:98,height:98,borderColor:c,borderWidth:.8});
+      }
+      const center=(value:string,size:number,font:PDFFont,baseline:number)=>draw(value,cx-font.widthOfTextAtSize(value,size)/2,size,font,c,baseline);
+      center("COMPANY MARK",6.7,fonts.bold,cy+31);
+      center(brand.monogram.toUpperCase(),21,fonts.display,cy+1);
+      let nameSize=7;
+      while(nameSize>4&&wrapPdf(brand.companyName,fonts.bold,nameSize,69).length>4)nameSize-=.5;
+      const names=wrapPdf(brand.companyName,fonts.bold,nameSize,69);
+      names.forEach((name,i)=>center(name,nameSize,fonts.bold,cy-11-i*(nameSize+1)));
+      draw("COMPANY BRANDING",paper.left+128,9,fonts.bold,palette.muted,cy+8);
+      draw("Decorative company seal; not a signature or verification.",paper.left+128,9,fonts.regular,palette.muted,cy-9);
+      y-=116;
     }
     const finalPages=pdf.getPages();finalPages.forEach((p,i)=>pageFooter(p,fonts,i+1,finalPages.length,label));
     pdf.setTitle(title);pdf.setCreator("FlowDocs");
