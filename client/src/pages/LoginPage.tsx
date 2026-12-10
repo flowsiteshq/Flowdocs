@@ -10,7 +10,14 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [invite, setInvite] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => {
+    const reason = new URLSearchParams(window.location.search).get("auth_error");
+    if (reason === "expired") return "Your sign-in session expired or was interrupted. Please select Continue with Google to try again.";
+    if (reason === "cancelled") return "Sign-in was cancelled. You can try again whenever you’re ready.";
+    if (reason === "unavailable") return "We couldn’t complete your Google sign-in. Please try again in a moment.";
+    return "";
+  });
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [setup, setSetup] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -38,7 +45,7 @@ export default function LoginPage() {
           <h1>{setup ? "Let’s get set up." : "Welcome back."}</h1>
           <p className="fd-login-intro">{setup ? "Complete your invitation to activate the owner account." : "Sign in and keep your business moving."}</p>
           {loading && <p role="status" className="fd-login-notice">Checking sign-in options…</p>}
-          {options.google && !setup && <button type="button" className="fd-login-google" onClick={() => window.location.assign("/api/auth/google/start?return="+encodeURIComponent(returnPath))}><span className="fd-google-mark" aria-hidden="true">G</span> Continue with Google <ArrowRight size={17}/></button>}
+          {options.google && !setup && <button type="button" className="fd-login-google" disabled={googleBusy} onClick={() => { setGoogleBusy(true); setError(""); window.location.assign("/api/auth/google/start?return="+encodeURIComponent(returnPath)); }}><span className="fd-google-mark" aria-hidden="true">G</span> {googleBusy ? "Connecting…" : "Continue with Google"} <ArrowRight size={17}/></button>}
           {options.google && options.owner && !setup && <div className="fd-login-or"><span/>or sign in as owner<span/></div>}
           {options.owner && <form onSubmit={submit} className="fd-login-form">
             <label htmlFor="owner-email">Owner email</label><Input id="owner-email" type="email" placeholder="you@company.com" value={email} onChange={e=>setEmail(e.target.value)} required autoComplete="username"/>

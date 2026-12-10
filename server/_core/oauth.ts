@@ -12,46 +12,61 @@ function getQueryParam(req: Request, key: string): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-function getSafeReturnPath(req: Request): string {
-  const value = getQueryParam(req, "return");
-  return value && value.startsWith("/") && !value.startsWith("//") ? value : "/dashboard";
+function safeReturnPath(value?: string): string {
+  return value && value.startsWith("/") && !value.startsWith("//") && !value.includes("\\") && !/[\x00-\x1f\x7f]/.test(value) ? value : "/dashboard";
+}
+
+function signInRecovery(res: Response, reason: "expired" | "cancelled" | "unavailable") {
+  res.redirect(303, "/login?auth_error=" + reason);
 }
 
 export function registerOAuthRoutes(app: Express) {
   app.get("/api/auth/google/start", (req: Request, res: Response) => {
+    res.set("Cache-Control", "no-store");
     try {
       const redirectUri = getGoogleCallbackUrl(req);
+      // Set the host-only verification cookie on the actual callback origin.
+      // In particular, www and the apex domain cannot share __Host cookies.
+      const canonical = new URL(redirectUri);
+      const returnPath = safeReturnPath(getQueryParam(req, "return"));
+      if (req.get("host")?.toLowerCase() !== canonical.host.toLowerCase()) {
+        const start = new URL("/api/auth/google/start", canonical);
+        start.searchParams.set("return", returnPath);
+        res.redirect(302, start.toString());
+        return;
+      }
       const nonce = randomUUID();
-      const state = encodeOAuthState({ redirectUri, nonce, returnPath: getSafeReturnPath(req) });
+      const state = encodeOAuthState({ redirectUri, nonce, returnPath });
       res.cookie(OAUTH_STATE_COOKIE, nonce, {
         httpOnly: true,
         path: "/",
         maxAge: 10 * 60 * 1000,
         secure: true,
-        sameSite: "none",
+        sameSite: "lax",
       });
       res.redirect(302, getGoogleAuthorizationUrl(req, state));
     } catch (error) {
       console.error("[Google OAuth] Start failed", error);
-      res.status(503).json({ error: "Google sign-in is not configured" });
+      signInRecovery(res, "unavailable");
     }
   });
 
   app.get("/api/auth/google/callback", async (req: Request, res: Response) => {
+    res.set("Cache-Control", "no-store");
     const code = getQueryParam(req, "code");
     const state = getQueryParam(req, "state");
     if (!code || !state) {
-      res.status(400).json({ error: "code and state are required" });
+      signInRecovery(res, getQueryParam(req, "error") === "access_denied" ? "cancelled" : "expired");
       return;
     }
 
     const { nonce, redirectUri, returnPath } = decodeOAuthState(state);
     const expectedNonce = parseCookieHeader(req.headers.cookie ?? "")[OAUTH_STATE_COOKIE];
     if (!nonce || nonce !== expectedNonce || redirectUri !== getGoogleCallbackUrl(req)) {
-      res.status(403).json({ error: "invalid oauth state" });
+      signInRecovery(res, "expired");
       return;
     }
-    res.clearCookie(OAUTH_STATE_COOKIE, { path: "/", secure: true, sameSite: "none" });
+    res.clearCookie(OAUTH_STATE_COOKIE, { path: "/", secure: true, sameSite: "lax" });
 
     try {
       const identity = await getGoogleIdentity(req, code);
@@ -70,10 +85,10 @@ export function registerOAuthRoutes(app: Express) {
         ...getSessionCookieOptions(req),
         maxAge: ONE_YEAR_MS,
       });
-      res.redirect(302, new URL(returnPath && returnPath.startsWith("/") ? returnPath : "/dashboard", redirectUri).toString());
+      res.redirect(302, new URL(safeReturnPath(returnPath), redirectUri).toString());
     } catch (error) {
       console.error("[Google OAuth] Callback failed", error);
-      res.status(500).json({ error: "Google sign-in could not be completed" });
+      signInRecovery(res, "unavailable");
     }
   });
 }
