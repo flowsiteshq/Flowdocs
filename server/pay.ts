@@ -54,6 +54,8 @@ export const payRouter=router({
   onboarding:protectedProcedure.mutation(async({ctx})=>{
     const id=ctx.user.id;pilotRequired(id);
     const db=await dbRequired(),stripe=getPayStripe(),origin=payOrigin();
+    let stage="create-account";
+    try {
     const accountId=await db.transaction(async tx=>{
       const [user]=await tx.select({id:users.id}).from(users).where(eq(users.id,id)).for("update");
       if(!user)throw new Error("Workspace unavailable");
@@ -63,8 +65,15 @@ export const payRouter=router({
       await tx.insert(payMerchants).values({ownerId:id,stripeAccountId:account.id,mode:"test"});
       return account.id;
     });
+    stage="create-account-link";
     const link=await stripe.v2.core.accountLinks.create({account:accountId,use_case:{type:"account_onboarding",account_onboarding:{configurations:["merchant"],refresh_url:origin+"/pay?onboarding=refresh",return_url:origin+"/pay?onboarding=return"}}});
     return {url:link.url};
+    } catch (error) {
+      const e=error as {type?:string;code?:string;param?:string;statusCode?:number;requestId?:string;message?:string};
+      const requiredPermission=e?.message?.match(/\(([a-zA-Z0-9_]{3,80})\) permissions/i)?.[1];
+      console.warn("[FlowDocs Pay onboarding]", {stage,type:e?.type,code:e?.code,param:e?.param,statusCode:e?.statusCode,requestId:e?.requestId,requiredPermission});
+      throw error;
+    }
   }),
   list:protectedProcedure.query(async({ctx})=>{
     const db=await dbRequired();
