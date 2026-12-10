@@ -1,0 +1,30 @@
+/* Desktop compact navigation; mobile retains the existing slide-out menu. */
+.fd-workspace .fd-compact-utilities, .fd-workspace .fd-sidebar-toggle { display: none; }
+.fd-workspace .app-sidebar > .sidebar-head,
+.fd-workspace .app-sidebar > .new-document-button,
+.fd-workspace .app-sidebar > .main-nav,
+.fd-workspace .app-sidebar > .sidebar-bottom { flex-shrink: 0; }
+.fd-workspace .fd-sidebar-toggle:focus-visible,
+.fd-workspace .app-sidebar button:focus-visible { outline: 2px solid #83b6ff; outline-offset: 2px; }
+@media (min-width: 721px) {
+  .fd-workspace .fd-sidebar-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 8px; }
+  .fd-workspace .sidebar-scrim { display: none; }
+  .fd-workspace.fd-sidebar-collapsed .app-sidebar { width: 76px; padding: 23px 10px 16px; overflow-x: hidden; }
+  .fd-workspace.fd-sidebar-collapsed .sidebar-head { padding: 0; justify-content: center; }
+  .fd-workspace.fd-sidebar-collapsed .sidebar-head > div { display: flex; justify-content: center; }
+  .fd-workspace.fd-sidebar-collapsed .fd-brand > span:last-child { display: none; }
+  .fd-workspace.fd-sidebar-collapsed .fd-brand-symbol { transform: scale(.76); transform-origin: center; margin: 0; }
+  .fd-workspace.fd-sidebar-collapsed .workspace-context,
+  .fd-workspace.fd-sidebar-collapsed .nav-label,
+  .fd-workspace.fd-sidebar-collapsed .nav-item > span,
+  .fd-workspace.fd-sidebar-collapsed .new-document-button > span,
+  .fd-workspace.fd-sidebar-collapsed .fd-sidebar-plan,
+  .fd-workspace.fd-sidebar-collapsed .help-box,
+  .fd-workspace.fd-sidebar-collapsed .sidebar-profile-details,
+  .fd-workspace.fd-sidebar-collapsed .sidebar-profile-chevron { display: none; }
+  .fd-workspace.fd-sidebar-collapsed .new-document-button { justify-content: center; padding: 0; margin: 24px 0 16px; }
+  .fd-workspace.fd-sidebar-collapsed .nav-item { justify-content: center; padding: 0; width: 100%; }
+  .fd-workspace.fd-sidebar-collapsed .nav-item svg, .fd-workspace.fd-sidebar-collapsed .new-document-button svg { flex-shrink: 0; }
+  .fd-workspace.fd-sidebar-collapsed .fd-compact-utilities { display: grid; gap: 3px; }
+  .fd-workspace.fd-sidebar-collapsed .profile-summary { justify-content: center; padding: 12px 0 0; }
+}

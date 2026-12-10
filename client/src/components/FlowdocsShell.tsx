@@ -15,12 +15,15 @@ import {
   FolderKanban,
   LayoutDashboard,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   UsersRound,
   Settings2,
   X,
 } from "lucide-react";
 import { useState } from "react";
+import "./workspace-sidebar.css";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 
@@ -47,6 +50,12 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
   const { user, loading } = useAuth();
   const [location, setLocation] = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem("flowdocs_sidebar_collapsed") === "true");
+  const toggleSidebar = () => {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    localStorage.setItem("flowdocs_sidebar_collapsed", String(next));
+  };
   const [dark,setDark]=useState(()=>localStorage.getItem("flowdocs_workspace_theme")==="dark");
   const [search,setSearch]=useState("");
   const status=trpc.subscriptions.status.useQuery(undefined,{enabled:!!user,retry:false});
@@ -98,22 +107,26 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
   const navigate = (path: string) => { setLocation(path); setMenuOpen(false); setSearch(""); };
 
   return (
-    <div className={`app-frame fd-workspace ${dark?"fd-workspace-dark":""} ${location==="/dashboard"?"fd-workspace-overview":""}`}>
-      <aside className={`app-sidebar ${menuOpen ? "app-sidebar-open" : ""}`}>
-        <div className="sidebar-head"><div><FlowMark inverse/><div className="workspace-context"><span>ORGANIZATION WORKSPACE</span><button onClick={()=>navigate("/settings")}>Default workspace <ChevronDown size={12} /></button></div></div><button className="mobile-menu-close" onClick={() => setMenuOpen(false)}><X size={18} /></button></div>
-        <button className="new-document-button" disabled={createDocument.isPending} onClick={() => createDocument.mutate({ title: "Untitled Flowdocs agreement" })}><Plus size={17} /> {createDocument.isPending ? "Creating…" : "New document"}</button>
+    <div className={`app-frame fd-workspace ${sidebarCollapsed?"fd-sidebar-collapsed":""} ${dark?"fd-workspace-dark":""} ${location==="/dashboard"?"fd-workspace-overview":""}`}>
+      <aside id="flowdocs-workspace-nav" className={`app-sidebar ${menuOpen ? "app-sidebar-open" : ""}`}>
+        <div className="sidebar-head"><div><FlowMark inverse/><div className="workspace-context"><span>ORGANIZATION WORKSPACE</span><button onClick={()=>navigate("/settings")}>Default workspace <ChevronDown size={12} /></button></div></div><button className="mobile-menu-close" aria-label="Close navigation" onClick={() => setMenuOpen(false)}><X size={18} /></button></div>
+        <button className="new-document-button" title="New document" aria-label={createDocument.isPending ? "Creating document" : "New document"} disabled={createDocument.isPending} onClick={() => createDocument.mutate({ title: "Untitled Flowdocs agreement" })}><Plus size={17} /><span>{createDocument.isPending ? "Creating…" : "New document"}</span></button>
         <nav className="main-nav" aria-label="Main navigation">
           <span className="nav-label">WORKSPACE</span>
           {navItems.map(({ label, path, icon: Icon }) => (
-            <button key={path} className={location.startsWith(path) ? "nav-item nav-item-active" : "nav-item"} onClick={() => navigate(path==="/upgrade"&&status.data?.active?"/settings":path)}>
+            <button key={path} title={label} aria-label={label} aria-current={location.startsWith(path) ? "page" : undefined} className={location.startsWith(path) ? "nav-item nav-item-active" : "nav-item"} onClick={() => navigate(path==="/upgrade"&&status.data?.active?"/settings":path)}>
               <Icon size={17} /><span>{label}</span>
             </button>
           ))}
         </nav>
         <div className="sidebar-bottom">
           <div className="fd-sidebar-plan"><div><Crown size={19}/><strong>{owner.data?"Owner workspace":status.isPending||owner.isPending?"Checking plan…":status.isError?"Plan unavailable":plan?.name??(status.data?.active?"Active subscription":"Free workspace")}</strong></div>{usage&&!owner.data?<><small>{usage.sent} of {usage.limit} documents used</small><div className="fd-sidebar-progress"><span style={{width:Math.min(100,usage.sent/usage.limit*100)+"%"}}/></div></>:<small>{owner.data?"Owner testing access":status.data?.active?"Subscription active":"Explore before subscribing"}</small>}<button onClick={()=>navigate(status.data?.active?"/settings":"/upgrade")}>{status.data?.active?"Manage plan":"View plans"}<ArrowRight size={15}/></button></div>
+          <div className="fd-compact-utilities">
+            <button className="nav-item" title="Manage subscription" aria-label="Manage subscription" onClick={()=>navigate(status.data?.active?"/settings":"/upgrade")}><Crown size={19}/></button>
+            <button className="nav-item" title="Guides & resources" aria-label="Guides & resources" onClick={()=>navigate("/help")}><CircleHelp size={19}/></button>
+          </div>
           <div className="help-box"><span>FLOWDOCS SUPPORT</span><button onClick={() => navigate("/help")}>Guides & resources <span>→</span></button></div>
-          <button className="profile-summary" onClick={() => navigate("/settings")}>
+          <button className="profile-summary" title={user.name ?? "Account settings"} aria-label="Workspace account settings" onClick={() => navigate("/settings")}>
             <Avatar className="sidebar-profile-avatar"><AvatarFallback>{user.name?.trim().split(/\s+/).slice(0, 2).map(n => n[0]).join("").toUpperCase() || "FD"}</AvatarFallback></Avatar>
             <span className="sidebar-profile-details"><strong>{user.name ?? "Flowdocs user"}</strong><small>{owner.data?"Workspace owner":"Workspace member"}</small></span><ChevronDown size={14} className="sidebar-profile-chevron" />
           </button>
@@ -122,7 +135,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
       {menuOpen && <button className="sidebar-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
       <section className="app-content">
         <header className="app-topbar">
-          <div className="topbar-title"><button className="mobile-menu-button" onClick={() => setMenuOpen(true)}><Menu size={19} /></button><span className="eyebrow">FLOWDOCS</span><span className="topbar-slash">/</span><strong>{activeLabel}</strong></div>
+          <div className="topbar-title"><button className="mobile-menu-button" aria-label="Open navigation" aria-controls="flowdocs-workspace-nav" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={19} /></button><button type="button" className="fd-sidebar-toggle icon-button" title={sidebarCollapsed?"Expand menu":"Collapse menu"} aria-label={sidebarCollapsed?"Expand menu":"Collapse menu"} aria-controls="flowdocs-workspace-nav" aria-expanded={!sidebarCollapsed} onClick={toggleSidebar}>{sidebarCollapsed?<PanelLeftOpen size={20}/>:<PanelLeftClose size={20}/>}</button><span className="eyebrow">FLOWDOCS</span><span className="topbar-slash">/</span><strong>{activeLabel}</strong></div>
           <div className="topbar-actions">
             <div className="fd-top-search"><Search size={18}/><input aria-label="Search documents, templates, or contacts" placeholder="Search your workspace…" value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Escape")setSearch("");if(e.key==="Enter"&&searchResults[0])navigate(searchResults[0].path);}}/>{searchEnabled&&<div className="fd-search-results">{docs.isFetching||templates.isFetching||contacts.isFetching?<p>Searching…</p>:searchResults.length?searchResults.map(r=><button key={r.id} onClick={()=>navigate(r.path)}><strong>{r.title}</strong><small>{r.kind}</small></button>):<p>{docs.isError||templates.isError||contacts.isError?"Some search results unavailable":"No matches found"}</p>}</div>}</div>
             <button className="icon-button" aria-label="Notifications" onClick={() => navigate("/notifications")}><Bell size={19} />{notifications.data?.some(n=>!n.isRead)&&<span className="notification-dot" />}</button>
