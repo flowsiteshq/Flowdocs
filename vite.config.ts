@@ -161,6 +161,11 @@ function pdfViewerAssets(): Plugin {
       const licenseText=fs.readdirSync(fontsRoot).sort().map(name=>name+"\n"+fs.readFileSync(path.join(fontsRoot,name,"LICENSE"),"utf8")).join("\n\n--------------------\n\n");
       fs.mkdirSync(path.join(PROJECT_ROOT,"dist/public"),{recursive:true});
       fs.writeFileSync(path.join(PROJECT_ROOT,"dist/public/signature-font-licenses.txt"),licenseText);
+      const publicFonts=path.join(PROJECT_ROOT,"dist/public/signature-tool-fonts");
+      fs.mkdirSync(publicFonts,{recursive:true});
+      for(const name of ["allura","caveat","kaushan-script"]){
+        fs.copyFileSync(path.join(fontsRoot,name,"files",name+"-latin-400-normal.woff2"),path.join(publicFonts,name+".woff2"));
+      }
       for (const folder of folders) {
         fs.cpSync(path.join(source, folder), path.join(PROJECT_ROOT, "dist/public/pdf-assets", folder), { recursive: true });
       }

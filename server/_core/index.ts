@@ -14,6 +14,7 @@ import { registerPayWebhook } from "../payWebhook";
 import { registerStripeWebhook } from "../stripe";
 import { getDb } from "../db";
 import { sql } from "drizzle-orm";
+import { registerMarketingLibrary } from "../marketingLibrary";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -63,6 +64,8 @@ async function startServer() {
       createContext,
     })
   );
+  // Public editorial pages use real server-rendered HTML, independent of the authenticated application.
+  registerMarketingLibrary(app);
   // development mode uses Vite, production mode uses static files
   if (process.env.NODE_ENV === "development") {
     await setupVite(app, server);

@@ -1,3 +1,4 @@
+import { marketingFooterGroups } from "../../../shared/marketingLibrary";
 import { STUDIO_TEMPLATES } from "../../../shared/studioTemplates";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
@@ -102,7 +103,7 @@ export function MarketingHeader() {
 }
 
 export function MarketingFooter() {
-  return <footer className="fd-home-footer"><div><a href="/" aria-label="FlowDocs homepage"><HomeBrand/></a><p>Less paperwork. More business.</p></div><div className="fd-footer-links"><a href="/resources">Resources</a><a href="/terms">Terms of Use</a><a href="/privacy">Privacy Policy</a><a href="/support">Contact Support</a></div><span>© {new Date().getFullYear()} FlowDocs</span></footer>;
+  return <footer className="ml-footer"><div className="ml-footer-intro"><a className="ml-brand" href="/" aria-label="FlowDocs home"><img src="/flowdocs-icon.svg" alt="" width={38} height={38}/><span>FlowDocs</span></a><p>Less paperwork. More business.</p><a className="ml-button ml-button-light" href="/start">Explore FlowDocs</a></div><nav className="ml-footer-grid" aria-label="Explore FlowDocs">{marketingFooterGroups.map(group=><div className="ml-footer-group" key={group.group}><h2>{group.group}</h2>{group.links.map(link=><a key={link.path} href={link.path}>{link.label}</a>)}</div>)}</nav><div className="ml-footer-bottom"><span>© {new Date().getFullYear()} FlowDocs</span><span><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/support">Support</a></span></div></footer>;
 }
 
 export default function LandingPage() {

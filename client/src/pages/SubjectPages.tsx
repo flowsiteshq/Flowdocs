@@ -11,10 +11,7 @@ function PublicNav() {
   return <header className="subject-public-header"><button className="subject-wordmark" onClick={() => setLocation("/")}><FlowBrand/></button><nav aria-label="Platform navigation"><button onClick={() => setLocation("/platform")}>Platform</button><button onClick={() => setLocation("/workflow")}>Workflow</button><button onClick={() => setLocation("/security")}>Security</button><button onClick={() => setLocation("/resources")}>Resources</button></nav><Button className="flow-button flow-button-dark" onClick={() => setLocation("/start")}>Start a document <ArrowRight size={15} /></Button></header>;
 }
 
-function PublicFooter() {
-  const [, setLocation] = useLocation();
-  return <footer className="subject-footer"><span>© {new Date().getFullYear()} Flowdocs</span><div><button onClick={() => setLocation("/terms")}>Terms</button><button onClick={() => setLocation("/privacy")}>Privacy</button><button onClick={() => setLocation("/support")}>Contact support</button></div></footer>;
-}
+function PublicFooter() { return <MarketingFooter/>; }
 
 function WorkspaceNote() { return <div className="workspace-subject-note"><LockKeyhole size={17} /><p>Every Flowdocs workspace subject has a dedicated route, so operational details remain easy to find and return to.</p></div>; }
 

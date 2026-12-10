@@ -34,3 +34,5 @@
 @media(max-width:1000px){.fd-resource-topics{grid-template-columns:repeat(3,minmax(0,1fr))}.fd-resource-guide-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.fd-resource-faq{gap:24px}}
 @media(max-width:700px){.fd-resource-hero{grid-template-columns:1fr;padding:28px}.fd-resource-illustration{display:none}.fd-resource-topics{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:36px}.fd-resource-faq{grid-template-columns:1fr;margin-top:40px;padding-top:30px}.fd-resource-guide-grid{grid-template-columns:1fr}.fd-resource-guide.is-open{grid-column:auto}.fd-resource-heading{align-items:start}.fd-resource-topics button{padding:15px}.fd-resource-topics button>svg{display:none}}
 @media(prefers-reduced-motion:reduce){.fd-resource-topics button{transition:none}.fd-resource-topics button:hover{transform:none}}
+
+.fd-resource-full-guide{display:inline-flex;align-items:center;gap:7px;color:#1766ed!important;font-weight:650;font-size:13px;margin:12px 0 3px}.fd-resource-full-guide:hover{text-decoration:underline}
