@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { storageConfigured, storageGetSignedUrl, storageRead } from "../storage";
 import { sdk } from "./sdk";
-import { canAccessStoredFile, getDocumentDetail } from "../db";
+import { canAccessStoredFile, getDocumentDetail, getDocumentSealLayout } from "../db";
 
 export function registerStorageProxy(app: Express) {
   // Workspace-only PDF delivery: no signing tokens or cross-origin storage redirects.
@@ -14,12 +14,14 @@ export function registerStorageProxy(app: Express) {
     catch { res.status(401).send("Sign in to view this document"); return; }
     const id = Number(req.params.id);
     const version = req.query.version ?? "original";
-    if (!Number.isSafeInteger(id) || id < 1 || (version !== "original" && version !== "signed")) {
+    if (!Number.isSafeInteger(id) || id < 1 || (version !== "original" && version !== "signed" && version !== "prepare")) {
       res.status(404).send("Document not found"); return;
     }
     try {
       const detail = await getDocumentDetail(ownerId, id);
-      const key = version === "signed" ? detail?.document.completionKey : detail?.document.fileKey;
+      if(version==="prepare"&&detail?.document.status!=="draft"){res.status(404).send("Draft not found");return;}
+      const layout=version==="prepare"?await getDocumentSealLayout(ownerId,id):undefined;
+      const key = version === "signed" ? detail?.document.completionKey : layout?.baseKey??detail?.document.fileKey;
       if (!detail || !key) { res.status(404).send("PDF not found"); return; }
       if (!storageConfigured()) { res.status(503).send("PDF temporarily unavailable"); return; }
       const bytes = await storageRead(key);

@@ -1,3 +1,5 @@
+import { sealPlacementsSchema } from "../shared/sealPlacement";
+import { sealPageSupported } from "./sealPdf";
 import { brandKitRouter } from "./brandKit";
 import { payRouter,assertPaymentReadyForSend } from "./pay";
 import { remindersRouter } from "./reminders";
@@ -22,6 +24,7 @@ import {
   createDocument,
   createFromTemplate,
   getDocumentDetail,
+  getDocumentSealLayout,
   getSigningRequest,
   inviteTeamMember,
   listContacts,
@@ -71,7 +74,7 @@ export const appRouter = router({
       const detail=await getDocumentDetail(ctx.user.id,input.id);
       if(!detail?.document.fileKey) return [];
       const pdf=await PDFDocument.load(await storageRead(detail.document.fileKey));
-      return pdf.getPages().map(page=>{const {width,height}=page.getSize();return {width,height};});
+      return pdf.getPages().map(page=>{const {width,height}=page.getSize();return {width,height,sealSupported:sealPageSupported(page)};});
     }),
     create: protectedProcedure.input(z.object({ title: z.string().min(1).max(255), message: z.string().max(4000).optional(), intent: z.string().max(4000).optional(), firstRecipient: z.object({ name: z.string().min(1).max(255), email: z.string().email() }).optional() })).mutation(({ ctx, input }) => input.intent || input.firstRecipient ? createGuidedDocument({ ownerId: ctx.user.id, title: input.title, message: input.message, status: "draft", intent: input.intent, firstRecipient: input.firstRecipient }) : createDocument({ ownerId: ctx.user.id, title: input.title, message: input.message, status: "draft" })),
     attachFile: protectedProcedure.input(documentId.extend({ fileName: z.string().min(1).max(255), mimeType: z.literal("application/pdf"), dataBase64: z.string().min(1).max(35_000_000) })).mutation(async ({ ctx, input }) => {
@@ -87,7 +90,13 @@ export const appRouter = router({
       const stored = await storagePut(`${ctx.user.id}/documents/${input.id}/${safeName}`, bytes, input.mimeType);
       return attachDocumentFile(ctx.user.id, input.id, { fileKey: stored.key, fileUrl: stored.url, pageCount });
     }),
-    fields: protectedProcedure.input(documentId.extend({ fields: z.array(preparedField) })).mutation(({ ctx, input }) => saveDocumentFields(ctx.user.id, input.id, input.fields)),
+    sealLayout: protectedProcedure.input(documentId).query(async({ctx,input})=>{
+      const detail=await getDocumentDetail(ctx.user.id,input.id);
+      if(!detail||detail.document.status!=="draft")return null;
+      const layout=await getDocumentSealLayout(ctx.user.id,input.id);
+      return layout?{brand:layout.brand,placements:layout.placements}:null;
+    }),
+    fields: protectedProcedure.input(documentId.extend({ fields: z.array(preparedField), sealPlacements:sealPlacementsSchema.optional(),expectedFileKey:z.string().max(512).optional() })).mutation(({ ctx, input }) => saveDocumentFields(ctx.user.id, input.id, input.fields,input.sealPlacements,input.expectedFileKey)),
     recipients: protectedProcedure.input(documentId.extend({ recipients: z.array(recipientInput).min(1) })).mutation(({ ctx, input }) => addRecipients(ctx.user.id, input.id, input.recipients)),
     send: protectedProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })), subscriptionSessionId: z.string().max(500).optional(), signingMode:z.enum(["parallel","sequential"]).default("parallel") })).mutation(async ({ ctx, input }) => {
       await assertWorkspaceSendingAllowed(ctx.user.id);

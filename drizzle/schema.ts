@@ -243,3 +243,14 @@ export const workspaceBrandKits = mysqlTable("workspaceBrandKits", {
   logo: mediumtext("logo"),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
+
+// Immutable design snapshot and the unmarked source allow draft seals to be moved
+// repeatedly without stamping over the preceding PDF. Only owners can read this.
+export const documentSealLayouts = mysqlTable("documentSealLayouts", {
+  documentId: int("documentId").primaryKey().notNull(),
+  ownerId: int("ownerId").notNull(),
+  baseKey: varchar("baseKey",{length:512}).notNull(),
+  baseUrl: varchar("baseUrl",{length:1024}).notNull(),
+  brand: json("brand").notNull(),
+  placements: json("placements").notNull(),
+});

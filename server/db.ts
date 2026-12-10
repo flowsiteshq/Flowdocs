@@ -1,3 +1,6 @@
+import { brandKitSchema } from "../shared/brandKit";
+import { sealPlacementsSchema, type SealPlacement } from "../shared/sealPlacement";
+import { applyCompanySeals } from "./sealPdf";
 import { normalizePayerEmail } from "../shared/pay";
 import { trialSendError } from "../shared/trial";
 import { isFieldGeometryInBounds } from "../shared/fieldGeometry";
@@ -8,6 +11,8 @@ import {
   documents,
   documentEvents,
   documentFields,
+  documentSealLayouts,
+  workspaceBrandKits,
   documentRecipients,
   documentTemplates,
   InsertDocument,
@@ -187,6 +192,7 @@ export async function attachDocumentFile(ownerId: number, documentId: number, fi
     const [draft]=await tx.select().from(documents).where(and(eq(documents.id,documentId),eq(documents.ownerId,ownerId))).for("update");
     if(!draft||draft.status!=="draft")throw new Error("Only draft documents can be edited");
     await tx.update(payRequests).set({enabled:false,stripeAccountId:null}).where(and(eq(payRequests.documentId,documentId),eq(payRequests.ownerId,ownerId)));
+    await tx.delete(documentSealLayouts).where(eq(documentSealLayouts.documentId,documentId));
     await tx.update(documents).set(file).where(and(eq(documents.id,documentId),eq(documents.ownerId,ownerId)));
   });
   await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "file_uploaded", detail: "Document PDF uploaded" });
@@ -194,18 +200,48 @@ export async function attachDocumentFile(ownerId: number, documentId: number, fi
   return getDocumentDetail(ownerId, documentId);
 }
 
-export async function saveDocumentFields(ownerId: number, documentId: number, fields: Array<{ fieldType: "signature" | "initials" | "date" | "text"; label: string; isRequired: boolean; page: number; x: number; y: number; width: number; height: number }>) {
+export async function getDocumentSealLayout(ownerId:number,documentId:number){
+  const db=await getDb();if(!db)return undefined;
+  const [row]=await db.select().from(documentSealLayouts).where(and(eq(documentSealLayouts.ownerId,ownerId),eq(documentSealLayouts.documentId,documentId))).limit(1);
+  return row?{...row,brand:brandKitSchema.parse(row.brand),placements:sealPlacementsSchema.parse(row.placements)}:undefined;
+}
+export async function saveDocumentFields(ownerId: number, documentId: number, fields: Array<{ fieldType: "signature" | "initials" | "date" | "text"; label: string; isRequired: boolean; page: number; x: number; y: number; width: number; height: number }>, sealPlacements?:SealPlacement[], expectedFileKey?:string) {
   const db = await getDb();
-  if (!db) return [];
-  const existing = await getDocumentDetail(ownerId, documentId);
-  if (!existing) return [];
-  if (existing.document.status !== "draft") throw new Error("Only draft documents can be edited");
-  if (fields.some(field => field.page < 1 || field.page > existing.document.pageCount || !isFieldGeometryInBounds(field))) throw new Error("Field position is outside the source document");
-  await db.delete(documentFields).where(eq(documentFields.documentId, documentId));
-  if (fields.length) await db.insert(documentFields).values(fields.map(field => ({ ...field, documentId })));
-  await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "fields_updated", detail: `${fields.length} signing field${fields.length === 1 ? "" : "s"} prepared` });
-  await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "fields_updated", detail: `${fields.length} signing field${fields.length === 1 ? "" : "s"} prepared` }, documentId) });
-  return db.select().from(documentFields).where(eq(documentFields.documentId, documentId));
+  if (!db) throw Error("Workspace unavailable");
+  const saved=await db.transaction(async tx=>{
+    const [document]=await tx.select().from(documents).where(and(eq(documents.id,documentId),eq(documents.ownerId,ownerId))).for("update");
+    if(!document||document.status!=="draft")throw Error("Only draft documents can be edited");
+    if(expectedFileKey&&document.fileKey!==expectedFileKey)throw Error("The PDF changed. Reload before editing.");
+    if(fields.some(field=>field.page<1||field.page>document.pageCount||!isFieldGeometryInBounds(field)))throw Error("Field position is outside the source document");
+    if(sealPlacements!==undefined){
+      const placements=sealPlacementsSchema.parse(sealPlacements);
+      if(placements.some(p=>p.page>document.pageCount))throw Error("Seal page is outside the document");
+      const [prior]=await tx.select().from(documentSealLayouts).where(and(eq(documentSealLayouts.documentId,documentId),eq(documentSealLayouts.ownerId,ownerId))).limit(1);
+      if(placements.length){
+        if(!document.fileKey||!document.fileUrl)throw Error("Attach a PDF before adding a company seal");
+        const baseKey=prior?.baseKey??document.fileKey,baseUrl=prior?.baseUrl??document.fileUrl;
+        const [savedBrand]=prior?[]:await tx.select().from(workspaceBrandKits).where(eq(workspaceBrandKits.userId,ownerId)).limit(1);
+        const brand=brandKitSchema.parse(prior?.brand??savedBrand);
+        if(!brand.companyName||(brand.sealCenter==="logo"?!brand.logo:!brand.monogram))throw Error("Save a company seal in your Brand Center first");
+        const bytes=await applyCompanySeals(await storageRead(baseKey),brand,placements);
+        const prefix=baseKey.includes("/studio-")?"studio-sealed":"sealed";
+        const file=await storagePut(`${ownerId}/documents/${documentId}/${prefix}.pdf`,bytes,"application/pdf");
+        const values={documentId,ownerId,baseKey,baseUrl,brand,placements};
+        await tx.insert(documentSealLayouts).values(values).onDuplicateKeyUpdate({set:{brand,placements}});
+        await tx.update(documents).set({fileKey:file.key,fileUrl:file.url}).where(eq(documents.id,documentId));
+      }else if(prior){
+        await tx.update(documents).set({fileKey:prior.baseKey,fileUrl:prior.baseUrl}).where(eq(documents.id,documentId));
+        await tx.delete(documentSealLayouts).where(eq(documentSealLayouts.documentId,documentId));
+      }
+      if(placements.length||prior)await tx.insert(documentEvents).values({documentId,actorName:"You",eventType:"fields_updated",detail:`${placements.length} decorative company seal placement(s) saved`});
+    }
+    await tx.delete(documentFields).where(eq(documentFields.documentId,documentId));
+    if(fields.length)await tx.insert(documentFields).values(fields.map(field=>({...field,documentId})));
+    await tx.insert(documentEvents).values({documentId,actorName:"You",eventType:"fields_updated",detail:`${fields.length} signing field(s) prepared`});
+    return tx.select().from(documentFields).where(eq(documentFields.documentId,documentId));
+  });
+  try{await createFlowdocsNotification(ownerId,{documentId,...notificationForDocumentEvent({eventType:"fields_updated",detail:`${fields.length} signing field(s) prepared`},documentId)});}catch{console.warn("Fields saved; notification projection deferred")}
+  return saved;
 }
 
 export async function addRecipients(ownerId: number, documentId: number, recipients: Array<{ name: string; email: string; signingOrder: number }>) {

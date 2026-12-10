@@ -6,7 +6,7 @@ import { brandColors, brandBorders, brandStyles, curvedLetters, sealBorders, sea
 import { toast } from "sonner";
 import "./brand-center.css";
 
-function Seal({kit}:{kit:BrandKit}){
+export function Seal({kit}:{kit:BrandKit}){
   const color=brandColors[kit.color],name=kit.companyName||"Your company";
   const curved=kit.style==="round"&&kit.curvedText;
   const lines=straightSealName(name),nameSize=Math.min(11,34/Math.max(lines.length,1));

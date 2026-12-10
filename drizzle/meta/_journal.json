@@ -127,6 +127,13 @@
       "when": 1796933643508,
       "tag": "0017_seal_design_options",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1796934984944,
+      "tag": "0018_movable_company_seals",
+      "breakpoints": true
     }
   ]
 }

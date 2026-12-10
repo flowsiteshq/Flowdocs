@@ -1,7 +1,11 @@
-import { PDFDocument, rgb, degrees, type PDFFont, type RGB } from "pdf-lib";
+import { PDFDocument, type PDFFont, type RGB } from "pdf-lib";
 import { designFonts, normalizePdfText, pageChrome, pageFooter, palette, paper, wrapPdf } from "./pdfDesign";
 
-import { brandColors, curvedLetters, sealBorders, sealPath, sealYear, straightSealName, type BrandKit } from "../shared/brandKit";
+import { type BrandKit } from "../shared/brandKit";
+
+import { applyCompanySeals } from "./sealPdf";
+import { normalizeFieldGeometry } from "../shared/fieldGeometry";
+import type { SealPlacement } from "../shared/sealPlacement";
 
 type PriceRow={description:string;quantity:string;unit:string;amount:string};
 const currency="\\$(?:[0-9]{1,3}(?:,[0-9]{3})*|[0-9]+)\\.[0-9]{2}";
@@ -32,7 +36,7 @@ export async function buildStudioPdf(title:string,body:string,brand?:BrandKit){
   const proposal=lines.some((_,i)=>!!parsePricingBlock(lines,i));
   const label=proposal?"PROPOSAL":"DOCUMENT";
   pageChrome(page,fonts,label);
-  const logo=brand?.logo&&(brand.showLogo||(brand.showSeal&&brand.sealCenter==="logo"))?brand.logo:null;
+  const logo=brand?.showLogo&&brand.logo;
   let embeddedLogo: Awaited<ReturnType<PDFDocument["embedPng"]>>|undefined;
   if(logo){
     const data=Buffer.from(logo.split(",")[1],"base64");
@@ -96,37 +100,16 @@ export async function buildStudioPdf(title:string,body:string,brand?:BrandKit){
       if(b){ensure(16);draw("•",paper.left+3,10.5,fonts.bold,palette.teal,y-10.5);print(b[1],10.5,fonts.regular,16,palette.ink,paper.left+17,width-17)}
       else print(line,10.5,fonts.regular,16);
     }
-    if(brand?.showSeal&&brand.companyName&&(brand.monogram||embeddedLogo)){
+    let sealPlacement:SealPlacement|undefined;
+    if(brand?.showSeal&&brand.companyName&&(brand.monogram||(brand.sealCenter==="logo"&&brand.logo))){
       ensure(167);y-=14;
-      const hex=brandColors[brand.color];const c=rgb(parseInt(hex.slice(1,3),16)/255,parseInt(hex.slice(3,5),16)/255,parseInt(hex.slice(5,7),16)/255);
-      const scale=.65,left=paper.left,top=y,px=(v:number)=>left+v*scale,py=(v:number)=>top-v*scale;
-      for(const border of sealBorders(brand))page.drawSvgPath(sealPath(border),{x:left,y:top,scale,borderColor:c,borderWidth:border.width});
-      const centered=(value:string,x:number,baseline:number,size:number,font:PDFFont,rotation=0)=>{
-        const n=normalizePdfText(value),w=font.widthOfTextAtSize(n,size*scale),angle=-rotation*Math.PI/180;
-        if(n.trim())page.drawText(n,{x:px(x)-Math.cos(angle)*w/2,y:py(baseline)-Math.sin(angle)*w/2,size:size*scale,font,color:c,rotate:degrees(-rotation)});
-      };
-      const curved=brand.style==="round"&&brand.curvedText;
-      if(curved){
-        for(const g of [...curvedLetters(brand.companyName),...curvedLetters(sealYear(brand),true)])centered(g.char,g.x,g.y,g.size,fonts.bold,g.rotation);
-      }else{
-        const names=straightSealName(brand.companyName);
-        const nameSize=Math.min(11,34/Math.max(names.length,1));
-        names.forEach((name,i)=>centered(name,100,34+i*(nameSize+1),Math.min(nameSize,120/Math.max(name.length*.75,1)),fonts.bold));
-        centered(sealYear(brand),100,166,10,fonts.bold);
-      }
-      if(brand.sealCenter==="logo"&&embeddedLogo){
-        const dimensions=embeddedLogo.scaleToFit(70*scale,62*scale);
-        page.drawImage(embeddedLogo,{x:px(100)-dimensions.width/2,y:py(100)-dimensions.height/2,...dimensions});
-      }else{
-        const size=Math.min(brand.style==="stamp"?43:35,88/Math.max(brand.monogram.length*.75,1));
-        centered(brand.monogram.toUpperCase(),100,100+size*.34,size,brand.style==="stamp"?fonts.bold:fonts.display);
-      }
-      if(brand.establishedYear)centered("COMPANY MARK",100,137,7,fonts.bold);
-      draw("COMPANY BRANDING",paper.left+148,9,fonts.bold,palette.muted,py(96));
-      draw("Decorative company seal; not a signature or verification.",paper.left+148,9,fonts.regular,palette.muted,py(114));y-=140;
+      const geometry=normalizeFieldGeometry({x:Math.round(paper.left/paper.width*100),y:Math.round((paper.height-y)/paper.height*100),width:Math.round(130/paper.width*600),height:Math.round(130/paper.height*800)});
+      sealPlacement={page:pdf.getPageCount(),...geometry};
     }
     const finalPages=pdf.getPages();finalPages.forEach((p,i)=>pageFooter(p,fonts,i+1,finalPages.length,label));
     pdf.setTitle(title);pdf.setCreator("FlowDocs");
-    return {bytes:await pdf.save(),pageCount:finalPages.length};
+    const baseBytes=await pdf.save();
+    const bytes=sealPlacement&&brand?await applyCompanySeals(baseBytes,brand,[sealPlacement]):baseBytes;
+    return {bytes,pageCount:finalPages.length,baseBytes:sealPlacement?baseBytes:undefined,sealPlacement};
   }catch(e){if(e instanceof Error&&e.message.includes("WinAnsi"))throw new Error("This PDF font does not support some characters in the text. Replace unsupported characters before exporting.");throw e}
 }

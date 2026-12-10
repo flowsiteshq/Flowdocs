@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { randomUUID } from "node:crypto";
-import { documents, documentStudioDrafts, documentEvents, documentFields, payRequests } from "../drizzle/schema";
+import { documents, documentStudioDrafts, documentEvents, documentFields, documentSealLayouts, payRequests } from "../drizzle/schema";
 import { createDocument, getDb, getDocumentDetail } from "./db";
 import { storagePut } from "./storage";
 import { protectedProcedure, router } from "./_core/trpc";
@@ -30,10 +30,12 @@ export const studioRouter=router({
       if(!existing||existing.document.status!=="draft")throw new TRPCError({code:"NOT_FOUND",message:"Draft not found"});
       if(existing.document.fileKey){const [prior]=await db.select().from(documentStudioDrafts).where(and(eq(documentStudioDrafts.ownerId,ownerId),eq(documentStudioDrafts.documentId,input.id))).limit(1);if(!prior||!existing.document.fileKey.includes("/studio-"))throw new TRPCError({code:"BAD_REQUEST",message:"This draft contains an uploaded PDF. Create a new Studio draft instead."});}
     }
-    const pdf=await buildStudioPdf(input.title,input.body,await getBrandKit(ownerId));
+    const brand=await getBrandKit(ownerId);
+    const pdf=await buildStudioPdf(input.title,input.body,brand);
     const id=input.id??(await createDocument({ownerId,title:input.title,status:"draft"}))?.id;
     if(!id)throw new Error("Unable to create draft");
     const stored=await storagePut(`${ownerId}/documents/${id}/studio-${randomUUID()}.pdf`,Buffer.from(pdf.bytes),"application/pdf");
+    const base=pdf.baseBytes?await storagePut(`${ownerId}/documents/${id}/studio-base-${randomUUID()}.pdf`,pdf.baseBytes,"application/pdf"):undefined;
     await db.transaction(async tx=>{
       const [doc]=await tx.select().from(documents).where(and(eq(documents.ownerId,ownerId),eq(documents.id,id))).for("update");
       if(!doc||doc.status!=="draft")throw new TRPCError({code:"CONFLICT",message:"Draft is no longer editable."});
@@ -41,6 +43,8 @@ export const studioRouter=router({
       if(doc.fileKey&&(!old||!doc.fileKey.includes("/studio-")))throw new TRPCError({code:"CONFLICT",message:"An uploaded PDF is already attached."});
       // Studio content revisions must be prepared again, so signatures never land on an outdated layout.
       await tx.delete(documentFields).where(eq(documentFields.documentId,id));
+      await tx.delete(documentSealLayouts).where(eq(documentSealLayouts.documentId,id));
+      if(base&&pdf.sealPlacement)await tx.insert(documentSealLayouts).values({documentId:id,ownerId,baseKey:base.key,baseUrl:base.url,brand,placements:[pdf.sealPlacement]});
       // A changed agreement needs a fresh review of any separately configured payment terms.
       await tx.update(payRequests).set({enabled:false,stripeAccountId:null}).where(and(eq(payRequests.documentId,id),eq(payRequests.ownerId,ownerId)));
       await tx.insert(documentStudioDrafts).values({documentId:id,ownerId,body:input.body}).onDuplicateKeyUpdate({set:{body:input.body}});

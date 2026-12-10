@@ -3,9 +3,9 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Server } from "node:http";
 
-const mocks = vi.hoisted(() => ({ authenticateRequest: vi.fn(), canAccessStoredFile: vi.fn(), getDocumentDetail: vi.fn(), storageRead: vi.fn(), storageConfigured: vi.fn() }));
+const mocks = vi.hoisted(() => ({ authenticateRequest: vi.fn(), canAccessStoredFile: vi.fn(), getDocumentDetail: vi.fn(), getDocumentSealLayout: vi.fn(), storageRead: vi.fn(), storageConfigured: vi.fn() }));
 vi.mock("./_core/sdk", () => ({ sdk: { authenticateRequest: mocks.authenticateRequest } }));
-vi.mock("./db", () => ({ canAccessStoredFile: mocks.canAccessStoredFile, getDocumentDetail: mocks.getDocumentDetail }));
+vi.mock("./db", () => ({ canAccessStoredFile: mocks.canAccessStoredFile, getDocumentDetail: mocks.getDocumentDetail, getDocumentSealLayout: mocks.getDocumentSealLayout }));
 vi.mock("./storage", () => ({ storageConfigured: mocks.storageConfigured, storageRead: mocks.storageRead, storageGetSignedUrl: vi.fn() }));
 import { registerStorageProxy } from "./_core/storageProxy";
 
@@ -74,6 +74,23 @@ describe("workspace PDF viewer", () => {
     expect(response.headers.get("content-disposition")).toBe('attachment; filename="Agreement - signed.pdf"');
     expect(await response.text()).toBe("%PDF-1.7 signed");
     expect(mocks.storageRead).toHaveBeenCalledWith("signed.pdf");
+  });
+  it("only delivers the clean preparation PDF to the owner of an editable draft",async()=>{
+    mocks.authenticateRequest.mockResolvedValue({id:5});
+    mocks.getDocumentDetail.mockResolvedValue({document:{title:"Draft",status:"draft",fileKey:"sealed.pdf"}});
+    mocks.getDocumentSealLayout.mockResolvedValue({baseKey:"base.pdf"});
+    mocks.storageConfigured.mockReturnValue(true);
+    mocks.storageRead.mockResolvedValue(Buffer.from("%PDF-1.7 base"));
+    const response=await request("?version=prepare");
+    expect(response.status).toBe(200);
+    expect(mocks.getDocumentSealLayout).toHaveBeenCalledWith(5,4);
+    expect(mocks.storageRead).toHaveBeenCalledWith("base.pdf");
+  });
+  it("never serves the preparation source of a sent document",async()=>{
+    mocks.authenticateRequest.mockResolvedValue({id:5});
+    mocks.getDocumentDetail.mockResolvedValue({document:{title:"Sent",status:"pending",fileKey:"sealed.pdf"}});
+    expect((await request("?version=prepare")).status).toBe(404);
+    expect(mocks.getDocumentSealLayout).not.toHaveBeenCalled();
   });
   it("does not silently substitute an unsigned PDF", async () => {
     mocks.authenticateRequest.mockResolvedValue({id: 5});
