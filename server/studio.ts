@@ -10,6 +10,10 @@ import { buildStudioPdf } from "./studioPdf";
 
 export const studioInput=z.object({id:z.number().int().positive().optional(),title:z.string().trim().min(1).max(255),body:z.string().trim().min(1).max(60_000)}).refine(v=>Buffer.byteLength(v.body,"utf8")<=60000,"Document text exceeds 60 KB.");
 export const studioRouter=router({
+  preview:protectedProcedure.input(studioInput).mutation(async({input})=>{
+    const pdf=await buildStudioPdf(input.title,input.body);
+    return {base64:Buffer.from(pdf.bytes).toString("base64"),pageCount:pdf.pageCount};
+  }),
   detail:protectedProcedure.input(z.object({id:z.number().int().positive()})).query(async({ctx,input})=>{
     const db=await getDb();if(!db)throw new Error("Workspace unavailable");
     const detail=await getDocumentDetail(ctx.user.id,input.id);

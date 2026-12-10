@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, FileText, Maximize2, Minus, Plus, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, FileText, Maximize2, Minus, Plus, Scan, ShieldCheck } from "lucide-react";
 import { useRoute, Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist";
@@ -10,11 +10,12 @@ GlobalWorkerOptions.workerSrc = workerUrl;
 type Version = "original" | "signed";
 const pdfUrl = (id: number, version: Version) => "/api/documents/" + id + "/pdf?version=" + version;
 
-function PdfViewer({ url }: { url: string }) {
+export function PdfViewer({ url }: { url: string }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
-  const [zoom, setZoom] = useState<number | "fit">("fit");
+  const [zoom, setZoom] = useState<number | "fit" | "page">("page");
   const [width, setWidth] = useState(600);
+  const [height, setHeight] = useState(600);
   const [effectiveZoom, setEffectiveZoom] = useState(100);
   const [error, setError] = useState(false);
   const [rendered, setRendered] = useState(false);
@@ -28,7 +29,7 @@ function PdfViewer({ url }: { url: string }) {
   }, [url]);
   useEffect(() => {
     if (!frame.current) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(100, entry.contentRect.width - 32)));
+    const observer = new ResizeObserver(([entry]) => {setWidth(Math.max(100, entry.contentRect.width - 8));setHeight(Math.max(100, entry.contentRect.height - 8));});
     observer.observe(frame.current);
     return () => observer.disconnect();
   }, []);
@@ -40,7 +41,7 @@ function PdfViewer({ url }: { url: string }) {
     void pdf.getPage(page).then(async p => {
       if (!active || !canvas.current) return;
       const base = p.getViewport({ scale: 1 });
-      const scale = zoom === "fit" ? Math.min(2, width / base.width) : zoom / 100;
+      const scale = zoom === "fit" ? Math.min(2, width / base.width) : zoom === "page" ? Math.min(2, width / base.width, height / base.height) : zoom / 100;
       setEffectiveZoom(Math.round(scale * 100));
       const viewport = p.getViewport({ scale });
       const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(12000000 / (viewport.width * viewport.height)));
@@ -52,7 +53,7 @@ function PdfViewer({ url }: { url: string }) {
       if (active) setRendered(true);
     }).catch(() => { if (active) setError(true); });
     return () => { active = false; task?.cancel(); };
-  }, [pdf, page, zoom, width]);
+  }, [pdf, page, zoom, width, height]);
   const changeZoom = (delta: number) => setZoom(Math.min(300, Math.max(25, Math.round((effectiveZoom + delta) / 5) * 5)));
   return <div className="fd-pdf-viewer">
     <div className="fd-pdf-toolbar">
@@ -65,6 +66,7 @@ function PdfViewer({ url }: { url: string }) {
         <button title="Zoom out" aria-label="Zoom out" disabled={!pdf || effectiveZoom <= 25} onClick={() => changeZoom(-25)}><Minus size={18}/></button>
         <span className="fd-pdf-zoom" aria-live="polite">{effectiveZoom}%</span>
         <button title="Zoom in" aria-label="Zoom in" disabled={!pdf || effectiveZoom >= 300} onClick={() => changeZoom(25)}><Plus size={18}/></button>
+        <button className={zoom === "page" ? "fd-pdf-active" : ""} aria-pressed={zoom === "page"} title="Fit entire page" disabled={!pdf} onClick={() => setZoom("page")}><Scan size={16}/> <span>Fit page</span></button>
         <button className={zoom === "fit" ? "fd-pdf-active" : ""} aria-pressed={zoom === "fit"} title="Fit to width" disabled={!pdf} onClick={() => setZoom("fit")}><Maximize2 size={16}/> <span>Fit width</span></button>
       </div>
       <a href={url} target="_blank" rel="noopener noreferrer" className="fd-pdf-open"><ExternalLink size={16}/> Open PDF in new tab</a>

@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { ArrowRight, BookOpen, FilePenLine, FileText, Heading2, List, Save, Upload, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpen, FilePenLine, FileText, Heading2, List, Save, Upload, Sparkles, Eye, Download, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { STUDIO_TEMPLATES } from "../../../shared/studioTemplates";
 import { importWordText } from "@/lib/importWord";
 import { toast } from "sonner";
 import "./document-studio.css";
+import * as Dialog from "@radix-ui/react-dialog";
+const PdfPreview = lazy(() => import("./DocumentViewerPage").then(m => ({default:m.PdfViewer})));
 
 export default function DocumentStudio(){
   const search=useSearch();
@@ -20,7 +22,16 @@ function Editor({search}:{search:string}){
   const kai=trpc.kai.workflow.useQuery({workflowId:validWorkflow?workflow:"00000000-0000-4000-8000-000000000000"},{enabled:validWorkflow,retry:false});
   const [title,setTitle]=useState(selected.id==="blank"?"":selected.title),[body,setBody]=useState<string>(selected.body);
   const [initialized,setInitialized]=useState(false),[importing,setImporting]=useState(false);
-  const input=useRef<HTMLTextAreaElement>(null),file=useRef<HTMLInputElement>(null),utils=trpc.useUtils();
+  const previewButton=useRef<HTMLButtonElement>(null),input=useRef<HTMLTextAreaElement>(null),file=useRef<HTMLInputElement>(null),utils=trpc.useUtils();
+  const [preview,setPreview]=useState<{url:string;title:string;body:string;pages:number}|null>(null);
+  const previewMutation=trpc.studio.preview.useMutation({onError:e=>toast.error(e.message)});
+  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview.url)},[preview]);
+  const openPreview=async()=>{
+    try{const result=await previewMutation.mutateAsync({title,body});
+      const bytes=Uint8Array.from(atob(result.base64),c=>c.charCodeAt(0));
+      setPreview({url:URL.createObjectURL(new Blob([bytes],{type:"application/pdf"})),title,body,pages:result.pageCount});
+    }catch{}
+  };
   const save=trpc.studio.save.useMutation({onError:e=>toast.error(e.message)});
   useEffect(()=>{
     if(initialized||draftId&&!detail.data||validWorkflow&&!kai.data)return;
@@ -52,7 +63,13 @@ function Editor({search}:{search:string}){
       {validWorkflow&&kai.isError&&<p role="alert">Kai draft unavailable. You can paste your text manually.</p>}
       {detail.data?.fieldCount? <p className="fd-studio-note">Changes regenerate the PDF and require you to place signing fields again.</p>:null}
       <div className="fd-studio-actions"><button disabled={!title.trim()||!body.trim()||save.isPending||importing} onClick={()=>void submit(false)}><Save size={17}/> Save draft</button><button className="primary" disabled={!title.trim()||!body.trim()||save.isPending||importing} onClick={()=>void submit(true)}>{save.isPending?"Saving…":"Save & prepare signatures"} <ArrowRight size={17}/></button></div></section>
-      <section className="fd-studio-card fd-studio-preview"><h2>Text preview</h2><div className="fd-studio-paper"><h2>{title||"Your document"}</h2>{body.split("\n").map((line,i)=>/^#{1,3}\s/.test(line)?<h3 key={i}>{line.replace(/^#{1,3}\s+/,"")}</h3>:<p key={i}>{line.replace(/^[-*]\s+/,"• ")||"\u00a0"}</p>)}</div><p className="fd-studio-note">Preview is approximate. The generated PDF is paginated automatically.</p></section>
+      <section className="fd-studio-card fd-studio-preview"><div className="fd-studio-toolbar"><h2><Eye size={19}/> Document preview</h2><button ref={previewButton} disabled={!title.trim()||!body.trim()||previewMutation.isPending} onClick={()=>void openPreview()}>{previewMutation.isPending?"Rendering…":"Preview PDF"}</button></div><div className="fd-studio-paper"><div className="fd-studio-paper-kicker"><span/> DOCUMENT</div><h2>{title||"Your document"}</h2>{body.split("\n").map((line,i)=>/^#{1,3}\s/.test(line)?<h3 key={i}>{line.replace(/^#{1,3}\s+/,"")}</h3>:<p key={i}>{line.replace(/^[-*]\s+/,"• ")||"\u00a0"}</p>)}</div><p className="fd-studio-note">Text layout preview. Select Preview PDF to see the exact, paginated document before saving.</p></section>
     </div>}
+    <Dialog.Root open={!!preview} onOpenChange={open=>{if(!open)setPreview(null)}}>
+    {preview&&<Dialog.Portal><Dialog.Overlay className="fd-studio-pdf-overlay"/><Dialog.Content aria-describedby={undefined} className="fd-studio-pdf-modal" onCloseAutoFocus={e=>{e.preventDefault();previewButton.current?.focus()}}>
+      <div className="fd-studio-pdf-header"><div><Dialog.Title>PDF preview</Dialog.Title><p>{preview.pages} page{preview.pages===1?"":"s"} · {preview.title!==title||preview.body!==body?"Earlier draft — refresh preview":"Current document layout"}</p></div>
+      <a href={preview.url} download={(preview.title||"FlowDocs")+".pdf"}><Download size={16}/> Download preview</a><Dialog.Close aria-label="Close PDF preview"><X size={22}/></Dialog.Close></div>
+      <Suspense fallback={<p>Loading preview…</p>}><PdfPreview key={preview.url} url={preview.url}/></Suspense>
+    </Dialog.Content></Dialog.Portal>}</Dialog.Root>
   </div>
 }

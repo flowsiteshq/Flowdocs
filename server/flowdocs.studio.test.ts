@@ -36,3 +36,27 @@ it("schedules reminders three days apart with a finite cap",()=>{
   expect(nextReminderAt(new Date("2026-12-10T00:00:00Z")).toISOString()).toBe("2026-12-13T00:00:00.000Z");
   expect(REMINDER_LIMIT).toBe(3);
 });
+
+import { parsePricingBlock } from "./studioPdf";
+import { proposalBody, paymentTotal } from "../shared/pay";
+describe("Professional proposal layout",()=>{
+  it("retains exact quantity, unit prices and verified totals",()=>{
+    const items=[{description:"Design",quantity:1,unitAmount:149900},{description:"Hosting",quantity:3,unitAmount:4900}];
+    const lines=proposalBody(items,"Scope","Example customer").split("\n");
+    const parsed=parsePricingBlock(lines,lines.indexOf("## Pricing"));
+    expect(parsed?.rows).toEqual([{description:"Design",quantity:"1",unit:"$1,499.00",amount:"$1,499.00"},{description:"Hosting",quantity:"3",unit:"$49.00",amount:"$147.00"}]);
+    expect(parsed?.total).toBe("$1,646.00");expect(paymentTotal(items)).toBe(164600);
+  });
+  it("does not reinterpret mismatched or nonstandard price terms",()=>{
+    expect(parsePricingBlock(["## Pricing","Design — 1 × $10.00 = $20.00","","Total: $20.00 USD"],0)).toBeNull();
+    expect(parsePricingBlock(["## Pricing","Design — 1 × $10.00 = $10.00","","Total: $20.00 USD"],0)).toBeNull();
+    expect(parsePricingBlock(["## Pricing","Custom rates are agreed separately"],0)).toBeNull();
+  });
+  it("paginates long itemized proposals without dropping rows",async()=>{
+    const items=Array.from({length:30},(_,i)=>({description:"Extended description for service "+(i+1)+" — "+"A".repeat(95),quantity:1,unitAmount:1000}));
+    const body=proposalBody(items,"Sample scope","Example customer");
+    const result=await buildStudioPdf("Multipage proposal",body);
+    expect(result.pageCount).toBeGreaterThan(1);
+    expect((await PDFDocument.load(result.bytes)).getPageCount()).toBe(result.pageCount);
+  });
+});

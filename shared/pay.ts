@@ -10,7 +10,7 @@ export function money(cents:number){return new Intl.NumberFormat("en-US",{style:
 export function parseMoney(value:string):number|null{const matched=value.trim().match(/^(\d{1,7})(?:\.(\d{1,2}))?$/);if(!matched)return null;const cents=Number(matched[1])*100+Number((matched[2]??"").padEnd(2,"0"));return Number.isSafeInteger(cents)&&cents>0&&cents<=100000000?cents:null}
 export function normalizePayerEmail(email:string){return email.trim().toLowerCase()}
 export function proposalBody(items:PayItem[],notes:string,payerName:string){
-  return `## Prepared for\n${payerName}\n\n## Pricing\n${items.map(i=>`${i.description} — ${i.quantity} × ${money(i.unitAmount)} = ${money(i.quantity*i.unitAmount)}`).join("\n")}\n\nTotal: ${money(paymentTotal(items))} USD\n\n## Scope and payment terms\n${notes.trim()||"[Describe the scope, due date and agreed payment terms before sending.]"}\n\n## Acceptance\n[Review the proposal and confirm the agreed terms before signing.]`
+  return `## Prepared for\n${payerName}\n\n## Pricing\n${items.map(i=>`${i.description} — ${i.quantity} × ${money(i.unitAmount)} = ${money(i.quantity*i.unitAmount)}`).join("\n")}\n\nTotal: ${money(paymentTotal(items))} USD\n\n## Scope and payment terms\n${notes.trim()||"[Describe the scope, due date and agreed payment terms before sending.]"}\n\n## Acceptance\nReview the proposal and the agreed terms before signing.`
 }
 
 // The signing link stays in the originating browser tab, never in a Stripe return URL.
