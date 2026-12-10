@@ -1,3 +1,5 @@
+import { KaiResumeCard } from "@/components/KaiResumeCard";
+import { latestKaiResume } from "@/lib/kaiResume";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { useState } from "react";
@@ -22,6 +24,7 @@ export default function DashboardOverview(){
  const utils=trpc.useUtils();
  const create=trpc.documents.create.useMutation({onSuccess:doc=>{void utils.documents.list.invalidate();if(doc)navigate('/prepare/'+doc.id);},onError:()=>toast.error("Unable to create a draft. Please try again.")});
  const portal=trpc.subscriptions.portal.useMutation({onSuccess:({url})=>window.location.assign(url),onError:()=>toast.error("Unable to open billing portal.")});
+ const resume=user?latestKaiResume(user.id):null;
  const stats=dashboardStats(documents.data??[]);
  const countsReady=documents.isSuccess;
  const firstName=user?.name?.trim().split(/\s+/)[0];
@@ -54,6 +57,7 @@ export default function DashboardOverview(){
   </section>
   <div className="fd-dash-body">
    <div className="fd-dash-primary">
+    {resume&&<KaiResumeCard documentId={resume.documentId} hasSaved={true}/>}
     <section className="fd-dash-metrics" aria-label="Document statistics">{cards.map(({label,value,description,Icon,tone,filter})=><Link href={documentFilterPath(filter)} className="fd-dash-card fd-dash-metric" key={label}><span className={"fd-dash-icon fd-tone-"+tone}><Icon size={24}/></span><div><span>{label}</span><strong>{countsReady?value:"—"}</strong><small>{countsReady?description:documents.isError?"Unavailable":"Loading…"}</small></div><ArrowUpRight size={15} className="fd-metric-arrow" aria-hidden="true"/></Link>)}</section>
     <section aria-labelledby="quick-actions"><h2 id="quick-actions" className="fd-dash-heading"><Zap size={21}/>Quick actions</h2><div className="fd-dash-actions">{actions.map(({label,description,Icon,tone,click})=><button key={label} className={"fd-quick-action fd-tone-"+tone} onClick={click} disabled={label==="Upload document"&&create.isPending}><Icon size={24}/><strong>{label}</strong><span>{description}</span><ArrowUpRight size={16} className="fd-action-arrow"/></button>)}</div></section>
     <section className="fd-dash-card fd-recent"><div className="fd-dash-card-head"><h2><FileText size={20}/>Recent documents</h2><button onClick={()=>navigate("/documents")}>View all <ArrowRight size={16}/></button></div>

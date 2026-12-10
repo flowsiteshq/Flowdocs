@@ -1,0 +1,15 @@
+.fd-kai-resume-card{display:flex;align-items:flex-start;gap:16px;padding:20px;border-radius:13px;border:1px solid #98baff;background:linear-gradient(120deg,#e8f2ff,#f3f7ff);color:#16346a;margin-bottom:16px}
+.fd-resume-icon{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border-radius:12px;color:#1754c4;background:#d1e3ff}
+.fd-resume-copy{min-width:0;flex:1}
+.fd-resume-copy>span{font-size:10px;font-weight:700;letter-spacing:.08em;color:#2255a5}
+.fd-resume-copy h2{font-size:20px;font-weight:750;margin:3px 0 5px;color:#142b55}
+.fd-resume-copy p{font-size:13px;line-height:1.45;margin-bottom:12px}
+.fd-resume-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 15px;border-radius:8px;background:#175bd9;color:#fff!important;font-size:13px;font-weight:700;text-decoration:none}
+.fd-resume-primary:hover{background:#1248b5}
+.fd-resume-secondary{display:flex;align-items:center;gap:7px;margin-top:12px;font-size:12px;font-weight:650;color:#1754c4;text-decoration:none}
+.fd-resume-primary:focus-visible,.fd-resume-secondary:focus-visible{outline:2px solid #3887eb;outline-offset:3px}
+.fd-workspace-dark .fd-kai-resume-card{background:linear-gradient(120deg,#17365e,#172a48);border-color:#507eb8;color:#dbeaff}
+.fd-workspace-dark .fd-resume-copy h2,.fd-workspace-dark .fd-resume-copy>span,.fd-workspace-dark .fd-resume-secondary{color:#dbeaff}
+.fd-kai-resume-status{font-size:12px;color:var(--dash-muted,#52657f);margin:8px 0}
+.fd-kai-resume-status a,.fd-kai-resume-status button{color:#2467d7;text-decoration:underline;margin-left:6px}
+.fd-workspace-dark .fd-kai-resume-status a,.fd-workspace-dark .fd-kai-resume-status button{color:#91c0ff}
