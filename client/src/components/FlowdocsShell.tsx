@@ -13,6 +13,8 @@ import {
   ChevronDown,
   FileText,
   FilePenLine,
+  Signature,
+  Stamp,
   Wallet,
   FolderKanban,
   LayoutDashboard,
@@ -33,6 +35,8 @@ const navItems = [
   { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
   { label: "Kai AI", path: "/kai", icon: Sparkles },
   { label: "Document Studio", path: "/studio", icon: FilePenLine },
+  { label: "Signature Studio", path: "/signature-studio", icon: Signature },
+  { label: "Brand & Seal Design Center", path: "/settings/branding", icon: Stamp },
   { label: "FlowDocs Pay", path: "/pay", icon: Wallet },
   { label: "Documents", path: "/documents", icon: FileText },
   { label: "Templates", path: "/templates", icon: FolderKanban },
@@ -108,7 +112,8 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
   }
 
   const utilityLabels: Record<string, string> = { "/help": "Guides & resources", "/notifications": "Notifications", "/activity": "Activity" };
-  const activeLabel = navItems.find((item) => location.startsWith(item.path))?.label ?? utilityLabels[location] ?? "Workspace";
+  const activePath = navItems.filter(item=>location===item.path||location.startsWith(item.path+"/")).sort((a,b)=>b.path.length-a.path.length)[0]?.path;
+  const activeLabel = navItems.find(item=>item.path===activePath)?.label ?? utilityLabels[location] ?? "Workspace";
   const navigate = (path: string) => { setLocation(path); setMenuOpen(false); setSearch(""); };
 
   return (
@@ -119,7 +124,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
         <nav className="main-nav" aria-label="Main navigation">
           <span className="nav-label">WORKSPACE</span>
           {navItems.map(({ label, path, icon: Icon }) => (
-            <button key={path} title={label} aria-label={label} aria-current={location.startsWith(path) ? "page" : undefined} className={location.startsWith(path) ? "nav-item nav-item-active" : "nav-item"} onClick={() => navigate(path)}>
+            <button key={path} title={label} aria-label={label} aria-current={activePath===path ? "page" : undefined} className={activePath===path ? "nav-item nav-item-active" : "nav-item"} onClick={() => navigate(path)}>
               <Icon size={17} /><span>{label}</span>
             </button>
           ))}

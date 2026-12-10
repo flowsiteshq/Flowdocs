@@ -1,0 +1,20 @@
+import { readFileSync } from "node:fs";
+import { describe, expect,it } from "vitest";
+const shell=readFileSync(new URL("../client/src/components/FlowdocsShell.tsx",import.meta.url),"utf8");
+const app=readFileSync(new URL("../client/src/App.tsx",import.meta.url),"utf8");
+const studio=readFileSync(new URL("../client/src/pages/SignatureStudioPage.tsx",import.meta.url),"utf8");
+describe("workspace design studios",()=>{
+  it("has dedicated menu entries and authenticated routes",()=>{
+    expect(shell).toContain('label: "Signature Studio", path: "/signature-studio"');
+    expect(shell).toContain('label: "Brand & Seal Design Center", path: "/settings/branding"');
+    expect(app).toContain('<Route path="/signature-studio">{() => <AuthenticatedPage><SignatureStudioPage');
+    expect(app).toContain('<Route path="/settings/branding">{() => <AuthenticatedPage><BrandCenter');
+  });
+  it("keeps design-only signature creation separate from signing and delivery",()=>{
+    expect(studio).toContain("typedSignatureImage");
+    expect(studio).toContain("signatureImage(strokes.current,true");
+    expect(studio).toContain("Download signature image");
+    expect(studio).not.toContain("trpc.signing");
+    expect(studio).not.toContain("localStorage");
+  });
+});

@@ -28,3 +28,7 @@
   .fd-workspace.fd-sidebar-collapsed .fd-compact-utilities { display: grid; gap: 3px; }
   .fd-workspace.fd-sidebar-collapsed .profile-summary { justify-content: center; padding: 12px 0 0; }
 }
+/* Keep the named design center readable and keep both studios visible in the main navigation. */
+.fd-workspace .main-nav .nav-item>svg{flex-shrink:0}
+.fd-workspace .main-nav .nav-item>span{min-width:0;text-align:left;line-height:1.2;white-space:normal}
+.fd-workspace .main-nav .nav-item[aria-label="Brand & Seal Design Center"]{font-size:13px}
