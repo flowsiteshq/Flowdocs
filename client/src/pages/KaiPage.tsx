@@ -23,10 +23,10 @@ function KaiConversation({userId,documentId,requestedMode}:{userId?:number;docum
  const initial=()=>{
    const saved=userId?readKaiResume(userId,documentId):null;
    const fallback:Mode=requestedMode==="review"||requestedMode==="help"?requestedMode:"draft";
-   return saved??{mode:fallback,messages:[],input:""};
+   return {mode:saved?.mode??fallback,messages:saved?.messages??[],input:saved?.input??"",workflowId:saved?.workflowId??crypto.randomUUID(),completed:saved?.completed??false};
  };
- const [state,setState]=useState<{mode:Mode;messages:Message[];input:string}>(initial);
- const {mode,messages,input}=state;
+ const [state,setState]=useState(initial);
+ const {mode,messages,input,workflowId,completed}=state;
  const [storageFailed,setStorageFailed]=useState(false);
  const detail=trpc.documents.detail.useQuery({id:documentId??1},{enabled:!!documentId});
  const validDraft=!documentId||detail.data?.document.status==="draft";
@@ -42,48 +42,76 @@ function KaiConversation({userId,documentId,requestedMode}:{userId?:number;docum
      const draft=JSON.parse(raw);
      if(draft.userId===userId&&typeof draft.value==="string"&&["draft","review","help"].includes(draft.mode)){
        sessionStorage.removeItem("flowdocs_kai_prompt");
-       if(!messages.length&&!input.trim())update({mode:draft.mode,messages:[],input:draft.value.slice(0,12000)});
+       if(!messages.length&&!input.trim())update({...state,mode:draft.mode,messages:[],input:draft.value.slice(0,12000)});
        else if(!input.trim())update({...state,input:draft.value.slice(0,12000)});
        else toast.error("Your unfinished Kai message is still here. Finish it before starting another.");
      }
    }catch{}
  },[userId,documentId]);
  const available=trpc.kai.available.useQuery(undefined,{retry:false});
+ const workflow=trpc.kai.workflow.useQuery({workflowId},{enabled:!!userId,retry:false});
  const chat=trpc.kai.chat.useMutation();
+ const utils=trpc.useUtils();
  const allowance=available.data;
  const remaining=allowance?Math.max(0,allowance.limit-allowance.used):0;
- const ready=validDraft&&available.isSuccess&&allowance?.configured&&remaining>0;
+ const ready=validDraft&&available.isSuccess&&allowance?.configured&&allowance.limit>0;
  const locked=available.isSuccess&&allowance?.configured&&remaining===0;
- const send=async()=>{
-   if(!ready||!input.trim()||chat.isPending)return;
+ useEffect(()=>{
+   if(workflow.data?.completed&&workflow.data.output&&!completed&&!chat.isPending){
+     const output=workflow.data.output;
+     update({...state,completed:true,messages:messages.some(m=>m.role==="assistant"&&m.content===output)?messages:[...messages,{role:"assistant",content:output}]});
+   }
+ },[workflow.data,completed,chat.isPending]);
+ const reset=(nextMode:Mode=mode)=>{
+   if((messages.length||input.trim())&&!window.confirm("Start a new Kai task? This replaces the open conversation in this tab."))return;
+   if(userId)clearKaiResume(userId,documentId);
+   update({mode:nextMode,messages:[],input:"",workflowId:crypto.randomUUID(),completed:false});chat.reset();
+ };
+ const send=async(action:"discuss"|"generate"|"revise")=>{
+   if(!ready||chat.isPending||(action==="generate"&&(!remaining||completed))||(action==="revise"&&!completed))return;
+   const prompt=input.trim()||(action==="generate"&&messages.length?"Generate the completed "+(mode==="review"?"contract review":"agreement draft")+" using our conversation.":"");
+   if(!prompt)return;
    const context=documentId&&detail.data?.document.title&&!messages.length?"Draft title: "+detail.data.document.title+"\n\n":"";
-   const next:Message[]=[...messages.map(m=>({...m,content:m.content.slice(0,12000)})),{role:"user",content:(context+input.trim()).slice(0,12000)}];
+   const next:Message[]=[...messages.map(m=>({...m,content:m.content.slice(0,12000)})),{role:"user",content:(context+prompt).slice(0,12000)}];
    while(next.length>12||next.reduce((n,m)=>n+m.content.length,0)>48000)next.shift();
-   try{const result=await chat.mutateAsync({mode,messages:next});update({mode,messages:[...next,{role:"assistant",content:result.reply}],input:""});}
-   catch{/* The visible mutation error explains the failure; the draft stays intact. */}
-   finally{void available.refetch();}
+   // Persist the workflow ID before requesting a billable deliverable, so retries can recover a saved result.
+   if(userId) setStorageFailed(!saveKaiResume(userId,documentId,{...state,input:prompt}));
+   try{
+     const result=await chat.mutateAsync({mode,workflowId,action,messages:next});
+     update({...state,messages:[...messages,{role:"user",content:prompt},{role:"assistant",content:result.reply}],input:"",completed:result.completed});
+     if(result.charged)toast.success("Document completed · 1 AI document credit used");
+   }catch{/* The existing draft remains intact. */}
+   finally{void available.refetch();void utils.kai.workflow.invalidate({workflowId});}
  };
  return <div className="fd-kai-page">
    <header className="fd-kai-page-hero"><div><span className="fd-kai-eyebrow"><Sparkles size={15}/> YOUR AI DOCUMENT ASSISTANT</span><h1>Meet <em>Kai.</em></h1><p>Draft, review and understand agreements with a little help from AI.</p></div><img src="/kai-dashboard.webp" alt="" aria-hidden="true"/></header>
    <div className="fd-kai-page-grid">
     <section className="fd-kai-chat-card">
-      <div className="fd-kai-chat-title"><h2>How can I help?</h2><div className="fd-kai-modes">{(["draft","review","help"] as const).map(m=><Button key={m} variant={mode===m?"default":"outline"} disabled={chat.isPending} onClick={()=>{if(m!==mode){update({...state,mode:m});chat.reset();}}}>{m==="draft"?"Create agreement":m==="review"?"Review contract":"Ask Kai"}</Button>)}</div></div>
-      {available.isPending?<div className="fd-kai-notice" role="status">Checking your AI allowance…</div>:available.isError?<div className="fd-kai-notice fd-kai-warning" role="alert"><CircleAlert size={20}/><div><strong>Unable to check your allowance</strong><p>Try again before sending a request.</p><button onClick={()=>available.refetch()}>Retry</button></div></div>:!allowance?.configured?<div className="fd-kai-notice fd-kai-warning" role="status"><CircleAlert size={20}/><div><strong>Kai is temporarily unavailable</strong><p>The AI service is not configured. Your document workspace is still available.</p></div></div>:locked?<div className="fd-kai-notice fd-kai-warning" role="status"><Crown size={22}/><div><strong>{allowance.limit?"You've used all your AI requests":"AI allowance required"}</strong><p>{allowance.limit?"Your monthly allowance is used up. Upgrade or wait for the next UTC calendar month.":"Choose an active subscription to unlock AI requests."} Document drafting and signing workflows remain available according to your plan.</p><Link className="fd-kai-plan-link" href="/upgrade">View plans <ArrowRight size={15}/></Link></div></div>:<div className="fd-kai-notice"><Sparkles size={20}/><div><strong>{allowance.tier==="free"?"Your free AI allowance is active":"Your AI allowance is active"}</strong><p>{remaining} of {allowance.limit} requests remaining this month. Each successful AI response uses one request.</p></div></div>}
+      <div className="fd-kai-chat-title"><h2>How can I help?</h2><div className="fd-kai-modes">{(["draft","review","help"] as const).map(m=><Button key={m} variant={mode===m?"default":"outline"} disabled={chat.isPending} onClick={()=>{if(m!==mode)reset(m);}}>{m==="draft"?"Create agreement":m==="review"?"Review contract":"Ask Kai"}</Button>)}</div></div>
+      {available.isPending?<div className="fd-kai-notice" role="status">Checking your AI document credits…</div>:available.isError?<div className="fd-kai-notice fd-kai-warning" role="alert"><CircleAlert size={20}/><div><strong>Unable to check your credits</strong><p>Try again before sending a request.</p><button onClick={()=>available.refetch()}>Retry</button></div></div>:!allowance?.configured?<div className="fd-kai-notice fd-kai-warning" role="status"><CircleAlert size={20}/><div><strong>Kai is temporarily unavailable</strong><p>The AI service is not configured. Your document workspace is still available.</p></div></div>:locked?<div className="fd-kai-notice fd-kai-warning" role="status"><Crown size={22}/><div><strong>{allowance.limit?"You've used all your AI document credits":"AI document credits required"}</strong><p>{allowance.limit?"You can still ask questions and revise existing work. Upgrade or wait for next month to generate another document.":"Choose an active subscription to unlock Kai."} Document drafting and signing workflows remain available according to your plan.</p><Link className="fd-kai-plan-link" href="/upgrade">View plans <ArrowRight size={15}/></Link></div></div>:<div className="fd-kai-notice"><Sparkles size={20}/><div><strong>{allowance.tier==="free"?"Your free AI document credits are active":"Your AI document credits are active"}</strong><p>{remaining} of {allowance.limit} document credits remaining this month. Questions and revisions are free within fair-use limits.</p></div></div>}
       {documentId&&<div className="fd-kai-resume-status">{detail.isLoading?"Loading draft…":validDraft?<>Working on: <strong>{detail.data?.document.title}</strong> <Link href={"/documents/"+documentId}>Back to draft</Link></>:"This draft is no longer available."}</div>}
-      <div className="fd-kai-resume-status" role="status">{storageFailed?"Unable to save this conversation in your browser. Keep this tab open.":messages.length||input.trim()?"Your conversation is saved in this tab, including during checkout.":"Your conversation will be saved in this browser tab as you work."}{(messages.length>0||!!input.trim())&&<button type="button" disabled={chat.isPending} onClick={()=>{if(window.confirm("Clear this saved Kai conversation and start over?")){if(userId)clearKaiResume(userId,documentId);update({mode,messages:[],input:""});chat.reset();}}}>Start over</button>}</div>
+      <div className="fd-kai-resume-status" role="status">{storageFailed?"Unable to save this conversation in your browser. Keep this tab open.":messages.length||input.trim()?"Your conversation is saved in this tab, including during checkout.":"Your conversation will be saved in this browser tab as you work."}{(messages.length>0||!!input.trim())&&<button type="button" disabled={chat.isPending} onClick={()=>{reset()}}>Start new task</button>}</div>
       <section aria-live="polite" className="fd-kai-messages">{messages.map((m,i)=><article key={i} className={"fd-kai-message "+(m.role==="user"?"fd-kai-user":"fd-kai-assistant")}><strong>{m.role==="user"?"You":"Kai"}</strong><p>{m.content}</p></article>)}{chat.isPending&&<article className="fd-kai-message fd-kai-assistant" role="status"><strong>Kai</strong><p>Thinking about your request…</p></article>}{messages.length===0&&!chat.isPending&&<div className="fd-kai-welcome"><FileText size={30}/><strong>{mode==="draft"?"Let's draft your next agreement.":mode==="review"?"Let's review your agreement.":"What would you like to know?"}</strong><p>{mode==="draft"?"Tell me what you need, who is involved, and the key terms.":mode==="review"?"Paste the agreement text and describe what you want to understand.":"Ask about a document or an agreement."}</p></div>}</section>
-      <form onSubmit={e=>{e.preventDefault();void send();}} className="fd-kai-composer">
+      <form onSubmit={e=>{e.preventDefault();void send("discuss");}} className="fd-kai-composer">
         <label htmlFor="kai-message">Your message</label><Textarea id="kai-message" aria-label="Message Kai" value={input} maxLength={12000} disabled={chat.isPending} onChange={e=>update({...state,input:e.target.value})} placeholder={mode==="review"?"Paste contract text for review and summary…":"Describe your agreement or ask a question…"} rows={5}/>
         <p className="fd-kai-disclaimer">Text you submit is processed by OpenAI. Remove unnecessary confidential or personal information. Drafts and reviews require human verification.</p>
-        <div className="fd-kai-submit-row">{locked?<Link className="fd-kai-plan-link fd-kai-blue" href="/upgrade">Get more AI requests <ArrowRight size={16}/></Link>:<Button type="submit" disabled={!ready||!input.trim()||chat.isPending} className="fd-kai-send">{chat.isPending?"Kai is working…":available.isPending?"Checking allowance…":!ready?"Kai unavailable": "Send to Kai"} <Send size={16}/></Button>}<span>{input.length.toLocaleString()} / 12,000</span></div>
+        <div className="fd-kai-submit-row">
+          <div className="fd-kai-credit-actions">
+            <Button type="submit" variant="outline" disabled={!ready||!input.trim()||chat.isPending}>{chat.isPending?"Kai is working…":"Ask Kai · Free"} <Send size={16}/></Button>
+            {mode!=="help"&&(completed?<Button type="button" disabled={!ready||!input.trim()||chat.isPending} className="fd-kai-send" onClick={()=>void send("revise")}>Revise {mode==="review"?"review":"draft"} · Free <Sparkles size={16}/></Button>:<Button type="button" disabled={!ready||locked||(!input.trim()&&!messages.length)||chat.isPending} className="fd-kai-send" onClick={()=>void send("generate")}>Generate {mode==="review"?"review":"draft"} · 1 credit <Sparkles size={16}/></Button>)}
+            {locked&&!completed&&<Link className="fd-kai-plan-link fd-kai-blue" href="/upgrade">Get more credits <ArrowRight size={16}/></Link>}
+          </div>
+          <span>{input.length.toLocaleString()} / 12,000</span>
+        </div>
+        <p className="fd-kai-disclaimer">{completed?"This task has already used its document credit. Revise the same deliverable without another credit, or start a new task for a different document.":"Discuss the details at no credit cost. Generate when ready; a credit is used only for a completed draft or review."}</p>
         {chat.error&&<p role="alert" className="fd-kai-notice fd-kai-warning">{chat.error.message}</p>}
       </form>
     </section>
-    <aside className="fd-kai-allowance-card"><div className="fd-kai-card-head"><Crown size={21}/><h2>AI allowance</h2></div><p className="fd-kai-plan-type">{allowance?.tier==="free"?"Free workspace":allowance?.tier==="paid"?"Paid subscription":allowance?.tier==="owner"?"Owner testing access":"Your workspace"}</p><div className="fd-kai-remaining"><strong>{available.isSuccess?remaining:"—"}</strong><span>requests remaining</span></div>{allowance&&allowance.limit>0&&<><div className="fd-kai-progress" role="progressbar" aria-label="AI requests used" aria-valuenow={Math.min(allowance.used,allowance.limit)} aria-valuemin={0} aria-valuemax={allowance.limit}><span style={{width:Math.min(100,allowance.used/allowance.limit*100)+"%"}}/></div><p>{allowance.used} used / {allowance.limit} monthly requests</p></>}
-      <p>Each successful AI response uses one request. Your allowance resets at the start of each calendar month (UTC).</p>
-      <div className="fd-kai-package-list"><strong>AI requests per month</strong><div><span>Free trial (verified Google account)</span><b>{KAI_FREE_LIMIT}</b></div><div><span>Starter</span><b>{KAI_LIMITS.starter}</b></div><div><span>Professional</span><b>{KAI_LIMITS.professional}</b></div><div><span>Business</span><b>{KAI_LIMITS.business}</b></div></div>
+    <aside className="fd-kai-allowance-card"><div className="fd-kai-card-head"><Crown size={21}/><h2>AI document credits</h2></div><p className="fd-kai-plan-type">{allowance?.tier==="free"?"Free workspace":allowance?.tier==="paid"?"Paid subscription":allowance?.tier==="owner"?"Owner testing access":"Your workspace"}</p><div className="fd-kai-remaining"><strong>{available.isSuccess?remaining:"—"}</strong><span>credits remaining</span></div>{allowance&&allowance.limit>0&&<><div className="fd-kai-progress" role="progressbar" aria-label="AI document credits used" aria-valuenow={Math.min(allowance.used,allowance.limit)} aria-valuemin={0} aria-valuemax={allowance.limit}><span style={{width:Math.min(100,allowance.used/allowance.limit*100)+"%"}}/></div><p>{allowance.used} used / {allowance.limit} monthly credits</p></>}
+      <p>One credit per completed draft or contract review. Questions, clarifications and revisions of the same document do not use credits. Monthly credits reset at the start of each calendar month (UTC). Fair-use limits apply.</p>
+      <div className="fd-kai-package-list"><strong>AI document credits per month</strong><div><span>Free trial (verified Google account)</span><b>{KAI_FREE_LIMIT}</b></div><div><span>Starter</span><b>{KAI_LIMITS.starter}</b></div><div><span>Professional</span><b>{KAI_LIMITS.professional}</b></div><div><span>Business</span><b>{KAI_LIMITS.business}</b></div></div>
       <Link className="fd-kai-plan-link fd-kai-blue" href="/upgrade">Compare plans <ArrowRight size={16}/></Link>
-      <small>Subscriptions are required to send documents for signature. AI allowance is separate from document-sending limits.</small>
+      <small>Subscriptions are required to send documents for signature. AI document credits are separate from document-sending limits.</small>
     </aside>
    </div>
  </div>;

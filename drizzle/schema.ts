@@ -154,3 +154,17 @@ export const billingEvents = mysqlTable("billingEvents", {
   needsReview:boolean("needsReview").notNull().default(false),
   createdAt:timestamp("createdAt").notNull().defaultNow(),
 }, t=>[primaryKey({columns:[t.eventId,t.subscriptionId]})]);
+
+// Separate document credits from legacy per-response usage.
+export const kaiCreditUsage = mysqlTable("kaiCreditUsage", {
+  userId: int("userId").notNull(), period: varchar("period",{length:7}).notNull(),
+  used: int("used").notNull().default(0), requests: int("requests").notNull().default(0),
+  lastRequest: timestamp("lastRequest"), lockId: varchar("lockId",{length:36}), lockUntil: timestamp("lockUntil"),
+}, t=>[primaryKey({columns:[t.userId,t.period]})]);
+
+export const kaiCreditJobs = mysqlTable("kaiCreditJobs", {
+  userId: int("userId").notNull(), workflowId: varchar("workflowId",{length:36}).notNull(),
+  mode: mysqlEnum("mode",["draft","review","help"]).notNull(),
+  output: text("output"), revisions: int("revisions").notNull().default(0),
+  completedAt: timestamp("completedAt"),
+}, t=>[primaryKey({columns:[t.userId,t.workflowId]})]);

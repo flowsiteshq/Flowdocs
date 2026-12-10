@@ -1,40 +1,99 @@
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
+import { MySqlDialect } from "drizzle-orm/mysql-core";
+import type {SQL} from "drizzle-orm";
 import type {TrpcContext} from "./_core/context";
 const mocks=vi.hoisted(()=>({execute:vi.fn(),subscription:vi.fn()}));
-vi.mock("./db",()=>({getDb:async()=>({execute:mocks.execute})}));
+vi.mock("./db",()=>({getDb:async()=>({execute:mocks.execute,transaction:async (callback:(tx:{execute:typeof mocks.execute})=>unknown)=>callback({execute:mocks.execute})})}));
 vi.mock("./subscriptions",()=>({accountSubscriptionStatus:mocks.subscription}));
-import {kaiRouter} from "./kai";
+import {kaiRouter,kaiResponse} from "./kai";
 function caller(authenticated=true){
  const user={id:42,openId:"google:123",name:"Test User",email:"test@example.test",loginMethod:"google",role:"user" as const,createdAt:new Date(),updatedAt:new Date(),lastSignedIn:new Date()};
  return kaiRouter.createCaller({user:authenticated?user:null,req:{headers:{}} as TrpcContext["req"],res:{} as TrpcContext["res"]});
 }
-const prompt={mode:"draft" as const,messages:[{role:"user" as const,content:"Draft a fictional partnership agreement."}]};
-describe("Kai free allowance and response",()=>{
- beforeEach(()=>{vi.resetAllMocks();vi.stubEnv("OPENAI_API_KEY","synthetic");vi.stubEnv("KAI_MODEL","synthetic");mocks.subscription.mockResolvedValue({active:false,planId:null});});
+const prompt={mode:"draft" as const,workflowId:"00000000-0000-4000-8000-000000000001",messages:[{role:"user" as const,content:"Draft a fictional partnership agreement."}]};
+const dialect=new MySqlDialect();
+let ledger:{used:number;requests:number;lockId:string|null;busy:number;cooldown:number};
+let job:{mode:"draft"|"review"|"help";output:string|null;revisions:number};
+function provider(kind:string,reply="Sample agreement"){
+ const fn=vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({kind,reply})},finish_reason:"stop"}]})});
+ vi.stubGlobal("fetch",fn);return fn;
+}
+describe("Kai document-credit ledger",()=>{
+ beforeEach(()=>{
+  vi.resetAllMocks();vi.stubEnv("OPENAI_API_KEY","synthetic");vi.stubEnv("KAI_MODEL","synthetic");mocks.subscription.mockResolvedValue({active:false,planId:null});
+  ledger={used:0,requests:0,lockId:null,busy:0,cooldown:0};job={mode:"draft",output:null,revisions:0};
+  mocks.execute.mockImplementation(async(query:SQL)=>{
+    const {sql,params}=dialect.sqlToQuery(query);
+    if(sql.startsWith("SELECT used"))return [[ledger]];
+    if(sql.startsWith("SELECT mode,output,revisions"))return [[job]];
+    if(sql.startsWith("SELECT lockId"))return [[{lockId:ledger.lockId}]];
+    if(sql.startsWith("UPDATE kaiCreditUsage SET requests=")){ledger.requests++;ledger.lockId=String(params[0]);}
+    if(sql.startsWith("UPDATE kaiCreditUsage SET lockId=NULL"))ledger.lockId=null;
+    if(sql.startsWith("UPDATE kaiCreditUsage SET used=used+1"))ledger.used++;
+    if(sql.startsWith("UPDATE kaiCreditJobs SET output=")){job.output=String(params[0]);if(sql.includes("revisions=revisions+1"))job.revisions++;}
+    return [{affectedRows:1}];
+  });
+ });
  afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
- it("exposes the unused free allowance to authenticated Google accounts",async()=>{
-  mocks.execute.mockResolvedValue([[{used:0}]]);
+ it("exposes a fresh document allowance, separate from old request usage",async()=>{
   expect(await caller().available()).toEqual({configured:true,limit:3,used:0,tier:"free"});
+  expect(dialect.sqlToQuery(mocks.execute.mock.calls[0][0]).sql).toContain("kaiCreditUsage");
  });
- it("reserves one request and returns the provider's response",async()=>{
-  mocks.execute.mockResolvedValueOnce([{affectedRows:1}]).mockResolvedValueOnce([{affectedRows:1}]);
-  const provider=vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{message:{content:"Sample agreement"}}]})});
-  vi.stubGlobal("fetch",provider);
-  expect(await caller().chat(prompt)).toEqual({reply:"Sample agreement"});
-  expect(provider).toHaveBeenCalledTimes(1);
-  expect(mocks.execute).toHaveBeenCalledTimes(2);
+ it("does not charge for questions",async()=>{
+  provider("answer","What is the intended business?");
+  expect(await caller().chat({...prompt,action:"discuss"})).toMatchObject({charged:false,completed:false});
+  expect(ledger.used).toBe(0);
  });
- it("blocks exhausted allowance before any provider request",async()=>{
-  mocks.execute.mockResolvedValueOnce([{affectedRows:1}]).mockResolvedValueOnce([{affectedRows:0}]).mockResolvedValueOnce([[{used:3}]]);
-  const provider=vi.fn();vi.stubGlobal("fetch",provider);
-  await expect(caller().chat(prompt)).rejects.toThrow("monthly AI allowance");
-  expect(provider).not.toHaveBeenCalled();
+ it("charges one credit only after a complete draft is saved; repeating generate retrieves it",async()=>{
+  const fetch=provider("document");
+  expect(await caller().chat({...prompt,action:"generate"})).toMatchObject({reply:"Sample agreement",charged:true,completed:true});
+  expect(ledger.used).toBe(1);
+  expect(await caller().chat({...prompt,action:"generate"})).toMatchObject({reply:"Sample agreement",charged:false,completed:true});
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(ledger.used).toBe(1);
  });
- it("returns the reserved request on provider failure",async()=>{
-  mocks.execute.mockResolvedValue([{affectedRows:1}]);
+ it("charges one credit for a completed contract review",async()=>{
+  job.mode="review";provider("review","Review of sample clauses");
+  expect(await caller().chat({...prompt,mode:"review",action:"generate"})).toMatchObject({charged:true,completed:true});
+  expect(ledger.used).toBe(1);
+ });
+ it("does not charge for clarification during generation",async()=>{
+  provider("clarification","Who are the parties?");
+  expect(await caller().chat({...prompt,action:"generate"})).toMatchObject({charged:false,completed:false});
+  expect(ledger.used).toBe(0);
+ });
+ it("allows a revision of the saved deliverable after credits are exhausted",async()=>{
+  ledger.used=3;job.output="Original draft";
+  const fetch=provider("revision","Revised draft");
+  expect(await caller().chat({...prompt,action:"revise"})).toMatchObject({charged:false,completed:true});
+  expect(ledger.used).toBe(3);
+  expect(job.output).toBe("Revised draft");
+  expect(JSON.parse(fetch.mock.calls[0][1].body).messages[1].content).toContain("Original draft");
+ });
+ it("rejects new documents when credits are exhausted, while questions stay available",async()=>{
+  ledger.used=3;const fetch=provider("answer","A general answer");
+  await expect(caller().chat({...prompt,action:"generate"})).rejects.toThrow("monthly AI document credits");
+  expect(fetch).not.toHaveBeenCalled();
+  await expect(caller().chat({...prompt,action:"discuss"})).resolves.toMatchObject({charged:false});
+ });
+ it("does not charge on provider failure or incomplete output and releases the lock",async()=>{
   vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:false}));
-  await expect(caller().chat(prompt)).rejects.toThrow("temporarily unavailable");
-  expect(mocks.execute).toHaveBeenCalledTimes(3);
+  await expect(caller().chat({...prompt,action:"generate"})).rejects.toThrow("No document credit");
+  expect(ledger.used).toBe(0);expect(ledger.lockId).toBeNull();
+ });
+ it("does not charge a truncated response even when the model calls it a document",async()=>{
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{finish_reason:"length",message:{content:JSON.stringify({kind:"document",reply:"Incomplete"})}}]})}));
+  await expect(caller().chat({...prompt,action:"generate"})).rejects.toThrow("No document credit");
+  expect(ledger.used).toBe(0);expect(job.output).toBeNull();
+ });
+ it("does not let discussion or revision return a new billable deliverable",()=>{
+  expect(()=>kaiResponse(JSON.stringify({kind:"document",reply:"Draft"}),"discuss","draft")).toThrow();
+  expect(()=>kaiResponse(JSON.stringify({kind:"document",reply:"Draft"}),"revise","draft")).toThrow();
+ });
+ it("enforces a fair use request cap without deducting credits",async()=>{
+  ledger.requests=45;const fetch=provider("answer");
+  await expect(caller().chat({...prompt,action:"discuss"})).rejects.toThrow("fair-use");
+  expect(fetch).not.toHaveBeenCalled();expect(ledger.used).toBe(0);
  });
  it("does not expose AI access to unauthenticated visitors",async()=>{
   await expect(caller(false).chat(prompt)).rejects.toThrow();

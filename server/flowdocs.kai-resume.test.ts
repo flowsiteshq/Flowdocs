@@ -4,7 +4,7 @@ function storage(): Storage {
   const values=new Map<string,string>();
   return {get length(){return values.size},clear(){values.clear()},getItem:k=>values.get(k)??null,key:i=>[...values.keys()][i]??null,removeItem:k=>{values.delete(k)},setItem:(k,v)=>{values.set(k,v)}};
 }
-const thread={mode:"draft" as const,messages:[{role:"user" as const,content:"Create a sample agreement"},{role:"assistant" as const,content:"What terms should I include?"}],input:"Payment terms"};
+const thread={mode:"draft" as const,messages:[{role:"user" as const,content:"Create a sample agreement"},{role:"assistant" as const,content:"What terms should I include?"}],input:"Payment terms",workflowId:"00000000-0000-4000-8000-000000000001",completed:true};
 describe("Kai resume across navigation and checkout",()=>{
   it("preserves messages and unsent input in the same tab",()=>{
     const store=storage();
