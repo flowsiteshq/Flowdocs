@@ -32,7 +32,7 @@ import {
   updateDocumentStatus,
 } from "./db";
 import { storagePut } from "./storage";
-import { createFlowdocsCheckout } from "./stripe";
+import { createFlowdocsCheckout, publicBillingEnabled, checkoutConfigured } from "./stripe";
 import { deliverSignatureRequests } from "./email";
 import { isOwnerTestAccount } from "./ownerTest";
 import { accountSubscriptionStatus, rememberSubscription, accountBillingPortal } from "./subscriptions";
@@ -113,13 +113,14 @@ export const appRouter = router({
   }),
   subscriptions: router({
     checkout: protectedProcedure.input(z.object({ documentId: z.number().int().positive().optional(), planId: z.enum(PLAN_IDS).default("professional") })).mutation(async ({ ctx, input }) => {
+      if (!publicBillingEnabled() && !(isOwnerTestAccount(ctx.user) && checkoutConfigured())) throw new Error("Public subscriptions are not yet open");
       const current = await accountSubscriptionStatus(ctx.user.id);
       if (current.active) throw new Error("You already have an active subscription");
       return createFlowdocsCheckout({ userId: ctx.user.id, email: ctx.user.email, name: ctx.user.name, origin: ctx.req.headers.origin, documentId: input.documentId, planId: input.planId });
     }),
     ownerTest: protectedProcedure.query(({ ctx }) => isOwnerTestAccount(ctx.user)),
     status: protectedProcedure.query(({ ctx }) => accountSubscriptionStatus(ctx.user.id)),
-    billingEnabled: publicProcedure.query(() => Boolean(process.env.STRIPE_SECRET_KEY && ["test","live"].includes(process.env.FLOWDOCS_BILLING_MODE ?? ""))),
+    billingEnabled: publicProcedure.query(({ctx}) => publicBillingEnabled() || (!!ctx.user && isOwnerTestAccount(ctx.user) && checkoutConfigured())),
     portal: protectedProcedure.mutation(({ ctx }) => accountBillingPortal(ctx.user.id, ctx.req.headers.origin)),
     session: protectedProcedure.input(z.object({ sessionId: z.string().min(8) })).query(({ ctx, input }) => rememberSubscription(ctx.user.id, input.sessionId)),
   }),

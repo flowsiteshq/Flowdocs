@@ -144,3 +144,13 @@ export type Document = typeof documents.$inferSelect;
 export type InsertDocument = typeof documents.$inferInsert;
 
 export const kaiUsage = mysqlTable("kaiUsage", { userId: int("userId").notNull(), period: varchar("period", {length:7}).notNull(), used: int("used").notNull().default(0), lastRequest: timestamp("lastRequest") }, t => [primaryKey({columns:[t.userId,t.period]})]);
+
+export const billingEvents = mysqlTable("billingEvents", {
+  eventId:varchar("eventId",{length:255}).notNull(),
+  subscriptionId:varchar("subscriptionId",{length:255}).notNull(),
+  userId:int("userId").notNull(),
+  eventType:varchar("eventType",{length:100}).notNull(),
+  eventCreatedAt:timestamp("eventCreatedAt").notNull(),
+  needsReview:boolean("needsReview").notNull().default(false),
+  createdAt:timestamp("createdAt").notNull().defaultNow(),
+}, t=>[primaryKey({columns:[t.eventId,t.subscriptionId]})]);

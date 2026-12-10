@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { subscriptions } from "../drizzle/schema";
+import { subscriptions, billingEvents } from "../drizzle/schema";
 import { getDb, countMonthlySends } from "./db";
 import { FLOWDOCS_PLANS } from "../shared/plans";
 import { getSubscriptionCheckoutStatus, createBillingPortal } from "./stripe";
@@ -30,4 +30,14 @@ export async function accountBillingPortal(userId: number, origin?: string) {
   const record = await savedSubscription(userId);
   if (!record?.stripeCustomerId) throw new Error("No billing account is connected");
   return createBillingPortal(record.stripeCustomerId, origin);
+}
+
+// Record relevant verified lifecycle events idempotently for operational reconciliation.
+export async function recordBillingEvent(eventId:string,eventType:string,subscriptionId:string,created:number,needsReview:boolean){
+  const db=await getDb();
+  if(!db)throw new Error("Workspace unavailable");
+  const record=(await db.select({userId:subscriptions.userId}).from(subscriptions).where(eq(subscriptions.stripeSubscriptionId,subscriptionId)).limit(1))[0];
+  if(!record)return;
+  await db.insert(billingEvents).values({eventId,subscriptionId,userId:record.userId,eventType,eventCreatedAt:new Date(created*1000),needsReview}).onDuplicateKeyUpdate({set:{eventType}});
+  if(needsReview)console.warn("[Stripe] Billing event requires review",{eventId,eventType,subscriptionId});
 }

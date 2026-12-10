@@ -64,6 +64,13 @@
       "when": 1796832629649,
       "tag": "0008_kai_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1796864489883,
+      "tag": "0009_stripe_billing_events",
+      "breakpoints": true
     }
   ]
 }
