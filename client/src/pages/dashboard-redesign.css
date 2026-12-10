@@ -77,3 +77,13 @@
 .fd-kai-robot img{width:145%;max-width:none;height:100%;object-fit:contain;object-position:center bottom;position:absolute;bottom:-6px}
 .fd-workspace-dark .fd-quick-action{border-color:#546f9e}.fd-workspace-dark .fd-usage-row svg{color:#83b3ff}.fd-workspace-dark .fd-dash-heading svg,.fd-workspace-dark .fd-dash-card-head h2 svg{color:#82b6ff}.fd-workspace-dark .fd-dash-card-head>button{color:#82b6ff}
 .fd-workspace .fd-top-search:focus-within{outline:2px solid #69a9ff;outline-offset:2px}
+
+/* Keep the sidebar account identity readable in both workspace themes. */
+.fd-workspace .profile-summary { display:flex; align-items:center; gap:10px; padding:12px 4px; }
+.fd-workspace .profile-summary > .sidebar-profile-avatar { display:flex; flex:0 0 36px; width:36px; height:36px; min-width:36px; border-radius:50%; overflow:hidden; }
+.fd-workspace .sidebar-profile-avatar > [data-slot="avatar-fallback"] { display:flex; align-items:center; justify-content:center; width:100%; height:100%; background:#2563c5; color:#fff; font-size:13px; font-weight:700; }
+.fd-workspace .profile-summary > .sidebar-profile-details { flex:1 1 auto; min-width:0; gap:3px; }
+.fd-workspace .sidebar-profile-details strong { color:#fff; font-size:12px; line-height:1.35; white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; }
+.fd-workspace .sidebar-profile-details small { font-size:10px; line-height:1.35; }
+.fd-workspace .sidebar-profile-chevron { flex:0 0 14px; color:#b4c5e0; }
+.fd-workspace .profile-summary:focus-visible { outline:2px solid #8ab4ff; outline-offset:2px; border-radius:8px; }

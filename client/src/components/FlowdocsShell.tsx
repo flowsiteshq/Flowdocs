@@ -114,8 +114,8 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
           <div className="fd-sidebar-plan"><div><Crown size={19}/><strong>{owner.data?"Owner workspace":status.isPending||owner.isPending?"Checking plan…":status.isError?"Plan unavailable":plan?.name??(status.data?.active?"Active subscription":"Free workspace")}</strong></div>{usage&&!owner.data?<><small>{usage.sent} of {usage.limit} documents used</small><div className="fd-sidebar-progress"><span style={{width:Math.min(100,usage.sent/usage.limit*100)+"%"}}/></div></>:<small>{owner.data?"Owner testing access":status.data?.active?"Subscription active":"Explore before subscribing"}</small>}<button onClick={()=>navigate(status.data?.active?"/settings":"/upgrade")}>{status.data?.active?"Manage plan":"View plans"}<ArrowRight size={15}/></button></div>
           <div className="help-box"><span>FLOWDOCS SUPPORT</span><button onClick={() => navigate("/help")}>Guides & resources <span>→</span></button></div>
           <button className="profile-summary" onClick={() => navigate("/settings")}>
-            <Avatar><AvatarFallback>{user.name?.slice(0, 2).toUpperCase() ?? "FD"}</AvatarFallback></Avatar>
-            <span><strong>{user.name ?? "Flowdocs user"}</strong><small>{owner.data?"Workspace owner":"Workspace member"}</small></span><ChevronDown size={14} />
+            <Avatar className="sidebar-profile-avatar"><AvatarFallback>{user.name?.trim().split(/\s+/).slice(0, 2).map(n => n[0]).join("").toUpperCase() || "FD"}</AvatarFallback></Avatar>
+            <span className="sidebar-profile-details"><strong>{user.name ?? "Flowdocs user"}</strong><small>{owner.data?"Workspace owner":"Workspace member"}</small></span><ChevronDown size={14} className="sidebar-profile-chevron" />
           </button>
         </div>
       </aside>
