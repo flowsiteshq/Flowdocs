@@ -1,0 +1,40 @@
+import { readFileSync,statSync } from "node:fs";
+import { describe,expect,it } from "vitest";
+import { industryVisuals,marketingVisual,editorialVisual } from "../shared/industryVisuals";
+import { marketingPages,publicMarketingPaths } from "../shared/marketingLibrary";
+import { editorialArticles } from "../shared/marketingArticles";
+import { renderMarketingPage,renderEditorialArticle } from "./marketingLibrary";
+describe("People-first public marketing visuals",()=>{
+ it("uses six distinct local optimized images with public industry destinations",()=>{
+  expect(industryVisuals).toHaveLength(6);
+  expect(new Set(industryVisuals.map(v=>v.image)).size).toBe(6);
+  for(const v of industryVisuals){
+   expect(publicMarketingPaths).toContain(v.href);
+   expect(v.alt).toContain("Illustration");
+   const path=new URL("../client/public"+v.image,import.meta.url);
+   expect(statSync(path).size).toBeLessThan(150000);
+   expect(readFileSync(path).subarray(8,12).toString()).toBe("WEBP");
+  }
+ });
+ it("puts a relevant image on each industry page and exposes a six-card hub",()=>{
+  for(const v of industryVisuals){
+   const p=marketingPages.find(p=>p.path===v.href)!;
+   expect(marketingVisual(p.path,p.group)?.id).toBe(v.id);
+   const html=renderMarketingPage(p);
+   expect(html).toContain('src="'+v.image+'"');
+   expect(html).toContain("Illustrative industry scenario");
+  }
+  const hub=renderMarketingPage(marketingPages.find(p=>p.path==="/solutions/industries")!);
+  for(const v of industryVisuals){expect(hub).toContain('href="'+v.href+'"');expect(hub).toContain('src="'+v.image+'"')}
+  expect(hub).toContain("not actual FlowDocs customers or endorsements");
+ });
+ it("selects editorial photography, without disrupting the free tools",()=>{
+  for(const a of editorialArticles){
+   const visual=editorialVisual(a.category,a.related);
+   expect(industryVisuals.includes(visual)).toBe(true);
+   expect(renderEditorialArticle(a)).toContain('src="'+visual.image+'"');
+  }
+  expect(marketingVisual("/tools/invoice-generator","Free tools")).toBeUndefined();
+  expect(renderMarketingPage(marketingPages.find(p=>p.path==="/tools/invoice-generator")!)).toContain('id="invoice-form"');
+ });
+});

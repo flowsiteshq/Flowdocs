@@ -1,4 +1,5 @@
 import { marketingFooterGroups } from "../../../shared/marketingLibrary";
+import { industryVisuals } from "../../../shared/industryVisuals";
 import { STUDIO_TEMPLATES } from "../../../shared/studioTemplates";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
@@ -94,10 +95,10 @@ export function MarketingHeader() {
   return <header className="fd-home-nav">
       <a className="fd-home-logo" href="/" aria-label="FlowDocs homepage"><HomeBrand/></a>
       <nav className="fd-home-nav-links" aria-label="Main navigation">
-        <a href="/platform">Platform <ChevronDown size={13}/></a><a href="/#how-it-works">How it works</a><a href="/#pricing">Pricing</a><a href="/security">Security</a>
+        <a href="/platform">Platform <ChevronDown size={13}/></a><a href="/#how-it-works">How it works</a><a href="/solutions/industries">Industries</a><a href="/#pricing">Pricing</a><a href="/security">Security</a>
       </nav>
       <div className="fd-home-nav-actions"><button type="button" className="fd-home-signin" onClick={()=>startLogin("/dashboard")}>Sign in</button><button className="fd-cta fd-cta-primary fd-cta-nav" onClick={()=>setLocation("/start")}>Get started <ArrowRight size={15}/></button>
-        <details className="fd-mobile-menu"><summary aria-label="Open navigation"><Menu size={23}/></summary><nav aria-label="Mobile navigation"><a href="/platform">Platform</a><a href="/#how-it-works">How it works</a><a href="/#pricing">Pricing</a><a href="/security">Security</a><a href="/resources">Resources</a><a href="/login">Sign in</a></nav></details>
+        <details className="fd-mobile-menu"><summary aria-label="Open navigation"><Menu size={23}/></summary><nav aria-label="Mobile navigation"><a href="/platform">Platform</a><a href="/#how-it-works">How it works</a><a href="/solutions/industries">Industries</a><a href="/#pricing">Pricing</a><a href="/security">Security</a><a href="/resources">Resources</a><a href="/login">Sign in</a></nav></details>
       </div>
     </header>;
 }
@@ -131,6 +132,11 @@ export default function LandingPage() {
         <SampleSigningPreview/>
       </section>
       <section className="fd-feature-strip" aria-label="Core FlowDocs features">{features.map(({Icon,title,description})=><article key={title} className="fd-feature"><span className="fd-feature-icon"><Icon size={29}/></span><div><h2>{title}</h2><p>{description}</p></div></article>)}</section>
+      <section className="fd-industry-showcase" id="industries" aria-labelledby="fd-industry-title">
+        <div className="fd-industry-heading"><div><span className="fd-kicker"><span/> MADE FOR PEOPLE. BUILT FOR BUSINESS.</span><h2 id="fd-industry-title">Good agreements bring<br/>people together.</h2><p>From the first conversation to the final signature, give every relationship a clearer way forward.</p></div><a href="/solutions/industries" className="fd-cta fd-cta-outline">Explore all industries <ArrowRight size={16}/></a></div>
+        <div className="fd-industry-grid">{industryVisuals.map(v=><a className="fd-industry-card" key={v.id} href={v.href}><div className="fd-industry-photo"><img src={v.image} alt={v.alt} width={1200} height={800} loading="lazy" decoding="async"/><span>{v.useCase}</span></div><div className="fd-industry-content"><h3>{v.title}</h3><p>{v.description}</p><span className="fd-industry-link">Explore workflows <ArrowRight size={16}/></span></div></a>)}</div>
+        <p className="fd-industry-note">Illustrative scenarios, not customer endorsements. Specialized regulatory and identity requirements should be evaluated separately.</p>
+      </section>
       <section className="fd-workflow" id="how-it-works">
         <div className="fd-section-intro"><span className="fd-kicker"><span/> A SIMPLER WAY TO WORK</span><h2>From first thought to<br/>final signature.</h2><p>Every agreement deserves a clear path forward. FlowDocs guides you through each step, keeping everything in one place.</p></div>
         <div className="fd-workflow-grid">
