@@ -1,3 +1,4 @@
+export const KAI_FREE_LIMIT = 3;
 export const KAI_LIMITS = {starter: 20, professional: 100, business: 250} as const;
 export const PLAN_IDS = ["starter", "professional", "business"] as const;
 export type PlanId = typeof PLAN_IDS[number];

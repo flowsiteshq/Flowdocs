@@ -4,39 +4,47 @@ import { protectedProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { accountSubscriptionStatus } from "./subscriptions";
 import { isOwnerTestAccount } from "./ownerTest";
-import { isPlanId, KAI_LIMITS } from "../shared/plans";
+import { isPlanId, KAI_LIMITS, KAI_FREE_LIMIT } from "../shared/plans";
 import type { ResultSetHeader } from "mysql2";
-export function kaiLimit(active: boolean, plan: unknown, owner: boolean) {
-  return owner ? 250 : active && isPlanId(plan) ? KAI_LIMITS[plan] : 0;
+export function kaiLimit(active: boolean, plan: unknown, owner: boolean, eligibleForFree = false) {
+  return owner ? 250 : active ? (isPlanId(plan) ? KAI_LIMITS[plan] : 0) : eligibleForFree ? KAI_FREE_LIMIT : 0;
+}
+export function eligibleForFreeKai(user: {loginMethod:string|null;openId:string;email:string|null}) {
+  return user.loginMethod === "google" && user.openId.startsWith("google:") && !!user.email;
 }
 const month = () => new Date().toISOString().slice(0,7);
 const configured = () => Boolean(process.env.OPENAI_API_KEY && process.env.KAI_MODEL);
-async function allowance(user: Parameters<typeof isOwnerTestAccount>[0] & {id:number}) {
-  if (isOwnerTestAccount(user)) return kaiLimit(false,null,true);
+async function allowance(user: Parameters<typeof isOwnerTestAccount>[0] & {id:number;openId:string}) {
+  if (isOwnerTestAccount(user)) return {limit: kaiLimit(false,null,true),tier:"owner" as const};
   const status = await accountSubscriptionStatus(user.id);
-  return kaiLimit(status.active,status.planId,false);
+  const free = !status.active && eligibleForFreeKai(user);
+  return {limit:kaiLimit(status.active,status.planId,false,free),tier:status.active?"paid" as const:free?"free" as const:"none" as const};
 }
 const message = z.object({role:z.enum(["user","assistant"]),content:z.string().min(1).max(12000)});
 export const kaiInput = z.object({mode:z.enum(["draft","review","help"]),messages:z.array(message).min(1).max(12)}).refine(x=>x.messages.at(-1)?.role==="user" && x.messages.reduce((n,m)=>n+m.content.length,0)<=48000,"Chat context too large or invalid.");
 export const kaiRouter = router({
   available: protectedProcedure.query(async ({ctx})=>{
-    const limit=await allowance(ctx.user);
+    const {limit,tier}=await allowance(ctx.user);
     const db=await getDb();
     if(!db) throw new Error("Workspace unavailable");
     const [rows]=await db.execute(sql`SELECT used FROM kaiUsage WHERE userId=${ctx.user.id} AND period=${month()}`);
     const used=Number((rows as unknown as {used:number}[])[0]?.used ?? 0);
-    return {configured:configured(),limit,used};
+    return {configured:configured(),limit,used,tier};
   }),
   chat: protectedProcedure.input(kaiInput).mutation(async ({ctx,input})=>{
     if(!configured()) throw new Error("Kai AI is not configured yet.");
-    const limit=await allowance(ctx.user);
+    const {limit}=await allowance(ctx.user);
     if(!limit) throw new Error("An active FlowDocs subscription is required for Kai.");
     const db=await getDb();
     if(!db) throw new Error("Workspace unavailable");
     const period=month();
     await db.execute(sql`INSERT INTO kaiUsage (userId,period,used) VALUES (${ctx.user.id},${period},0) ON DUPLICATE KEY UPDATE used=used`);
     const [result]=await db.execute(sql`UPDATE kaiUsage SET used=used+1,lastRequest=NOW() WHERE userId=${ctx.user.id} AND period=${period} AND used<${limit} AND (lastRequest IS NULL OR lastRequest<=NOW()-INTERVAL 15 SECOND)`);
-    if(!(result as unknown as ResultSetHeader).affectedRows) throw new Error("Monthly AI allowance reached or please wait 15 seconds between requests.");
+    if(!(result as unknown as ResultSetHeader).affectedRows) {
+      const [rows]=await db.execute(sql`SELECT used FROM kaiUsage WHERE userId=${ctx.user.id} AND period=${period}`);
+      const used=Number((rows as unknown as {used:number}[])[0]?.used ?? 0);
+      throw new Error(used>=limit ? "You've used your monthly AI allowance. Choose a higher plan or wait until the next calendar month." : "Please wait 15 seconds between AI requests and try again.");
+    }
     try {
       const response=await fetch("https://api.openai.com/v1/chat/completions",{
         method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+process.env.OPENAI_API_KEY},

@@ -1,8 +1,13 @@
 import { describe,it,expect } from "vitest";
-import { kaiLimit,kaiInput } from "./kai";
+import { kaiLimit,kaiInput,eligibleForFreeKai } from "./kai";
 describe("Kai subscription access",()=>{
  it("gates access by active plan and owner test",()=>{
   expect(kaiLimit(false,"business",false)).toBe(0);
+  expect(kaiLimit(false,null,false,true)).toBe(3);
+  expect(kaiLimit(true,"starter",false,true)).toBe(20);
+  expect(kaiLimit(true,"unknown",false,true)).toBe(0);
+  expect(eligibleForFreeKai({loginMethod:"google",openId:"google:123",email:"person@example.test"})).toBe(true);
+  expect(eligibleForFreeKai({loginMethod:"manus",openId:"google:123",email:"person@example.test"})).toBe(false);
   expect(kaiLimit(true,"starter",false)).toBe(20);
   expect(kaiLimit(true,"professional",false)).toBe(100);
   expect(kaiLimit(true,"business",false)).toBe(250);

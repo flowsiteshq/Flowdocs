@@ -65,7 +65,7 @@ export default function DashboardOverview(){
      <button className="fd-dash-outline-button" disabled={portal.isPending} onClick={()=>subscription.data?.active?portal.mutate():navigate("/upgrade")}>{subscription.data?.active?"Manage subscription":"View plans"}<ArrowRight size={15}/></button>
     </section>
     <section className="fd-dash-card fd-usage-widget"><div className="fd-dash-card-head"><h2><BarChart3 size={20}/>Usage</h2><small>This month · UTC</small></div>{[{label:"Documents created",value:countsReady?stats.createdThisMonth:"—",Icon:FileText},{label:"Documents sent",value:countsReady?stats.sentThisMonth:"—",Icon:PenLine},{label:"Recipient signatures",value:countsReady?stats.signedThisMonth:"—",Icon:CheckCircle2},{label:"AI requests used",value:kai.isSuccess?kai.data.used:"—",Icon:Sparkles}].map(({label,value,Icon})=><div className="fd-usage-row" key={label}><Icon size={18}/><span>{label}</span><strong>{value}</strong></div>)}
-     {kai.isSuccess&&<p className="fd-kai-limit">{kai.data.limit?Math.max(0,kai.data.limit-kai.data.used)+" AI requests remaining": "AI access requires an active plan."}</p>}
+     {kai.isSuccess&&<p className="fd-kai-limit">{kai.data.limit?Math.max(0,kai.data.limit-kai.data.used)+" "+(kai.data.tier==="free"?"free ":"")+"AI requests remaining this month": "AI access requires an active plan."}</p>}
     </section>
    </aside>
   </div>
