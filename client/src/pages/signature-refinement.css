@@ -1,0 +1,24 @@
+.signing-screen .signature-panel{align-content:start}
+.signing-screen .signature-tabs{gap:8px}
+.signing-screen .signature-tabs button{flex:1;min-height:44px;padding:8px 12px;font-size:13px;font-weight:650;color:#45556a;border-radius:8px 8px 0 0}
+.signing-screen .signature-tabs button.selected{background:#e8f1ff;border-bottom-color:#2563eb;color:#164bb6}
+.signing-screen .signature-tabs button:focus-visible,.fd-handwritten-signature button:focus-visible{outline:2px solid #2563eb;outline-offset:3px}
+.signing-screen .fd-handwritten-signature{border:1px solid #dce4ee;border-radius:12px;background:#f6f8fc;padding:12px}
+.fd-draw-label{display:block;font-size:12px;line-height:1.4;color:#30415f;margin-bottom:9px}
+.signing-screen .fd-handwritten-signature canvas{display:block;aspect-ratio:16/7;height:auto;width:100%;border:1px solid #c9d6e6;border-radius:6px;touch-action:none}
+.fd-draw-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}
+.signing-screen .fd-draw-actions>button{font-size:12px;padding:9px 12px;min-height:40px;border-radius:6px}
+.signing-screen .fd-draw-actions>button.fd-refine-button{background:#175bd9;color:white}
+.signing-screen .fd-draw-actions>button.fd-refine-button:disabled{opacity:.45}
+.fd-refine-comparison{background:white;border:1px solid #cbdcf4;border-radius:9px;padding:11px;margin-top:12px}
+.fd-refine-comparison h3{font-size:15px;color:#162d53;font-weight:700;margin:0 0 5px}
+.fd-refine-comparison p,.fd-draw-privacy{font-size:11px;line-height:1.45;color:#52657f}
+.fd-signature-choices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.signing-screen .fd-signature-choices button{display:flex;flex-direction:column;gap:7px;align-items:stretch;padding:8px;border:1px solid #c3cfdf;border-radius:7px;background:#fff;color:#142b52;text-align:left;font-size:12px}
+.signing-screen .fd-signature-choices button.selected{border:2px solid #2563eb;padding:7px;background:#eff5ff}
+.fd-signature-choice span{display:flex;justify-content:space-between;align-items:center;font-weight:700}
+.fd-signature-choice img{width:100%;height:auto;aspect-ratio:16/7;object-fit:contain;background:white;border:1px solid #e1e7f0}
+.fd-signature-choice small{font-size:10px;line-height:1.3}
+.fd-adopt-status{font-weight:650}
+.fd-draw-privacy{display:block;margin-top:8px}
+@media(max-width:420px){.fd-signature-choices{grid-template-columns:1fr}}
