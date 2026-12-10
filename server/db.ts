@@ -1,3 +1,4 @@
+import { isFieldGeometryInBounds } from "../shared/fieldGeometry";
 import { and, asc, desc, eq, inArray, or, gte, lt, count } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
@@ -189,7 +190,7 @@ export async function saveDocumentFields(ownerId: number, documentId: number, fi
   const existing = await getDocumentDetail(ownerId, documentId);
   if (!existing) return [];
   if (existing.document.status !== "draft") throw new Error("Only draft documents can be edited");
-  if (fields.some(field => field.page < 1 || field.page > existing.document.pageCount || field.x > 100 || field.y > 100)) throw new Error("Field position is outside the source document");
+  if (fields.some(field => field.page < 1 || field.page > existing.document.pageCount || !isFieldGeometryInBounds(field))) throw new Error("Field position is outside the source document");
   await db.delete(documentFields).where(eq(documentFields.documentId, documentId));
   if (fields.length) await db.insert(documentFields).values(fields.map(field => ({ ...field, documentId })));
   await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "fields_updated", detail: `${fields.length} signing field${fields.length === 1 ? "" : "s"} prepared` });

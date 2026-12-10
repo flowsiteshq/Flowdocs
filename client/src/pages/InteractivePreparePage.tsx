@@ -1,6 +1,8 @@
+import { FIELD_PAGE_WIDTH, FIELD_PAGE_HEIGHT, MIN_FIELD_WIDTH, MIN_FIELD_HEIGHT, fieldPercentSize, moveFieldGeometry, normalizeFieldGeometry, resizeFieldGeometry, type FieldGeometry } from "../../../shared/fieldGeometry";
+import "./prepare-field-sizing.css";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
-import { ArrowLeft, ArrowRight, CalendarDays, ChevronRight, CircleAlert, FileText, PenLine, Plus, Signature, Type, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, ChevronRight, CircleAlert, FileText, PenLine, Plus, Signature, Type, Upload, Maximize2, Move } from "lucide-react";
 import { ChangeEvent, PointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLocation, useRoute } from "wouter";
@@ -13,7 +15,8 @@ const tools = [
 ];
 
 type FieldTool = (typeof tools)[number];
-type PlacedField = FieldTool & { x: number; y: number; page: number };
+type PlacedField = FieldTool & FieldGeometry & { page: number; isRequired:boolean };
+type FieldInteraction={index:number;pointerId:number;kind:"move"|"resize";clientX:number;clientY:number;geometry:FieldGeometry};
 
 export default function InteractivePreparePage() {
   const [, setLocation] = useLocation();
@@ -21,12 +24,14 @@ export default function InteractivePreparePage() {
   const documentId = Number(params?.id);
   const detailQuery = trpc.documents.detail.useQuery({ id: documentId || 1 }, { enabled: Number.isFinite(documentId) });
   const utils = trpc.useUtils();
+  const pageGeometry=trpc.documents.pageGeometry.useQuery({id:documentId||1},{enabled:Number.isFinite(documentId)&&!!detailQuery.data?.document.fileKey,staleTime:300000,retry:false});
   const [fields, setFields] = useState<PlacedField[]>([]);
   const [page, setPage] = useState(1);
   const [fileName, setFileName] = useState("Upload a document.pdf");
   const canvasRef = useRef<HTMLDivElement>(null);
-  const activeField = useRef<number | null>(null);
-  const uploadMutation = trpc.documents.attachFile.useMutation({ onSuccess: () => { setPage(1); utils.documents.detail.invalidate({ id: documentId }); toast.success("PDF securely uploaded to this document."); }, onError: () => toast.error("PDF upload failed. Please try a file smaller than 20 MB.") });
+  const activeField = useRef<FieldInteraction | null>(null);
+  const [selectedField,setSelectedField]=useState<number|null>(null);
+  const uploadMutation = trpc.documents.attachFile.useMutation({ onSuccess: () => { setPage(1); utils.documents.detail.invalidate({ id: documentId }); utils.documents.pageGeometry.invalidate({id:documentId}); toast.success("PDF securely uploaded to this document."); }, onError: () => toast.error("PDF upload failed. Please try a file smaller than 20 MB.") });
   const fieldsMutation = trpc.documents.fields.useMutation({ onSuccess: () => { utils.documents.detail.invalidate({ id: documentId }); setLocation(`/send/${documentId}`); }, onError: () => toast.error("Your prepared fields could not be saved.") });
   const templateMutation = trpc.templates.create.useMutation({ onSuccess: () => toast.success("Document saved as a reusable template.") });
 
@@ -35,7 +40,7 @@ export default function InteractivePreparePage() {
     if (detailQuery.data?.fields.length) {
       setFields(detailQuery.data.fields.flatMap(field => {
         const tool = tools.find(candidate => candidate.type === field.fieldType);
-        return tool ? [{ ...tool, x: field.x, y: field.y, page: field.page }] : [];
+        return tool ? [{ ...tool, label:field.label, ...normalizeFieldGeometry(field), page: field.page, isRequired:field.isRequired }] : [];
       }));
     }
   }, [detailQuery.data]);
@@ -44,17 +49,38 @@ export default function InteractivePreparePage() {
 
   const addField = (tool: FieldTool) => {
     const index = fields.length;
-    setFields(current => [...current, { ...tool, page, x: 30 + (index % 2) * 32, y: 47 + (index % 4) * 9 }]);
-    toast.success(`${tool.label} added. Drag it into place.`);
+    const geometry=normalizeFieldGeometry({x:30+(index%2)*25,y:47+(index%4)*9,width:tool.type==="signature"?180:130,height:tool.type==="signature"?60:35});
+    setFields(current=>[...current,{...tool,...geometry,page,isRequired:true}]);
+    setSelectedField(index);
+    toast.success(`${tool.label} added. Drag or resize it on the page.`);
   };
-  const moveActiveField = (event: PointerEvent<HTMLDivElement>) => {
-    const index = activeField.current;
-    if (index === null || !canvasRef.current) return;
-    const bounds = canvasRef.current.getBoundingClientRect();
-    const x = Math.round(Math.max(3, Math.min(78, ((event.clientX - bounds.left) / bounds.width) * 100)));
-    const y = Math.round(Math.max(3, Math.min(90, ((event.clientY - bounds.top) / bounds.height) * 100)));
-    setFields(current => current.map((field, fieldIndex) => fieldIndex === index ? { ...field, x, y } : field));
+  const startInteraction=(event:PointerEvent<HTMLButtonElement>,index:number,kind:"move"|"resize")=>{
+    if(event.button!==0||fieldsMutation.isPending)return;
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const field=fields[index];
+    activeField.current={index,pointerId:event.pointerId,kind,clientX:event.clientX,clientY:event.clientY,geometry:{x:field.x,y:field.y,width:field.width,height:field.height}};
+    setSelectedField(index);
   };
+  const moveActiveField = (event:PointerEvent<HTMLDivElement>) => {
+    const interaction=activeField.current;
+    if(!interaction||interaction.pointerId!==event.pointerId||!canvasRef.current)return;
+    const bounds=canvasRef.current.getBoundingClientRect();
+    const dx=(event.clientX-interaction.clientX)/bounds.width;
+    const dy=(event.clientY-interaction.clientY)/bounds.height;
+    const geometry=interaction.kind==="move"?moveFieldGeometry(interaction.geometry,dx*100,dy*100):resizeFieldGeometry(interaction.geometry,interaction.geometry.width+dx*FIELD_PAGE_WIDTH,interaction.geometry.height+dy*FIELD_PAGE_HEIGHT);
+    setFields(current=>current.map((field,index)=>index===interaction.index?{...field,...geometry}:field));
+  };
+  const finishInteraction=(event:PointerEvent<HTMLDivElement>)=>{if(activeField.current?.pointerId===event.pointerId)activeField.current=null;};
+  const selected=selectedField===null?undefined:fields[selectedField];
+  const selectedOnPage=selected?.page===page?selected:undefined;
+  const pageSize=pageGeometry.data?.[page-1];
+  const pageRatio=pageSize?.width&&pageSize.height?pageSize.width/pageSize.height:600/800;
+  const changeSize=(width:number,height:number)=>{
+    if(selectedField===null||fieldsMutation.isPending)return;
+    setFields(current=>current.map((field,index)=>index===selectedField?{...field,...resizeFieldGeometry(field,width,height)}:field));
+  };
+  const selectPage=(next:number)=>{setPage(next);setSelectedField(null);activeField.current=null;};
   const uploadFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -70,8 +96,17 @@ export default function InteractivePreparePage() {
   const continueToSend = () => {
     if (!detailQuery.data?.document.fileUrl) { toast.error("Attach a source PDF before continuing to recipients."); return; }
     if (!fields.length) { toast.error("Add at least one required field before continuing."); return; }
-    fieldsMutation.mutate({ id: documentId, fields: fields.map(field => ({ fieldType: field.type, label: field.label, isRequired: true, page: field.page, x: field.x, y: field.y, width: 130, height: 35 })) });
+    fieldsMutation.mutate({ id: documentId, fields: fields.map(field => ({ fieldType: field.type, label: field.label, isRequired: field.isRequired, page: field.page, x: field.x, y: field.y, width: field.width, height: field.height })) });
   };
 
-  return <div className="editor-screen"><header className="editor-header"><button className="back-link" onClick={() => setLocation("/documents")}><ArrowLeft size={16} /> Documents</button><div className="editor-title"><strong>{fileName}</strong><span>{detailQuery.data?.document.fileUrl ? "PDF preview ready · draft saved" : "Attach a PDF to unlock recipient routing"}</span></div><div><Button variant="outline" onClick={() => templateMutation.mutate({ name: detailQuery.data?.document.title ?? "Flowdocs template", sourceDocumentId: documentId })}>Save as template</Button><Button className="flow-button flow-button-dark" disabled={fieldsMutation.isPending || !detailQuery.data?.document.fileUrl || !fields.length} onClick={continueToSend}>Continue <ArrowRight size={16} /></Button></div></header><div className="editor-body"><aside className="field-toolbox"><p className="eyebrow">ADD FIELDS</p><span className="field-recipient"><span className="avatar-chip">?</span> Assign recipients next <ChevronRight size={14} /></span>{tools.map(tool => <button key={tool.type} onClick={() => addField(tool)}><tool.icon size={17} /><span>{tool.label}</span><Plus size={14} /></button>)}<label className="upload-replace"><Upload size={15} /> {uploadMutation.isPending ? "Uploading…" : "Attach or replace PDF"}<input type="file" accept="application/pdf" onChange={uploadFile} /></label></aside><main className="document-canvas-wrap"><div className="canvas-meta"><label>Page <select aria-label="PDF page navigation" value={page} onChange={e=>setPage(Number(e.target.value))}>{Array.from({length:detailQuery.data?.document.pageCount ?? 1},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}</select> of {detailQuery.data?.document.pageCount ?? 1}</label><span>Drag fields to position</span></div><div ref={canvasRef} className="prepared-document interactive-document" onPointerMove={moveActiveField} onPointerUp={() => { activeField.current = null; }} onPointerCancel={() => { activeField.current = null; }}>{detailQuery.data?.document.fileUrl ? <iframe className="pdf-canvas-preview" src={detailQuery.data.document.fileUrl + "#page=" + page + "&toolbar=0&navpanes=0"} title="Uploaded PDF preview" /> : <div className="prepared-placeholder"><div className="prepared-doc-header"><span>FLOWDOCS / PREPARED</span><span>Secure draft</span></div><h1>{detailQuery.data?.document.title ?? "Your agreement"}</h1><p>Attach a PDF from the field panel, then drag the fields recipients must complete onto the document.</p><div className="prepared-copy"><i /><i /><i /><i /><i /></div><div className="prepared-section"><strong>Signature fields</strong><p>Fields remain positioned exactly where you place them.</p></div></div>}{fields.map((field, index) => field.page === page && <button className={`placed-field placed-field-${field.type}`} key={`${field.type}-${index}`} style={{ top: `${field.y}%`, left: `${field.x}%` }} onPointerDown={event => { activeField.current = index; event.currentTarget.setPointerCapture(event.pointerId); event.stopPropagation(); }} onPointerUp={() => { activeField.current = null; }}><field.icon size={15} /> {field.label}</button>)}</div></main><aside className="editor-side"><p className="eyebrow">PREPARATION</p><div className="editor-side-note"><CircleAlert size={16} /><p>{detailQuery.data?.document.fileUrl ? "PDF preview is rendered below your draggable field layout." : "Upload a PDF and add at least one field to unlock recipient routing."}</p></div><label className="page-control">Page <select aria-label="PDF page" value={page} onChange={e=>setPage(Number(e.target.value))}>{Array.from({length:detailQuery.data?.document.pageCount ?? 1},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}</select></label></aside></div></div>;
+  return <div className="editor-screen"><header className="editor-header"><button className="back-link" onClick={() => setLocation("/documents")}><ArrowLeft size={16} /> Documents</button><div className="editor-title"><strong>{fileName}</strong><span>{detailQuery.data?.document.fileUrl ? "PDF preview ready · save fields with Continue" : "Attach a PDF to unlock recipient routing"}</span></div><div><Button variant="outline" onClick={() => templateMutation.mutate({ name: detailQuery.data?.document.title ?? "Flowdocs template", sourceDocumentId: documentId })}>Save as template</Button><Button className="flow-button flow-button-dark" disabled={fieldsMutation.isPending || !detailQuery.data?.document.fileUrl || !fields.length} onClick={continueToSend}>Continue <ArrowRight size={16} /></Button></div></header><div className="editor-body"><aside className="field-toolbox"><p className="eyebrow">ADD FIELDS</p><span className="field-recipient"><span className="avatar-chip">?</span> Assign recipients next <ChevronRight size={14} /></span>{tools.map(tool => <button key={tool.type} onClick={() => addField(tool)}><tool.icon size={17} /><span>{tool.label}</span><Plus size={14} /></button>)}<label className="upload-replace"><Upload size={15} /> {uploadMutation.isPending ? "Uploading…" : "Attach or replace PDF"}<input type="file" accept="application/pdf" onChange={uploadFile} /></label></aside><main className="document-canvas-wrap"><div className="canvas-meta"><label>Page <select aria-label="PDF page navigation" value={page} onChange={e=>selectPage(Number(e.target.value))}>{Array.from({length:detailQuery.data?.document.pageCount ?? 1},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}</select> of {detailQuery.data?.document.pageCount ?? 1}</label><span>Drag to move · drag a corner to resize</span></div>
+  {selectedOnPage?<section className="fd-field-size-panel" aria-label="Selected field size">
+    <div className="fd-field-size-title"><Maximize2 size={17}/><div><strong>{selectedOnPage.label} size</strong><small>These dimensions determine the space on the signed PDF.</small></div></div>
+    <div className="fd-field-size-presets" role="group" aria-label="Field size presets">{[{label:"Small",width:100,height:30},{label:"Medium",width:180,height:60},{label:"Large",width:250,height:90}].map(preset=><button key={preset.label} type="button" aria-pressed={selectedOnPage.width===preset.width&&selectedOnPage.height===preset.height} onClick={()=>changeSize(preset.width,preset.height)}>{preset.label}</button>)}</div>
+    <div className="fd-field-size-sliders"><label>Width <strong>{Math.round(fieldPercentSize(selectedOnPage).width)}% of page</strong><input type="range" aria-label="Field width" min={MIN_FIELD_WIDTH} max={Math.floor(FIELD_PAGE_WIDTH*(100-selectedOnPage.x)/100)} value={selectedOnPage.width} onChange={e=>changeSize(Number(e.target.value),selectedOnPage.height)}/></label><label>Height <strong>{Math.round(fieldPercentSize(selectedOnPage).height)}% of page</strong><input type="range" aria-label="Field height" min={MIN_FIELD_HEIGHT} max={Math.floor(FIELD_PAGE_HEIGHT*(100-selectedOnPage.y)/100)} value={selectedOnPage.height} onChange={e=>changeSize(selectedOnPage.width,Number(e.target.value))}/></label></div>
+  </section>:<section className="fd-field-size-panel fd-field-size-placeholder"><div className="fd-field-size-title"><Maximize2 size={17}/><div><strong>Field sizing</strong><small>Add or select a field to adjust its size.</small></div></div></section>}
+  <div ref={canvasRef} className="prepared-document interactive-document fd-sized-page" style={{aspectRatio:pageRatio,height:"auto"}} onPointerMove={moveActiveField} onPointerUp={finishInteraction} onPointerCancel={finishInteraction} onLostPointerCapture={finishInteraction}>{detailQuery.data?.document.fileUrl ? <iframe className="pdf-canvas-preview" src={detailQuery.data.document.fileUrl + "#page=" + page + "&view=Fit&toolbar=0&navpanes=0&scrollbar=0"} title="Uploaded PDF preview" /> : <div className="prepared-placeholder"><div className="prepared-doc-header"><span>FLOWDOCS / PREPARED</span><span>Secure draft</span></div><h1>{detailQuery.data?.document.title ?? "Your agreement"}</h1><p>Attach a PDF from the field panel, then drag the fields recipients must complete onto the document.</p><div className="prepared-copy"><i /><i /><i /><i /><i /></div><div className="prepared-section"><strong>Signature fields</strong><p>Fields remain positioned exactly where you place them.</p></div></div>}{fields.map((field,index)=>field.page===page&&<div className={`placed-field placed-field-${field.type} fd-resizable-field ${selectedField===index?"fd-field-selected":""}`} key={`${field.type}-${index}`} style={{top:`${field.y}%`,left:`${field.x}%`,width:`${fieldPercentSize(field).width}%`,height:`${fieldPercentSize(field).height}%`}}>
+    <button type="button" className="fd-field-drag" aria-label={`Move ${field.label} field ${index+1}`} onFocus={()=>setSelectedField(index)} onPointerDown={event=>startInteraction(event,index,"move")} onKeyDown={event=>{const moves:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};const delta=moves[event.key];if(delta){event.preventDefault();setFields(current=>current.map((item,i)=>i===index?{...item,...moveFieldGeometry(item,delta[0],delta[1])}:item));}}}><field.icon size={15}/><span>{field.label}</span></button>
+    <button type="button" className="fd-field-resize" aria-label={`Resize ${field.label} field ${index+1}`} title="Drag to resize; arrow keys also adjust size" onFocus={()=>setSelectedField(index)} onPointerDown={event=>startInteraction(event,index,"resize")} onKeyDown={event=>{const moves:Record<string,[number,number]>={ArrowLeft:[-6,0],ArrowRight:[6,0],ArrowUp:[0,-8],ArrowDown:[0,8]};const delta=moves[event.key];if(delta){event.preventDefault();setFields(current=>current.map((item,i)=>i===index?{...item,...resizeFieldGeometry(item,item.width+delta[0],item.height+delta[1])}:item));}}}><Maximize2 size={12}/></button>
+  </div>)}</div></main><aside className="editor-side"><p className="eyebrow">PREPARATION</p><div className="editor-side-note"><CircleAlert size={16} /><p>{detailQuery.data?.document.fileUrl ? "Select a field, then drag the lower-right handle or adjust its width and height above the page." : "Upload a PDF and add at least one field to unlock recipient routing."}</p></div><label className="page-control">Page <select aria-label="PDF page" value={page} onChange={e=>selectPage(Number(e.target.value))}>{Array.from({length:detailQuery.data?.document.pageCount ?? 1},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}</select></label></aside></div></div>;
 }

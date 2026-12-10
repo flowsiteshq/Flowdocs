@@ -31,7 +31,7 @@ import {
   setRecipientSignatureArtifact,
   updateDocumentStatus,
 } from "./db";
-import { storagePut } from "./storage";
+import { storagePut, storageRead } from "./storage";
 import { createFlowdocsCheckout, publicBillingEnabled, checkoutConfigured, billingFailureDetails } from "./stripe";
 import { deliverSignatureRequests } from "./email";
 import { isOwnerTestAccount } from "./ownerTest";
@@ -55,6 +55,12 @@ export const appRouter = router({
   documents: router({
     list: protectedProcedure.query(({ ctx }) => listDocumentsForOwner(ctx.user.id)),
     detail: protectedProcedure.input(documentId).query(({ ctx, input }) => getDocumentDetail(ctx.user.id, input.id)),
+    pageGeometry: protectedProcedure.input(documentId).query(async ({ctx,input})=>{
+      const detail=await getDocumentDetail(ctx.user.id,input.id);
+      if(!detail?.document.fileKey) return [];
+      const pdf=await PDFDocument.load(await storageRead(detail.document.fileKey));
+      return pdf.getPages().map(page=>{const {width,height}=page.getSize();return {width,height};});
+    }),
     create: protectedProcedure.input(z.object({ title: z.string().min(1).max(255), message: z.string().max(4000).optional(), intent: z.string().max(4000).optional(), firstRecipient: z.object({ name: z.string().min(1).max(255), email: z.string().email() }).optional() })).mutation(({ ctx, input }) => input.intent || input.firstRecipient ? createGuidedDocument({ ownerId: ctx.user.id, title: input.title, message: input.message, status: "draft", intent: input.intent, firstRecipient: input.firstRecipient }) : createDocument({ ownerId: ctx.user.id, title: input.title, message: input.message, status: "draft" })),
     attachFile: protectedProcedure.input(documentId.extend({ fileName: z.string().min(1).max(255), mimeType: z.literal("application/pdf"), dataBase64: z.string().min(1).max(35_000_000) })).mutation(async ({ ctx, input }) => {
       const draft = await getDocumentDetail(ctx.user.id, input.id);

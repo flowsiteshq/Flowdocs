@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { pdfFieldBox } from "../shared/fieldGeometry";
 
 export type CompletionField = { fieldType: string; label: string; page: number; x: number; y: number; width: number; height: number; value: string | null; signatureKey?: string | null };
 export type CompletionSigner = { name: string; email: string; signedAt: Date | null };
@@ -15,11 +16,10 @@ export async function buildSignedPdf(source: Buffer | Uint8Array, fields: Comple
     if (!field.value) continue;
     const page = pdf.getPage(field.page - 1);
     const { width, height } = page.getSize();
-    // Prepared field positions are stored as top-left percentages of the page.
-    const x = Math.max(0, Math.min(width - 12, width * field.x / 100));
-    const top = Math.max(12, Math.min(height, height * (1 - field.y / 100)));
-    const maxW = Math.min(width - x, Math.max(20, width * field.width / 600));
-    const maxH = Math.min(top, Math.max(12, height * field.height / 800));
+    // Display and PDF output share the same page-relative field geometry.
+    const box=pdfFieldBox(field,width,height);
+    const {x,top,width:maxW,height:maxH}=box;
+    if(maxW<=0||maxH<=0)continue;
     if (field.fieldType === "signature" && field.signatureKey) {
       const bytes = await readImage(field.signatureKey);
       const image = bytes[0] === 0x89 ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
@@ -28,7 +28,7 @@ export async function buildSignedPdf(source: Buffer | Uint8Array, fields: Comple
     } else {
       const font = field.fieldType === "signature" ? italic : normal;
       const text = safeText(field.value).slice(0, 4000);
-      const size = Math.max(5, Math.min(field.fieldType === "signature" ? 17 : 11, maxH - 2, maxW / Math.max(1, font.widthOfTextAtSize(text, 1))));
+      const size = Math.max(5, Math.min(field.fieldType === "signature" ? 60 : 11, maxH - 2, maxW / Math.max(1, font.widthOfTextAtSize(text, 1))));
       page.drawText(text, { x, y: top - size - 2, size, font, color: ink, maxWidth: maxW, lineHeight: size + 2 });
     }
   }
