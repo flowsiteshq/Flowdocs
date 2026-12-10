@@ -87,3 +87,11 @@
 .fd-workspace .sidebar-profile-details small { font-size:10px; line-height:1.35; }
 .fd-workspace .sidebar-profile-chevron { flex:0 0 14px; color:#b4c5e0; }
 .fd-workspace .profile-summary:focus-visible { outline:2px solid #8ab4ff; outline-offset:2px; border-radius:8px; }
+
+/* Dashboard statistics link directly to their document status. */
+.fd-dash-metrics a.fd-dash-metric { position:relative; text-decoration:none; cursor:pointer; transition:border-color .18s,box-shadow .18s; }
+.fd-dash-metrics a.fd-dash-metric:hover { border-color:#3887eb; box-shadow:0 4px 14px #0b235225; }
+.fd-dash-metrics a.fd-dash-metric:focus-visible { outline:2px solid #3887eb; outline-offset:3px; }
+.fd-metric-arrow { margin-left:auto; align-self:flex-start; flex-shrink:0; color:var(--dash-muted); }
+@media(max-width:600px) { .fd-metric-arrow { position:absolute; right:8px; top:9px; } }
+@media(prefers-reduced-motion:reduce) { .fd-dash-metrics a.fd-dash-metric { transition:none; } }

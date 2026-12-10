@@ -1,7 +1,8 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
+import { documentFilterPath, type DocumentFilter } from "../../../shared/documentFilters";
 import { ArrowRight, ArrowUpRight, BarChart3, CheckCircle2, Clock3, Crown, FileText, FilePenLine, LayoutGrid, PenLine, Send, Sparkles, UploadCloud, Zap } from "lucide-react";
 import { FLOWDOCS_PLANS } from "../../../shared/plans";
 import { dashboardStats } from "../../../shared/dashboardStats";
@@ -36,7 +37,7 @@ export default function DashboardOverview(){
  };
  const newDraft=()=>create.mutate({title:"Untitled FlowDocs agreement"});
  const planLabel=owner.data?"Owner workspace":subscription.isPending||owner.isPending?"Checking plan…":subscription.isError?"Plan unavailable":plan?.name??(subscription.data?.active?"Active subscription":"Free workspace");
- const cards=[{label:"Pending signatures",value:stats.pending,description:"Awaiting action",Icon:Clock3,tone:"amber"},{label:"Completed",value:stats.completed,description:"Signed documents",Icon:CheckCircle2,tone:"green"},{label:"Drafts",value:stats.drafts,description:"In progress",Icon:FilePenLine,tone:"blue"}];
+ const cards: {label:string;value:number;description:string;Icon:typeof Clock3;tone:string;filter:DocumentFilter}[]=[{filter:"pending",label:"Pending signatures",value:stats.pending,description:"Awaiting action",Icon:Clock3,tone:"amber"},{filter:"completed",label:"Completed",value:stats.completed,description:"Signed documents",Icon:CheckCircle2,tone:"green"},{filter:"draft",label:"Drafts",value:stats.drafts,description:"In progress",Icon:FilePenLine,tone:"blue"}];
  const actions=[{label:"Create with Kai",description:"Draft a custom agreement",Icon:Sparkles,tone:"blue",click:()=>openKai("draft")},{label:"Upload document",description:"Add a PDF to prepare",Icon:UploadCloud,tone:"violet",click:newDraft},{label:"Request signature",description:"Prepare & send an agreement",Icon:PenLine,tone:"green",click:()=>navigate("/start")},{label:"Browse templates",description:"Reuse your saved layouts",Icon:LayoutGrid,tone:"orange",click:()=>navigate("/templates")}];
  return <div className="fd-dashboard">
   <section className="fd-dashboard-hero">
@@ -53,7 +54,7 @@ export default function DashboardOverview(){
   </section>
   <div className="fd-dash-body">
    <div className="fd-dash-primary">
-    <section className="fd-dash-metrics" aria-label="Document statistics">{cards.map(({label,value,description,Icon,tone})=><article className="fd-dash-card fd-dash-metric" key={label}><span className={"fd-dash-icon fd-tone-"+tone}><Icon size={24}/></span><div><span>{label}</span><strong>{countsReady?value:"—"}</strong><small>{countsReady?description:documents.isError?"Unavailable":"Loading…"}</small></div></article>)}</section>
+    <section className="fd-dash-metrics" aria-label="Document statistics">{cards.map(({label,value,description,Icon,tone,filter})=><Link href={documentFilterPath(filter)} className="fd-dash-card fd-dash-metric" key={label}><span className={"fd-dash-icon fd-tone-"+tone}><Icon size={24}/></span><div><span>{label}</span><strong>{countsReady?value:"—"}</strong><small>{countsReady?description:documents.isError?"Unavailable":"Loading…"}</small></div><ArrowUpRight size={15} className="fd-metric-arrow" aria-hidden="true"/></Link>)}</section>
     <section aria-labelledby="quick-actions"><h2 id="quick-actions" className="fd-dash-heading"><Zap size={21}/>Quick actions</h2><div className="fd-dash-actions">{actions.map(({label,description,Icon,tone,click})=><button key={label} className={"fd-quick-action fd-tone-"+tone} onClick={click} disabled={label==="Upload document"&&create.isPending}><Icon size={24}/><strong>{label}</strong><span>{description}</span><ArrowUpRight size={16} className="fd-action-arrow"/></button>)}</div></section>
     <section className="fd-dash-card fd-recent"><div className="fd-dash-card-head"><h2><FileText size={20}/>Recent documents</h2><button onClick={()=>navigate("/documents")}>View all <ArrowRight size={16}/></button></div>
     {documents.isPending?<p className="fd-dash-empty" role="status">Loading documents…</p>:documents.isError?<p className="fd-dash-empty" role="alert">Documents could not be loaded. <button onClick={()=>documents.refetch()}>Retry</button></p>:documents.data?.length?<div className="fd-dash-recent-list">{documents.data.slice(0,5).map(d=><button key={d.id} onClick={()=>navigate("/documents/"+d.id)}><span className="fd-dash-icon fd-tone-blue"><FileText size={18}/></span><span className="fd-recent-title"><strong>{d.title}</strong><small>Updated {new Date(d.updatedAt).toLocaleDateString()}</small></span><span className={"fd-status-label status-"+d.status}>{statusLabel(d.status)}</span><ArrowRight size={16}/></button>)}</div>:<div className="fd-dash-empty"><FileText size={37}/><strong>Your next great agreement starts here.</strong><p>Create, upload, or prepare a document with Kai.</p><button className="fd-dash-blue-button" onClick={()=>openKai("draft")}><Sparkles size={16}/>Create with Kai</button></div>}
