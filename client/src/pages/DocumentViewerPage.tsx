@@ -80,14 +80,14 @@ export function PdfViewer({ url }: { url: string }) {
   </div>;
 }
 
-function DocumentReader({ id, title, hasOriginal, hasSigned }: { id: number; title: string; hasOriginal: boolean; hasSigned: boolean }) {
+export function DocumentReader({ id, title, hasOriginal, hasSigned, embedded = false }: { id: number; title: string; hasOriginal: boolean; hasSigned: boolean; embedded?: boolean }) {
   const [version, setVersion] = useState<Version>(hasSigned ? "signed" : "original");
   const url = pdfUrl(id, version);
-  return <div className="fd-document-reader">
-    <header className="fd-reader-header"><div><Link href={"/documents/" + id} className="back-link"><ArrowLeft size={16}/> Back to document</Link><div className="fd-reader-name"><span className="fd-reader-icon"><FileText size={23}/></span><div><p className="eyebrow">DOCUMENT VIEWER</p><h1>{title}</h1><p>{version === "signed" ? "Completed signed PDF" : "Original document"} · Read-only</p></div></div></div><a className="fd-reader-download" href={url + "&download=1"} download><Download size={18}/> Download {version === "signed" ? "signed" : "original"} PDF</a></header>
+  return <section aria-label="Document preview" className={"fd-document-reader" + (embedded ? " fd-document-reader-embedded" : "")}>
+    {embedded ? <header className="fd-reader-inline-header"><div><h2><FileText size={19}/> Document preview</h2><p>{version === "signed" ? "Completed signed PDF" : "Original document"} · Read-only</p></div><div className="fd-reader-inline-actions"><Link href={"/documents/" + id + "/view"} className="fd-reader-expand"><Maximize2 size={16}/> Expand</Link><a className="fd-reader-download" href={url + "&download=1"} download><Download size={16}/> Download PDF</a></div></header> : <header className="fd-reader-header"><div><Link href={"/documents/" + id} className="back-link"><ArrowLeft size={16}/> Back to document</Link><div className="fd-reader-name"><span className="fd-reader-icon"><FileText size={23}/></span><div><p className="eyebrow">DOCUMENT VIEWER</p><h1>{title}</h1><p>{version === "signed" ? "Completed signed PDF" : "Original document"} · Read-only</p></div></div></div><a className="fd-reader-download" href={url + "&download=1"} download><Download size={18}/> Download {version === "signed" ? "signed" : "original"} PDF</a></header>}
     <div className="fd-reader-versions"><div role="group" aria-label="Document version">{hasOriginal && <button aria-pressed={version === "original"} onClick={() => setVersion("original")}>Original PDF</button>}{hasSigned && <button aria-pressed={version === "signed"} onClick={() => setVersion("signed")}><ShieldCheck size={16}/> Signed PDF</button>}</div><span><ShieldCheck size={15}/> Secure workspace preview</span></div>
     <PdfViewer key={url} url={url}/>
-  </div>;
+  </section>;
 }
 export default function DocumentViewerPage() {
   const [, params] = useRoute("/documents/:id/view");
