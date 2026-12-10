@@ -96,7 +96,7 @@ export async function getSubscriptionCheckoutStatus(input: { sessionId: string; 
 }
 
 export async function createBillingPortal(customerId: string, origin?: string) {
-  const session = await getStripe().billingPortal.sessions.create({ customer: customerId, ...(process.env.STRIPE_PORTAL_CONFIGURATION?{configuration:process.env.STRIPE_PORTAL_CONFIGURATION}:{}), return_url: safeOrigin(origin) + "/settings" });
+  const session = await getStripe().billingPortal.sessions.create({ customer: customerId, ...(process.env.STRIPE_PORTAL_CONFIGURATION?{configuration:process.env.STRIPE_PORTAL_CONFIGURATION}:{}), return_url: safeOrigin(origin) + "/billing" });
   return { url: session.url };
 }
 

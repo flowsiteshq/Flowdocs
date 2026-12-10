@@ -168,3 +168,12 @@ export const kaiCreditJobs = mysqlTable("kaiCreditJobs", {
   output: text("output"), revisions: int("revisions").notNull().default(0),
   completedAt: timestamp("completedAt"),
 }, t=>[primaryKey({columns:[t.userId,t.workflowId]})]);
+
+// Account-owned workspace preferences; never modify Google identity or legal billing data.
+export const workspacePreferences = mysqlTable("workspacePreferences", {
+  userId: int("userId").primaryKey().notNull(),
+  workspaceName: varchar("workspaceName", { length: 80 }).notNull().default("Default workspace"),
+  organizationName: varchar("organizationName", { length: 120 }).notNull().default(""),
+  sendingPaused: boolean("sendingPaused").notNull().default(false),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});

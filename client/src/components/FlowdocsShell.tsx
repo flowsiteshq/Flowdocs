@@ -34,7 +34,7 @@ const navItems = [
   { label: "Templates", path: "/templates", icon: FolderKanban },
   { label: "Contacts", path: "/contacts", icon: BookOpenText },
   { label: "Team", path: "/team", icon: UsersRound },
-  { label: "Billing", path: "/upgrade", icon: CreditCard },
+  { label: "Billing", path: "/billing", icon: CreditCard },
   { label: "Settings", path: "/settings", icon: Settings2 },
 ];
 
@@ -58,6 +58,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
   };
   const [dark,setDark]=useState(()=>localStorage.getItem("flowdocs_workspace_theme")==="dark");
   const [search,setSearch]=useState("");
+  const workspace=trpc.workspace.preferences.useQuery(undefined,{enabled:!!user,retry:false});
   const status=trpc.subscriptions.status.useQuery(undefined,{enabled:!!user,retry:false});
   const owner=trpc.subscriptions.ownerTest.useQuery(undefined,{enabled:!!user});
   const notifications=trpc.notifications.list.useQuery(undefined,{enabled:!!user});
@@ -109,20 +110,20 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
   return (
     <div className={`app-frame fd-workspace ${sidebarCollapsed?"fd-sidebar-collapsed":""} ${dark?"fd-workspace-dark":""} ${location==="/dashboard"?"fd-workspace-overview":""}`}>
       <aside id="flowdocs-workspace-nav" className={`app-sidebar ${menuOpen ? "app-sidebar-open" : ""}`}>
-        <div className="sidebar-head"><div><FlowMark inverse/><div className="workspace-context"><span>ORGANIZATION WORKSPACE</span><button onClick={()=>navigate("/settings")}>Default workspace <ChevronDown size={12} /></button></div></div><button className="mobile-menu-close" aria-label="Close navigation" onClick={() => setMenuOpen(false)}><X size={18} /></button></div>
+        <div className="sidebar-head"><div><FlowMark inverse/><div className="workspace-context"><span title={workspace.data?.organizationName||undefined}>{workspace.data?.organizationName||"ORGANIZATION WORKSPACE"}</span><button onClick={()=>navigate("/settings")}><span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{workspace.data?.workspaceName??"Default workspace"}</span><ChevronDown size={12} /></button></div></div><button className="mobile-menu-close" aria-label="Close navigation" onClick={() => setMenuOpen(false)}><X size={18} /></button></div>
         <button className="new-document-button" title="New document" aria-label={createDocument.isPending ? "Creating document" : "New document"} disabled={createDocument.isPending} onClick={() => createDocument.mutate({ title: "Untitled Flowdocs agreement" })}><Plus size={17} /><span>{createDocument.isPending ? "Creating…" : "New document"}</span></button>
         <nav className="main-nav" aria-label="Main navigation">
           <span className="nav-label">WORKSPACE</span>
           {navItems.map(({ label, path, icon: Icon }) => (
-            <button key={path} title={label} aria-label={label} aria-current={location.startsWith(path) ? "page" : undefined} className={location.startsWith(path) ? "nav-item nav-item-active" : "nav-item"} onClick={() => navigate(path==="/upgrade"&&status.data?.active?"/settings":path)}>
+            <button key={path} title={label} aria-label={label} aria-current={location.startsWith(path) ? "page" : undefined} className={location.startsWith(path) ? "nav-item nav-item-active" : "nav-item"} onClick={() => navigate(path)}>
               <Icon size={17} /><span>{label}</span>
             </button>
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="fd-sidebar-plan"><div><Crown size={19}/><strong>{owner.data?"Owner workspace":status.isPending||owner.isPending?"Checking plan…":status.isError?"Plan unavailable":plan?.name??(status.data?.active?"Active subscription":"Free workspace")}</strong></div>{usage&&!owner.data?<><small>{usage.sent} of {usage.limit} documents used</small><div className="fd-sidebar-progress"><span style={{width:Math.min(100,usage.sent/usage.limit*100)+"%"}}/></div></>:<small>{owner.data?"Owner testing access":status.data?.active?"Subscription active":"Explore before subscribing"}</small>}<button onClick={()=>navigate(status.data?.active?"/settings":"/upgrade")}>{status.data?.active?"Manage plan":"View plans"}<ArrowRight size={15}/></button></div>
+          <div className="fd-sidebar-plan"><div><Crown size={19}/><strong>{owner.data?"Owner workspace":status.isPending||owner.isPending?"Checking plan…":status.isError?"Plan unavailable":plan?.name??(status.data?.active?"Active subscription":"Free workspace")}</strong></div>{usage&&!owner.data?<><small>{usage.sent} of {usage.limit} documents used</small><div className="fd-sidebar-progress"><span style={{width:Math.min(100,usage.sent/usage.limit*100)+"%"}}/></div></>:<small>{owner.data?"Owner testing access":status.data?.active?"Subscription active":"Explore before subscribing"}</small>}<button onClick={()=>navigate("/billing")}>{status.data?.active?"Manage plan":"View plans"}<ArrowRight size={15}/></button></div>
           <div className="fd-compact-utilities">
-            <button className="nav-item" title="Manage subscription" aria-label="Manage subscription" onClick={()=>navigate(status.data?.active?"/settings":"/upgrade")}><Crown size={19}/></button>
+            <button className="nav-item" title="Manage subscription" aria-label="Manage subscription" onClick={()=>navigate("/billing")}><Crown size={19}/></button>
             <button className="nav-item" title="Guides & resources" aria-label="Guides & resources" onClick={()=>navigate("/help")}><CircleHelp size={19}/></button>
           </div>
           <div className="help-box"><span>FLOWDOCS SUPPORT</span><button onClick={() => navigate("/help")}>Guides & resources <span>→</span></button></div>

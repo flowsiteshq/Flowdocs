@@ -10,7 +10,7 @@ const faqs = [
  ["Why can't I send my document?","Check that you've uploaded a PDF, added the required fields and recipients, assigned fields correctly, and have an active eligible subscription with remaining document allowance."],
  ["Why isn't Kai responding?","Check the request allowance displayed on the Kai page. If you've reached your limit, wait until the next calendar month or compare plans. If allowance remains, try again after the cooldown or contact support."],
  ["Can a recipient sign without buying a subscription?","An invited recipient can open their private signing link and complete the assigned fields without purchasing their own paid subscription."],
- ["How do I change or cancel my subscription?","Open Settings and select Manage billing when available. Review the available controls and effective dates; contact support if you cannot access the portal."]
+ ["How do I change or cancel my subscription?","Open Billing and select Manage subscription when available. Review the available controls and effective dates; contact support if you cannot access the portal."]
 ];
 export default function ResourcesPage(){
  const [query,setQuery]=useState("");

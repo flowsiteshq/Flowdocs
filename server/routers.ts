@@ -1,4 +1,5 @@
 import { kaiRouter } from "./kai";
+import { workspaceRouter, assertWorkspaceSendingAllowed } from "./workspace";
 import { z } from "zod";
 import { PLAN_IDS, type PlanId } from "../shared/plans";
 import { PDFDocument } from "pdf-lib";
@@ -44,6 +45,7 @@ const recipientInput = z.object({ name: z.string().min(1), email: z.string().ema
 export const appRouter = router({
   system: systemRouter,
   kai: kaiRouter,
+  workspace: workspaceRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {
@@ -78,6 +80,7 @@ export const appRouter = router({
     fields: protectedProcedure.input(documentId.extend({ fields: z.array(preparedField) })).mutation(({ ctx, input }) => saveDocumentFields(ctx.user.id, input.id, input.fields)),
     recipients: protectedProcedure.input(documentId.extend({ recipients: z.array(recipientInput).min(1) })).mutation(({ ctx, input }) => addRecipients(ctx.user.id, input.id, input.recipients)),
     send: protectedProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })), subscriptionSessionId: z.string().max(500).optional() })).mutation(async ({ ctx, input }) => {
+      await assertWorkspaceSendingAllowed(ctx.user.id);
       let planId: PlanId | undefined;
       if (!isOwnerTestAccount(ctx.user)) {
         const subscription = input.subscriptionSessionId
@@ -93,6 +96,7 @@ export const appRouter = router({
     }),
     void: protectedProcedure.input(documentId).mutation(({ ctx, input }) => updateDocumentStatus(ctx.user.id, input.id, "void", { actorName: "You", eventType: "voided", detail: "Document voided" })),
     resend: protectedProcedure.input(documentId).mutation(async ({ ctx, input }) => {
+      await assertWorkspaceSendingAllowed(ctx.user.id);
       const detail = await resendDocument(ctx.user.id, input.id);
       if (!detail) throw new Error("Document not found");
       const delivery = await deliverSignatureRequests(detail.document, detail.recipients);

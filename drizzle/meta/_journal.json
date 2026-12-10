@@ -78,6 +78,13 @@
       "when": 1796884478315,
       "tag": "0010_kai_document_credits",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1796899926765,
+      "tag": "0011_workspace_preferences",
+      "breakpoints": true
     }
   ]
 }

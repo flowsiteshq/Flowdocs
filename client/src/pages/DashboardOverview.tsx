@@ -23,7 +23,7 @@ export default function DashboardOverview(){
  const kai=trpc.kai.available.useQuery(undefined,{retry:false});
  const utils=trpc.useUtils();
  const create=trpc.documents.create.useMutation({onSuccess:doc=>{void utils.documents.list.invalidate();if(doc)navigate('/prepare/'+doc.id);},onError:()=>toast.error("Unable to create a draft. Please try again.")});
- const portal=trpc.subscriptions.portal.useMutation({onSuccess:({url})=>window.location.assign(url),onError:()=>toast.error("Unable to open billing portal.")});
+ 
  const resume=user?latestKaiResume(user.id):null;
  const stats=dashboardStats(documents.data??[]);
  const countsReady=documents.isSuccess;
@@ -67,7 +67,7 @@ export default function DashboardOverview(){
    <aside className="fd-dash-aside">
     <section className="fd-dash-card fd-plan-widget"><div className="fd-dash-card-head"><h2><Crown size={20}/>Your plan</h2>{subscription.data?.active&&!owner.data&&<span className="fd-active-tag">Active</span>}</div><h3>{planLabel}</h3><p>{owner.data?"Owner testing access":plan?plan.documents+" documents / month":subscription.data?.active?"Your subscription is active.":"Explore FlowDocs before subscribing."}</p>
      {usage&&!owner.data&&<><div className="fd-usage-bar"><span style={{width:Math.min(100,usage.sent/usage.limit*100)+"%"}}/></div><small>{usage.sent} of {usage.limit} documents sent this month</small></>}
-     <button className="fd-dash-outline-button" disabled={portal.isPending} onClick={()=>subscription.data?.active?portal.mutate():navigate("/upgrade")}>{subscription.data?.active?"Manage subscription":"View plans"}<ArrowRight size={15}/></button>
+     <button className="fd-dash-outline-button" onClick={()=>navigate("/billing")}>{subscription.data?.active?"Manage subscription":"View plans"}<ArrowRight size={15}/></button>
     </section>
     <section className="fd-dash-card fd-usage-widget"><div className="fd-dash-card-head"><h2><BarChart3 size={20}/>Usage</h2><small>This month · UTC</small></div>{[{label:"Documents created",value:countsReady?stats.createdThisMonth:"—",Icon:FileText},{label:"Documents sent",value:countsReady?stats.sentThisMonth:"—",Icon:PenLine},{label:"Recipient signatures",value:countsReady?stats.signedThisMonth:"—",Icon:CheckCircle2},{label:"AI document credits used",value:kai.isSuccess?kai.data.used:"—",Icon:Sparkles}].map(({label,value,Icon})=><div className="fd-usage-row" key={label}><Icon size={18}/><span>{label}</span><strong>{value}</strong></div>)}
      {kai.isSuccess&&<p className="fd-kai-limit">{kai.data.limit?Math.max(0,kai.data.limit-kai.data.used)+" "+(kai.data.tier==="free"?"free ":"")+"AI document credits remaining this month": "AI access requires an active plan."}</p>}
