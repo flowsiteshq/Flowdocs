@@ -2,18 +2,28 @@ import { useEffect,useRef,useState } from "react";
 import { ArrowLeft, Building2, ImagePlus, Palette, Save, Stamp, Trash2, ShieldCheck } from "lucide-react";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
-import { brandColors, defaultBrandKit, brandKitSchema, type BrandKit } from "../../../shared/brandKit";
+import { brandColors, brandBorders, brandStyles, curvedLetters, sealBorders, sealPath, sealYear, straightSealName, defaultBrandKit, brandKitSchema, type BrandKit } from "../../../shared/brandKit";
 import { toast } from "sonner";
 import "./brand-center.css";
 
 function Seal({kit}:{kit:BrandKit}){
-  const color=brandColors[kit.color];
-  return <div className={"fd-brand-seal "+kit.style} style={{color,borderColor:color}} aria-label="Decorative company seal preview">
-    <div className="fd-brand-seal-inner" style={{borderColor:color}}>
-      <span>COMPANY MARK</span><b>{kit.monogram.toUpperCase()||"CO"}</b><strong>{kit.companyName||"Your company"}</strong>
-    </div>
-  </div>
+  const color=brandColors[kit.color],name=kit.companyName||"Your company";
+  const curved=kit.style==="round"&&kit.curvedText;
+  const lines=straightSealName(name),nameSize=Math.min(11,34/Math.max(lines.length,1));
+  const letters=curved?[...curvedLetters(name),...curvedLetters(sealYear(kit),true)]:[];
+  const size=Math.min(kit.style==="stamp"?43:35,88/Math.max((kit.monogram||"CO").length*.75,1));
+  return <svg viewBox="0 0 200 200" className="fd-seal-art" role="img" aria-label="Decorative company seal preview" style={{color}}>
+    {sealBorders(kit).map((line,i)=><path key={i} d={sealPath(line)} fill="none" stroke="currentColor" strokeWidth={line.width}/>)}
+    {curved?letters.map((g,i)=><text key={i} x={g.x} y={g.y} transform={`rotate(${g.rotation} ${g.x} ${g.y})`} fontSize={g.size} fontWeight="700" textAnchor="middle" fill="currentColor">{g.char}</text>):<>
+      {lines.map((line,i)=><text key={i} x="100" y={34+i*(nameSize+1)} fontSize={Math.min(nameSize,120/Math.max(line.length*.75,1))} fontWeight="700" textAnchor="middle" fill="currentColor">{line}</text>)}
+      <text x="100" y="166" fontSize="10" fontWeight="700" textAnchor="middle" fill="currentColor">{sealYear(kit)}</text>
+    </>}
+    {kit.sealCenter==="logo"&&kit.logo?<image href={kit.logo} x="65" y="69" width="70" height="62" preserveAspectRatio="xMidYMid meet"/>:<text x="100" y={100+size*.34} fontSize={size} fontWeight="700" fontFamily={kit.style==="stamp"?"Arial, sans-serif":"Georgia, serif"} fill="currentColor" textAnchor="middle">{kit.monogram.toUpperCase()||"CO"}</text>}
+    {kit.establishedYear&&<text x="100" y="137" fontSize="7" fontWeight="700" textAnchor="middle" fill="currentColor">COMPANY MARK</text>}
+  </svg>
 }
+const styleLabels={round:"Classic round",square:"Modern square",stamp:"East Asian–inspired stamp"};
+const borderLabels={double:"Double ring",single:"Single line",braided:"Braided rope",scalloped:"Scalloped"};
 export default function BrandCenter(){
   const query=trpc.brandKit.get.useQuery();
   const utils=trpc.useUtils();
@@ -45,13 +55,17 @@ export default function BrandCenter(){
       <section className="fd-brand-card"><h2><Building2 size={20}/> Company logo</h2><p>Upload your own business logo. Transparent PNG works best.</p>
         <div className="fd-brand-upload">{kit.logo?<img src={kit.logo} alt="Your company logo"/>:<ImagePlus size={38}/>}<div><strong>{kit.logo?"Logo ready":"Upload a logo"}</strong><small>PNG or JPG · 500 KB max · 1600 × 1600 px</small></div><button onClick={()=>file.current?.click()}>{kit.logo?"Replace":"Choose file"}</button></div>
         <input ref={file} type="file" accept="image/png,image/jpeg" hidden onChange={e=>{const f=e.target.files?.[0];if(f)void upload(f)}}/>
-        {kit.logo&&<button className="fd-brand-remove" onClick={()=>setKit(k=>({...k,logo:null,showLogo:false}))}><Trash2 size={15}/> Remove logo</button>}
+        {kit.logo&&<button className="fd-brand-remove" onClick={()=>setKit(k=>({...k,logo:null,showLogo:false,sealCenter:"monogram"}))}><Trash2 size={15}/> Remove logo</button>}
         <label className="fd-brand-toggle"><input type="checkbox" checked={kit.showLogo} disabled={!kit.logo} onChange={e=>change("showLogo",e.target.checked)}/> Include logo in new generated PDFs</label>
       </section>
       <section className="fd-brand-card"><h2><Stamp size={20}/> Design your company seal</h2><p>Make an original decorative mark using your company name, initials, shape and ink color.</p>
         <label>Company name<input value={kit.companyName} maxLength={60} onChange={e=>change("companyName",e.target.value)} placeholder="Your company name"/></label>
-        <label>Monogram or initials<input value={kit.monogram} maxLength={4} onChange={e=>change("monogram",e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,""))} placeholder="CO"/></label>
-        <div className="fd-brand-label">Shape</div><div className="fd-brand-options">{(["round","square"] as const).map(shape=><button key={shape} aria-pressed={kit.style===shape} onClick={()=>change("style",shape)}><span className={"fd-brand-shape "+shape}/>{shape==="round"?"Round classic":"Square modern"}</button>)}</div>
+        <label>Established year <input value={kit.establishedYear} inputMode="numeric" maxLength={4} onChange={e=>change("establishedYear",e.target.value.replace(/[^0-9]/g,""))} placeholder="e.g. 2026 (optional)"/></label>
+        <div className="fd-brand-label">Center design</div><div className="fd-brand-options"><button aria-pressed={kit.sealCenter==="monogram"} onClick={()=>change("sealCenter","monogram")}>Monogram</button><button disabled={!kit.logo} aria-pressed={kit.sealCenter==="logo"} onClick={()=>change("sealCenter","logo")}>Company logo</button></div>{!kit.logo&&<small>Upload a company logo above to use it in the center.</small>}
+        {kit.sealCenter==="monogram"&&<label>Monogram or initials<input value={kit.monogram} maxLength={4} onChange={e=>change("monogram",e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,""))} placeholder="CO"/></label>}
+        <div className="fd-brand-label">Seal style</div><div className="fd-brand-options fd-seal-style-options">{brandStyles.map(style=><button key={style} aria-pressed={kit.style===style} onClick={()=>setKit(k=>({...k,style,...(style==="stamp"?{color:"red" as const,curvedText:false}:style==="round"?{curvedText:true}:{curvedText:false})}))}><Seal kit={{...kit,style,curvedText:style==="round",color:style==="stamp"?"red":kit.color}}/><span>{styleLabels[style]}</span></button>)}</div>
+        {kit.style==="round"&&<label className="fd-brand-toggle"><input type="checkbox" checked={kit.curvedText} onChange={e=>change("curvedText",e.target.checked)}/> Curved circular lettering</label>}
+        <div className="fd-brand-label">Border design</div><div className="fd-brand-options fd-seal-border-options">{brandBorders.map(border=><button key={border} aria-pressed={kit.border===border} onClick={()=>change("border",border)}><svg viewBox="0 0 200 200" className="fd-seal-border-icon" aria-hidden="true">{sealBorders({style:kit.style,border}).map((line,i)=><path key={i} d={sealPath(line)} fill="none" stroke="currentColor" strokeWidth={line.width*1.6}/>)}</svg>{borderLabels[border]}</button>)}</div>
         <div className="fd-brand-label"><Palette size={15}/> Ink color</div><div className="fd-brand-colors">{Object.entries(brandColors).map(([key,value])=><button key={key} title={key} aria-label={key+" ink"} aria-pressed={kit.color===key} style={{background:value}} onClick={()=>change("color",key as BrandKit["color"])}/>)}</div>
         <label className="fd-brand-toggle"><input type="checkbox" checked={kit.showSeal} onChange={e=>change("showSeal",e.target.checked)}/> Include decorative seal in new generated PDFs</label>
       </section>

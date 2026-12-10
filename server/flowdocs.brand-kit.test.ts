@@ -36,3 +36,32 @@ describe("workspace brand kit",()=>{
     expect(mocks.values).toHaveBeenCalledWith({userId:21,...kit});
   });
 });
+
+import { sealBorders, curvedLetters, sealPath } from "../shared/brandKit";
+describe("seal design collection",()=>{
+  it("preserves compatibility with existing saved branding options",()=>{
+    const legacy={companyName:"Example",monogram:"EX",color:"navy",style:"round",showLogo:false,showSeal:true,logo:null};
+    expect(brandKitSchema.parse(legacy)).toMatchObject({border:"double",curvedText:false,sealCenter:"monogram",establishedYear:""});
+  });
+  it("validates a real established year and requires a logo for logo center",()=>{
+    expect(brandKitSchema.safeParse({...defaultBrandKit,establishedYear:"2099"}).success).toBe(false);
+    expect(brandKitSchema.safeParse({...defaultBrandKit,establishedYear:"2017"}).success).toBe(true);
+    expect(brandKitSchema.safeParse({...defaultBrandKit,sealCenter:"logo"}).success).toBe(false);
+  });
+  it("creates distinct vector paths with bounded coordinates and circular letters",()=>{
+    const simple=sealBorders({style:"round",border:"single"});
+    const braided=sealBorders({style:"round",border:"braided"});
+    expect(braided.length).toBeGreaterThan(simple.length);
+    expect(sealPath(braided[0])).toMatch(/^M.* Z$/);
+    expect(curvedLetters("EXAMPLE").every(g=>g.x>=0&&g.x<=200&&g.y>=0&&g.y<=200)).toBe(true);
+  });
+  it("renders braided round logo and red stamp variants in a real PDF",async()=>{
+    for(const kit of [
+      {...defaultBrandKit,companyName:"Example Studio",establishedYear:"2017",sealCenter:"logo" as const,logo,showSeal:true,border:"braided" as const},
+      {...defaultBrandKit,companyName:"Example Studio",monogram:"ES",establishedYear:"2017",style:"stamp" as const,color:"red" as const,showSeal:true,border:"scalloped" as const}
+    ]){
+      const result=await buildStudioPdf("Proposal","Sample terms",kit);
+      expect((await PDFDocument.load(result.bytes)).getPageCount()).toBe(1);
+    }
+  });
+});

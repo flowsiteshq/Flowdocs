@@ -120,6 +120,13 @@
       "when": 1796932797288,
       "tag": "0016_brand_kit",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1796933643508,
+      "tag": "0017_seal_design_options",
+      "breakpoints": true
     }
   ]
 }
