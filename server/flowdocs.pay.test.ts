@@ -2,7 +2,7 @@ import { describe,expect,it } from "vitest";
 import type Stripe from "stripe";
 import { payConfigured,payPilot,directCheckoutParams,checkoutMatches } from "./payStripe";
 import { nextPayStatus } from "./payWebhook";
-import { parseMoney,payItemsSchema,paymentTotal,proposalBody } from "../shared/pay";
+import { parseMoney,payItemsSchema,paymentTotal,proposalBody,parsePayReturnContext,paymentReturnState } from "../shared/pay";
 describe("FlowDocs Pay sandbox guard",()=>{
   const config={FLOWDOCS_PAY_ENABLED:"true",FLOWDOCS_PAY_MODE:"test",FLOWDOCS_PAY_STRIPE_KEY:"rk_test_fixture",FLOWDOCS_PAY_WEBHOOK_SECRET:"whsec_fixture",FLOWDOCS_PUBLIC_URL:"https://example.com",FLOWDOCS_PAY_PILOT_USER_IDS:"12, 34"};
   it("fails closed unless a separate sandbox key, webhook, mode and explicit flag exist",()=>{
@@ -33,6 +33,7 @@ describe("itemized proposals",()=>{
     expect(params.payment_intent_data).not.toHaveProperty("application_fee_amount");
     expect(params).not.toHaveProperty("payment_method_types");
     expect(params.success_url).not.toContain("token");
+    expect(params.success_url).toContain("{CHECKOUT_SESSION_ID}");
   });
 });
 describe("webhook payment reconciliation",()=>{
@@ -53,5 +54,28 @@ describe("webhook payment reconciliation",()=>{
     expect(nextPayStatus("paid","checkout.session.expired","unpaid")).toBe("paid");
     expect(nextPayStatus("disputed","checkout.session.completed","paid")).toBe("disputed");
     expect(nextPayStatus("failed","checkout.session.completed","unpaid")).toBe("failed");
+  });
+});
+
+describe("checkout return screen",()=>{
+  const now=1_700_000_000_000,context={token:"a".repeat(32),sessionId:"cs_test_fixture",createdAt:now};
+  it("only restores a submitted checkout with matching, current browser context",()=>{
+    expect(parsePayReturnContext(JSON.stringify(context),"submitted",context.sessionId,now)).toEqual(context);
+    expect(parsePayReturnContext(JSON.stringify(context),"submitted","cs_test_other",now)).toBeNull();
+    expect(parsePayReturnContext(JSON.stringify(context),"submitted",null,now)).toBeNull();
+    expect(parsePayReturnContext(JSON.stringify(context),"cancelled",null,now)).toEqual(context);
+    expect(parsePayReturnContext(JSON.stringify(context),null,null,now)).toBeNull();
+    expect(parsePayReturnContext(JSON.stringify(context),"submitted",context.sessionId,now+86400001)).toBeNull();
+    expect(parsePayReturnContext(JSON.stringify({...context,token:"https://bad.example/"}),"submitted",context.sessionId,now)).toBeNull();
+  });
+  it("never treats a redirect alone as payment confirmation",()=>{
+    expect(paymentReturnState(undefined,"submitted")).toBe("pending");
+    expect(paymentReturnState("unpaid","submitted")).toBe("pending");
+    expect(paymentReturnState("processing","submitted")).toBe("pending");
+    expect(paymentReturnState("paid","submitted")).toBe("confirmed");
+    expect(paymentReturnState("paid","cancelled")).toBe("confirmed");
+    expect(paymentReturnState("unpaid","cancelled")).toBe("cancelled");
+    expect(paymentReturnState("refunded","submitted")).toBe("review");
+    expect(paymentReturnState("failed","submitted")).toBe("failed");
   });
 });

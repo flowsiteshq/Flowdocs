@@ -1,9 +1,10 @@
 import {useEffect,useState} from "react";
 import {Link,useLocation} from "wouter";
-import {ArrowRight,CheckCircle2,CreditCard,FileText,LockKeyhole,Plus,Receipt,ShieldCheck,Trash2,Wallet} from "lucide-react";
+import {ArrowRight,CheckCircle2,CircleAlert,Clock3,CreditCard,FileText,LockKeyhole,Plus,Receipt,RefreshCw,ShieldCheck,Trash2,Wallet} from "lucide-react";
 import {trpc} from "@/lib/trpc";
-import {money,parseMoney,payItemsSchema,paymentTotal,type PayItem} from "../../../shared/pay";
+import {money,parseMoney,payItemsSchema,paymentTotal,PAY_RETURN_CACHE_KEY,parsePayReturnContext,paymentReturnState,type PayItem} from "../../../shared/pay";
 import {toast} from "sonner";
+import {FlowBrand} from "@/components/FlowBrand";
 import "./flowdocs-pay.css";
 
 type Row={description:string;quantity:string;price:string};
@@ -72,11 +73,39 @@ export function DocumentPaymentTerms({id,documentStatus}:{id:number;documentStat
 
 export function SignerPayment({token,signed}:{token:string;signed:boolean}){
   const status=trpc.pay.signerStatus.useQuery({token},{enabled:!!token,retry:false,refetchInterval:15000});
-  const checkout=trpc.pay.checkout.useMutation({onSuccess:({url})=>window.location.assign(url),onError:e=>toast.error(e.message)});
+  const checkout=trpc.pay.checkout.useMutation({onSuccess:({url,sessionId})=>{
+    try{sessionStorage.setItem(PAY_RETURN_CACHE_KEY,JSON.stringify({token,sessionId,createdAt:Date.now()}))}catch{/* Storage can be disabled; original signing link remains the fallback. */}
+    window.location.assign(url);
+  },onError:e=>toast.error(e.message)});
   if(!status.data)return null;
   const p=status.data;
   return <section className="fd-pay-card fd-pay-signer"><div className="fd-pay-section-title"><CreditCard size={22}/><div><h2>Payment request</h2><p>Sandbox only · no real money</p></div></div><Status enabled={true} status={p.status}/>{p.items.map((i,n)=><div className="fd-pay-signer-line" key={n}><span>{i.description} × {i.quantity}</span><strong>{money(i.unitAmount*i.quantity)}</strong></div>)}<div className="fd-pay-total"><span>Total</span><strong>{money(p.amount)}</strong></div>{p.status==="paid"?<p><CheckCircle2 size={17}/> Test payment confirmed by Stripe.</p>:p.status==="processing"?<p>Payment verification is pending. Do not pay again.</p>:!signed||!p.available?<p>Checkout becomes available after signing is complete and the test merchant is ready.</p>:["unpaid","failed"].includes(p.status)?<button className="fd-pay-primary" disabled={checkout.isPending} onClick={()=>checkout.mutate({token})}>{checkout.isPending?"Opening checkout…":"Open secure test checkout"} <ArrowRight size={16}/></button>:<p>Contact the sender if you have a question about this payment.</p>}</section>;
 }
 export function PaymentReturn(){
-  return <div className="workflow-empty"><CreditCard size={30}/><h1>Return to your agreement</h1><p>Payment is not confirmed by this page. Open your original signing link to check the verified test payment status. If you already submitted payment, do not pay again.</p><Link href="/">Return to FlowDocs</Link></div>;
+  const [startedAt]=useState(()=>Date.now());
+  const [result]=useState(()=>new URLSearchParams(window.location.search).get("result"));
+  const [context]=useState(()=>{
+    try{return parsePayReturnContext(sessionStorage.getItem(PAY_RETURN_CACHE_KEY),result,new URLSearchParams(window.location.search).get("session_id"))}catch{return null}
+  });
+  const status=trpc.pay.signerStatus.useQuery({token:context?.token??""},{enabled:!!context,retry:false,refetchInterval:query=>{
+    const p=query.state.data;
+    return context&&result==="submitted"&&Date.now()-startedAt<60000&&(!p||p.status==="unpaid"||p.status==="processing")?3000:false;
+  }});
+  const payment=!status.isError?status.data:undefined;
+  const state=paymentReturnState(payment?.status,result);
+  const confirmed=state==="confirmed";
+  const title=confirmed?"Thank you! Payment confirmed.":state==="cancelled"?"You're back from checkout.":state==="failed"?"Your payment wasn't completed.":state==="review"?"Payment status updated.":"Thank you! Let's check your payment.";
+  const body=confirmed?"Your test payment has been verified by Stripe. Your signed agreement is available whenever you need it.":state==="cancelled"?"You left the checkout page. Check your agreement for the latest payment status before trying again.":state==="failed"?"Stripe reported that the payment was unsuccessful. Open your agreement to review the next steps.":state==="review"?"The payment record has changed. Review the agreement or contact the sender if you have questions.":"We’re waiting for Stripe’s confirmation. If you already submitted your payment, there’s no need to pay again.";
+  const Icon=confirmed?CheckCircle2:state==="pending"?Clock3:state==="failed"||state==="review"?CircleAlert:CreditCard;
+  return <main className="fd-pay-return"><header className="fd-pay-return-header"><FlowBrand/><span><ShieldCheck size={16}/> Secure payment</span></header><section className="fd-pay-return-card" aria-labelledby="fd-pay-return-title">
+    <div className={"fd-pay-return-icon "+state}><Icon size={34} strokeWidth={2}/></div>
+    <span className="fd-pay-return-kicker">FLOWDOCS PAY · SANDBOX</span>
+    <h1 id="fd-pay-return-title">{title}</h1><p className="fd-pay-return-copy" role="status">{body}</p>
+    {payment&&<div className="fd-pay-return-summary"><div><span>Agreement payment</span><strong>{money(payment.amount)}</strong></div><Status enabled={payment.enabled} status={payment.status}/></div>}
+    {!confirmed&&state==="pending"&&<div className="fd-pay-return-info"><Clock3 size={19}/><div><strong>{context?"Verification in progress":"Check the latest status"}</strong><p>{context?"This page checks for confirmation automatically for a short time. You can also refresh the status below.":"Open the original signing link from your email to check your verified payment status. This page cannot confirm a payment by itself."}</p></div></div>}
+    {state==="cancelled"&&!context&&<p className="fd-pay-return-copy">Open the original signing link from your email to revisit your agreement.</p>}
+    <div className="fd-pay-return-actions">{context?<Link href={"/sign/"+encodeURIComponent(context.token)} className="fd-pay-return-primary"><FileText size={18}/> View your agreement <ArrowRight size={17}/></Link>:<Link href="/" className="fd-pay-return-primary">Visit FlowDocs <ArrowRight size={17}/></Link>}
+    {context&&!confirmed&&<button className="fd-pay-return-secondary" type="button" disabled={status.isFetching} onClick={()=>void status.refetch()}><RefreshCw size={16} className={status.isFetching?"fd-pay-return-spin":""}/>{status.isFetching?"Checking…":"Refresh payment status"}</button>}</div>
+    <p className="fd-pay-return-foot"><LockKeyhole size={15}/> Test mode. No real money was charged by this sandbox checkout.</p>
+  </section><footer className="fd-pay-return-footer">Powered by FlowDocs <span>·</span> <Link href="/support">Need help?</Link></footer></main>;
 }

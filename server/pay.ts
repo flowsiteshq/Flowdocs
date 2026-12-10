@@ -133,7 +133,7 @@ export const payRouter=router({
         const existing=await stripe.checkout.sessions.retrieve(row.checkoutSessionId,{},opts);
         if(!checkoutMatches(existing,row))throw new Error("Payment session requires review.");
         if(existing.payment_status==="paid")throw new Error("Payment is being verified. Do not pay again.");
-        if(existing.status==="open"&&existing.url)return {url:existing.url};
+        if(existing.status==="open"&&existing.url)return {url:existing.url,sessionId:existing.id};
         if(existing.status!=="expired"&&row.status!=="failed")throw new Error("Payment is being verified. Do not pay again.");
       }
       const items=payItemsSchema.parse(row.items);if(paymentTotal(items)!==row.amount||row.amount<50)throw new Error("Payment amount is invalid.");
@@ -141,7 +141,7 @@ export const payRouter=router({
       const session=await stripe.checkout.sessions.create(directCheckoutParams({documentId,amount:row.amount,items,payerEmail:row.payerEmail,origin:payOrigin()}),{...opts,idempotencyKey:"flowdocs-pay-sandbox-"+documentId+"-"+attempt});
       if(session.livemode||!session.url)throw new Error("Sandbox checkout unavailable.");
       await tx.update(payRequests).set({checkoutSessionId:session.id,checkoutAttempt:attempt,status:"unpaid",paymentIntentId:typeof session.payment_intent==="string"?session.payment_intent:null}).where(eq(payRequests.documentId,documentId));
-      return {url:session.url};
+      return {url:session.url,sessionId:session.id};
     });
   }),
 });
