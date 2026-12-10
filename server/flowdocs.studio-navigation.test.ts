@@ -14,6 +14,7 @@ describe("workspace design studios",()=>{
     expect(studio).toContain("typedSignatureImage");
     expect(studio).toContain("signatureImage(strokes.current,true");
     expect(studio).toContain("Download signature image");
+    expect(studio).toContain("URL.createObjectURL(new Blob");
     expect(studio).not.toContain("trpc.signing");
     expect(studio).not.toContain("localStorage");
   });

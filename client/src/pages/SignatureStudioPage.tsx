@@ -40,6 +40,16 @@ export default function SignatureStudioPage(){
     finally{if(version===revision.current)setReading(false);if(file.current)file.current.value=""}
   };
   const preview=method==="type"?typed:method==="draw"?(adopted==="refined"?refined:original):upload?.url??"";
+  const [downloadUrl,setDownloadUrl]=useState("");
+  useEffect(()=>{
+    if(!preview){setDownloadUrl("");return}
+    const [header,data]=preview.split(",");
+    const mime=header.includes("image/jpeg")?"image/jpeg":"image/png";
+    const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+    const url=URL.createObjectURL(new Blob([bytes],{type:mime}));
+    setDownloadUrl(url);
+    return()=>URL.revokeObjectURL(url);
+  },[preview]);
   const methodOptions=[{id:"type" as const,label:"Type",description:"Choose a signature style",Icon:Type},{id:"draw" as const,label:"Draw",description:"Use your mouse or finger",Icon:PenLine},{id:"upload" as const,label:"Upload",description:"Use your own signature image",Icon:ImageUp}];
   return <div className="fd-signature-workspace">
     <header className="fd-sig-hero"><div><span>FLOWDOCS SIGNATURE STUDIO</span><h1>Your signature, your style.</h1><p>Design a personal signature to use when you choose to sign an agreement.</p></div><FileSignature size={46} aria-hidden="true"/></header>
@@ -60,7 +70,7 @@ export default function SignatureStudioPage(){
       </section>
       <aside className="fd-sig-card fd-sig-preview-card"><h2>Signature preview</h2><p>Review the exact image before downloading.</p><div className="fd-sig-preview">{preview?<img src={preview} alt="Your signature preview"/>:<span>Your signature will appear here</span>}</div>
         <div className="fd-sig-paper"><small>SIGNATURE PLACEMENT PREVIEW</small><div className="fd-sig-paper-lines"><i/><i/><i/></div><div className="fd-sig-paper-mark">{preview&&<img src={preview} alt="Signature displayed on a sample signature line"/>}</div><b>Your signature</b></div>
-        {preview?<a href={preview} download={"flowdocs-signature."+(method==="upload"?upload?.extension:"png")} className="fd-sig-download"><Download size={18}/> Download signature image</a>:<button className="fd-sig-download" disabled><Download size={18}/> Download signature image</button>}
+        {downloadUrl&&preview?<a href={downloadUrl} download={"flowdocs-signature."+(method==="upload"?upload?.extension:"png")} className="fd-sig-download"><Download size={18}/> Download signature image</a>:<button className="fd-sig-download" disabled><Download size={18}/> Download signature image</button>}
         <div className="fd-sig-privacy"><ShieldCheck size={20}/><div><strong>Private by design</strong><p>This studio does not sign or send an agreement. Your design stays in this page until you download it. To use it, upload the downloaded image when signing a document and approve the signature there.</p></div></div>
         <Link href="/settings/branding" className="fd-sig-brand-link">Design your company seal</Link>
       </aside>
