@@ -5,7 +5,7 @@ import { trpc } from "@/lib/trpc";
 import { FLOWDOCS_PLANS } from "../../../shared/plans";
 import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { ArrowRight, BookOpenText, CheckCircle2, CircleHelp, FileCheck2, Landmark, LockKeyhole, Settings2, ShieldCheck, Workflow } from "lucide-react";
+import { ArrowRight, CheckCircle2, CircleHelp, FileCheck2, Landmark, LockKeyhole, Settings2, ShieldCheck, Workflow } from "lucide-react";
 import { useLocation } from "wouter";
 import NotificationsInbox from "./NotificationsInbox";
 import "./subject-pages.css";
@@ -44,10 +44,7 @@ export function SecurityPage() {
   </main><MarketingFooter/></div>;
 }
 
-export function ResourcesPage() {
-  const [, setLocation] = useLocation();
-  return <div className="subject-page public-subject-page"><PublicNav /><main className="subject-public-main"><section className="subject-hero"><div><p className="eyebrow">FLOWDOCS RESOURCES</p><h1>Guidance for every document workflow.</h1><p>Use practical guides to prepare, send, and manage documents with a clear record at every stage.</p><Button className="flow-button flow-button-dark" onClick={() => setLocation("/start")}>Begin with a document brief <ArrowRight size={15} /></Button></div><div className="subject-hero-stamp"><BookOpenText size={32} /><span>FLOWDOCS</span><strong>RESOURCES</strong></div></section><section className="subject-checklist"><p className="eyebrow">WHAT THIS COVERS</p><article><span>01</span><CheckCircle2 size={18} /><strong>Starting your first document</strong></article><article><span>02</span><CheckCircle2 size={18} /><strong>Preparing and assigning fields</strong></article><article><span>03</span><CheckCircle2 size={18} /><strong>Managing subscriptions and support</strong></article></section></main><PublicFooter /></div>;
-}
+export { default as ResourcesPage } from "./ResourcesPage";
 
 export function SettingsPage() {
   const [, setLocation] = useLocation();
