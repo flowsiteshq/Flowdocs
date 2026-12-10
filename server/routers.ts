@@ -32,7 +32,7 @@ import {
   updateDocumentStatus,
 } from "./db";
 import { storagePut } from "./storage";
-import { createFlowdocsCheckout, publicBillingEnabled, checkoutConfigured } from "./stripe";
+import { createFlowdocsCheckout, publicBillingEnabled, checkoutConfigured, billingFailureDetails } from "./stripe";
 import { deliverSignatureRequests } from "./email";
 import { isOwnerTestAccount } from "./ownerTest";
 import { accountSubscriptionStatus, rememberSubscription, accountBillingPortal } from "./subscriptions";
@@ -116,13 +116,13 @@ export const appRouter = router({
       if (!publicBillingEnabled() && !(isOwnerTestAccount(ctx.user) && checkoutConfigured())) throw new Error("Public subscriptions are not yet open");
       const current = await accountSubscriptionStatus(ctx.user.id);
       if (current.active) throw new Error("You already have an active subscription");
-      return createFlowdocsCheckout({ userId: ctx.user.id, email: ctx.user.email, name: ctx.user.name, origin: ctx.req.headers.origin, documentId: input.documentId, planId: input.planId });
+      try { return await createFlowdocsCheckout({ userId: ctx.user.id, email: ctx.user.email, name: ctx.user.name, origin: ctx.req.headers.origin, documentId: input.documentId, planId: input.planId }); } catch (error) { console.error("[Stripe] Checkout failed", billingFailureDetails(error)); throw new Error("Checkout is temporarily unavailable. Please contact support before retrying."); }
     }),
     ownerTest: protectedProcedure.query(({ ctx }) => isOwnerTestAccount(ctx.user)),
     status: protectedProcedure.query(({ ctx }) => accountSubscriptionStatus(ctx.user.id)),
     billingEnabled: publicProcedure.query(({ctx}) => publicBillingEnabled() || (!!ctx.user && isOwnerTestAccount(ctx.user) && checkoutConfigured())),
     portal: protectedProcedure.mutation(({ ctx }) => accountBillingPortal(ctx.user.id, ctx.req.headers.origin)),
-    session: protectedProcedure.input(z.object({ sessionId: z.string().min(8) })).query(({ ctx, input }) => rememberSubscription(ctx.user.id, input.sessionId)),
+    session: protectedProcedure.input(z.object({ sessionId: z.string().min(8) })).query(async ({ ctx, input }) => { try { return await rememberSubscription(ctx.user.id, input.sessionId); } catch (error) { console.error("[Stripe] Subscription verification failed", billingFailureDetails(error)); throw new Error("Subscription verification is temporarily unavailable. Do not pay again."); } }),
   }),
   signing: router({
     get: publicProcedure.input(z.object({ token: z.string().min(16).max(64) })).query(async ({ input }) => {

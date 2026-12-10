@@ -113,6 +113,15 @@ async function subscriptionIdsForPayment(stripe:Stripe, paymentIntent:string|nul
   }
   return Array.from(ids);
 }
+// Log only bounded diagnostic categories; Stripe errors can contain sensitive request details.
+export function billingFailureDetails(error: unknown) {
+  const e = error as { type?: unknown; code?: unknown; statusCode?: unknown; message?: unknown; cause?: { code?: unknown } };
+  const known = ["plan_read", "checkout_session_read", "checkout_session_write", "subscription_read", "invoice_read", "charge_read", "customer_read", "product_read", "customer_portal_session_write"];
+  const message = typeof e?.message === "string" ? e.message : "";
+  const safe = (value: unknown) => typeof value === "string" && /^[A-Za-z0-9_]{1,80}$/.test(value) ? value : undefined;
+  return { type: safe(e?.type), code: safe(e?.code) ?? safe(e?.cause?.code), status: typeof e?.statusCode === "number" ? e.statusCode : undefined, missingPermission: known.find(permission => message.includes(permission)) };
+}
+
 export function registerStripeWebhook(app: Express) {
   app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), async (req: Request, res: Response) => {
     let event:Stripe.Event;
@@ -159,9 +168,9 @@ export function registerStripeWebhook(app: Express) {
       }
       for(const subscriptionId of subscriptionIds)await recordBillingEvent(event.id,event.type,subscriptionId,event.created,needsReview);
       return res.json({received:true});
-    } catch {
+    } catch (error) {
       // Verified event processing failed; request retry, never log sensitive payloads.
-      console.error("[Stripe] Event processing failed",{id:event.id,type:event.type});
+      console.error("[Stripe] Event processing failed",{id:event.id,eventType:event.type,...billingFailureDetails(error)});
       return res.status(500).json({error:"Event processing failed"});
     }
   });
