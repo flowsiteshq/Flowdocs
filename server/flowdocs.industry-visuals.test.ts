@@ -5,9 +5,9 @@ import { marketingPages,publicMarketingPaths } from "../shared/marketingLibrary"
 import { editorialArticles } from "../shared/marketingArticles";
 import { renderMarketingPage,renderEditorialArticle } from "./marketingLibrary";
 describe("People-first public marketing visuals",()=>{
- it("uses six distinct local optimized images with public industry destinations",()=>{
-  expect(industryVisuals).toHaveLength(6);
-  expect(new Set(industryVisuals.map(v=>v.image)).size).toBe(6);
+ it("uses seven distinct local optimized images with public industry destinations",()=>{
+  expect(industryVisuals).toHaveLength(7);
+  expect(new Set(industryVisuals.map(v=>v.image)).size).toBe(7);
   for(const v of industryVisuals){
    expect(publicMarketingPaths).toContain(v.href);
    expect(v.alt).toContain("Illustration");
@@ -16,7 +16,7 @@ describe("People-first public marketing visuals",()=>{
    expect(readFileSync(path).subarray(8,12).toString()).toBe("WEBP");
   }
  });
- it("puts a relevant image on each industry page and exposes a six-card hub",()=>{
+ it("puts a relevant image on each industry page and exposes a seven-card hub",()=>{
   for(const v of industryVisuals){
    const p=marketingPages.find(p=>p.path===v.href)!;
    expect(marketingVisual(p.path,p.group)?.id).toBe(v.id);

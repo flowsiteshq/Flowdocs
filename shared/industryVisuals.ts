@@ -2,6 +2,7 @@
 export type IndustryVisual = { id:string; title:string; image:string; alt:string; description:string; href:string; useCase:string };
 const visual=(id:string,title:string,alt:string,description:string,href:string,useCase:string):IndustryVisual=>({id,title,image:"/industry-images/"+id+".webp",alt,description,href,useCase});
 export const industryVisuals = [
+ visual("fitness-wellness","Fitness & wellness","Illustration of a cheerful fitness studio owner reviewing a membership enrollment with a client in a boutique yoga studio","Prepare membership enrollments, personal training agreements and studio policies. Give new clients a clear, professional signing experience.","/solutions/industries/fitness-wellness","Membership enrollment & training agreements"),
  visual("financial-services","Financial services","Illustration of a financial-services professional and a customer reviewing a tablet together","Keep routine client agreements, administrative documents and approval records organized.","/solutions/industries/financial-services","Client agreements & administrative records"),
  visual("real-estate","Real estate","Illustration of a real estate professional and a couple reviewing property documents","Make approved property-related agreements and acknowledgments easier to prepare and review.","/solutions/industries/real-estate","Property documents & acknowledgments"),
  visual("insurance","Insurance","Illustration of an insurance advisor and a customer reviewing paperwork","Prepare approved administrative documents and track the completion of routine signature requests.","/solutions/industries/insurance","Routine acknowledgments & agreements"),
@@ -15,6 +16,7 @@ export function marketingVisual(path:string,group:string):IndustryVisual|undefin
   if(path.startsWith("/tools/")||path==="/accessibility"||group==="Support")return undefined;
   const direct=industryVisuals.find(v=>path===v.href);
   if(direct)return direct;
+  if(path.includes("fitness-wellness")||path.includes("membership"))return getIndustryVisual("fitness-wellness");
   if(path.includes("real-estate"))return getIndustryVisual("real-estate");
   if(path.includes("insurance"))return getIndustryVisual("insurance");
   if(path.includes("financial")||path.includes("verification"))return getIndustryVisual("financial-services");
@@ -26,6 +28,7 @@ export function marketingVisual(path:string,group:string):IndustryVisual|undefin
 }
 export function editorialVisual(category:string,links:[string,string][]):IndustryVisual{
   const key=category.toLowerCase();
+  if(key.includes("fitness")||key.includes("wellness"))return getIndustryVisual("fitness-wellness")!;
   if(key.includes("financial"))return getIndustryVisual("financial-services")!;
   if(key.includes("insurance"))return getIndustryVisual("insurance")!;
   if(key.includes("real estate"))return getIndustryVisual("real-estate")!;
