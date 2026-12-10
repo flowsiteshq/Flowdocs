@@ -3,10 +3,12 @@ import { Link, useLocation, useSearch } from "wouter";
 import { ArrowRight, BookOpen, FilePenLine, FileText, Heading2, List, Save, Upload, Sparkles, Eye, Download, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { STUDIO_TEMPLATES } from "../../../shared/studioTemplates";
+import { studioTemplateFields, templateReplacementNeedsConfirmation } from "../../../shared/studioEditorState";
 import { importWordText } from "@/lib/importWord";
 import { toast } from "sonner";
 import "./document-studio.css";
 import * as Dialog from "@radix-ui/react-dialog";
+type StudioTemplate = typeof STUDIO_TEMPLATES[number];
 const PdfPreview = lazy(() => import("./DocumentViewerPage").then(m => ({default:m.PdfViewer})));
 
 export default function DocumentStudio(){
@@ -21,6 +23,9 @@ function Editor({search}:{search:string}){
   const detail=trpc.studio.detail.useQuery({id:draftId??1},{enabled:!!draftId,retry:false});
   const kai=trpc.kai.workflow.useQuery({workflowId:validWorkflow?workflow:"00000000-0000-4000-8000-000000000000"},{enabled:validWorkflow,retry:false});
   const [title,setTitle]=useState(selected.id==="blank"?"":selected.title),[body,setBody]=useState<string>(selected.body);
+  const [templateBaseline,setTemplateBaseline]=useState(()=>studioTemplateFields(selected));
+  const [pendingTemplate,setPendingTemplate]=useState<StudioTemplate|null>(null);
+  const templateButton=useRef<HTMLButtonElement|null>(null);
   const [initialized,setInitialized]=useState(false),[importing,setImporting]=useState(false);
   const previewButton=useRef<HTMLButtonElement>(null),input=useRef<HTMLTextAreaElement>(null),file=useRef<HTMLInputElement>(null),utils=trpc.useUtils();
   const [preview,setPreview]=useState<{url:string;title:string;body:string;pages:number}|null>(null);
@@ -35,15 +40,22 @@ function Editor({search}:{search:string}){
   const save=trpc.studio.save.useMutation({onError:e=>toast.error(e.message)});
   useEffect(()=>{
     if(initialized||draftId&&!detail.data||validWorkflow&&!kai.data)return;
-    if(detail.data){setTitle(detail.data.title);setBody(detail.data.body)}
+    if(detail.data){setTitle(detail.data.title);setBody(detail.data.body);setTemplateBaseline({title:detail.data.title,body:detail.data.body})}
     if(validWorkflow&&kai.data?.mode==="draft"&&kai.data.output){setBody(kai.data.output);if(!detail.data)setTitle("Agreement draft");}
     setInitialized(true);
   },[initialized,detail.data,kai.data,draftId,validWorkflow]);
   const locked=!!draftId&&(detail.isError||detail.data?.hasPdf&&!detail.data.editable);
   const loading=(!!draftId&&detail.isLoading)||(validWorkflow&&kai.isLoading);
-  const applyTemplate=(template:typeof STUDIO_TEMPLATES[number])=>{
-    if(body.trim()&&!window.confirm("Replace the current editor text with this template?"))return;
-    setTitle(template.id==="blank"?"":template.title);setBody(template.body);
+  const loadTemplate=(template:StudioTemplate)=>{
+    const next=studioTemplateFields(template);
+    setTitle(next.title);setBody(next.body);setTemplateBaseline(next);
+  };
+  const applyTemplate=(template:StudioTemplate)=>{
+    const next=studioTemplateFields(template);
+    if(templateReplacementNeedsConfirmation({title,body},templateBaseline,next)){
+      setPendingTemplate(template);return;
+    }
+    loadTemplate(template);
   };
   const insert=(prefix:string)=>{const el=input.current;if(!el)return;const at=el.selectionStart;const start=body.lastIndexOf("\n",at-1)+1;setBody(body.slice(0,start)+prefix+body.slice(start));el.focus()};
   const importFile=async(selectedFile:File)=>{if(body.trim()&&!window.confirm("Replace the current editor text with the imported text?"))return;setImporting(true);try{const text=selectedFile.name.toLowerCase().endsWith(".txt")?(await (selectedFile.size<=240000?selectedFile.text():Promise.reject(new Error("Text file too large.")))):await importWordText(selectedFile);if(typeof text!=="string"||!text.trim()||text.length>60000)throw new Error("Import requires text under 60,000 characters.");setBody(text);if(!title)setTitle(selectedFile.name.replace(/\.[^.]+$/,"").slice(0,255));toast.success("Text imported. Review formatting before preparing.")}catch(e){toast.error(e instanceof Error?e.message:"Unable to import file")}finally{setImporting(false);if(file.current)file.current.value=""}};
@@ -54,7 +66,7 @@ function Editor({search}:{search:string}){
   };
   return <div className="fd-studio"><header className="fd-studio-hero"><div><span>FLOWDOCS DOCUMENT STUDIO</span><h1>Write. Prepare. Sign.</h1><p>Create a document from scratch, import Word text, or bring a Kai draft to life.</p><Link href="/settings/branding" className="inline-flex mt-3 items-center gap-2 text-white text-sm font-semibold">Manage logo & company seal <ArrowRight size={15}/></Link></div><FilePenLine size={46}/></header>
     {locked?<section className="fd-studio-card"><h2>This draft cannot be edited in Studio</h2><p>Uploaded PDFs remain untouched. Start a new Studio document or prepare the existing PDF.</p><Link href="/studio">New Studio document</Link>{draftId&&<Link href={"/prepare/"+draftId}>Prepare existing PDF</Link>}</section>:loading?<section className="fd-studio-card">Loading document…</section>:<div className="fd-studio-grid">
-      <aside className="fd-studio-card fd-studio-library"><h2><BookOpen size={20}/> Starter library</h2><p>Fill in the placeholders and review terms before signing.</p>{STUDIO_TEMPLATES.map(t=><button key={t.id} disabled={save.isPending} onClick={()=>applyTemplate(t)}><span>{t.category}</span><strong>{t.title}</strong><small>{t.description}</small></button>)}<Link href="/templates">My saved templates <ArrowRight size={15}/></Link></aside>
+      <aside className="fd-studio-card fd-studio-library"><h2><BookOpen size={20}/> Starter library</h2><p>Fill in the placeholders and review terms before signing.</p>{STUDIO_TEMPLATES.map(t=><button key={t.id} disabled={save.isPending||importing} onClick={e=>{templateButton.current=e.currentTarget;applyTemplate(t)}}><span>{t.category}</span><strong>{t.title}</strong><small>{t.description}</small></button>)}<Link href="/templates">My saved templates <ArrowRight size={15}/></Link></aside>
       <section className="fd-studio-card fd-studio-editor"><div className="fd-studio-toolbar"><h2><FileText size={20}/> Editor</h2><button onClick={()=>file.current?.click()} disabled={importing||save.isPending}><Upload size={16}/>{importing?"Importing…":"Import Word / text"}</button><input ref={file} type="file" hidden accept=".docx,.txt" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f)}}/></div>
       <label>Document title<input value={title} maxLength={255} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Service agreement" disabled={save.isPending}/></label>
       <div className="fd-studio-format"><button title="Format line as heading" onClick={()=>insert("## ")}><Heading2 size={18}/> Heading</button><button title="Format line as a bullet" onClick={()=>insert("- ")}><List size={18}/> Bullet</button><Link href="/kai"><Sparkles size={16}/> Draft with Kai</Link></div>
@@ -65,6 +77,13 @@ function Editor({search}:{search:string}){
       <div className="fd-studio-actions"><button disabled={!title.trim()||!body.trim()||save.isPending||importing} onClick={()=>void submit(false)}><Save size={17}/> Save draft</button><button className="primary" disabled={!title.trim()||!body.trim()||save.isPending||importing} onClick={()=>void submit(true)}>{save.isPending?"Saving…":"Save & prepare signatures"} <ArrowRight size={17}/></button></div></section>
       <section className="fd-studio-card fd-studio-preview"><div className="fd-studio-toolbar"><h2><Eye size={19}/> Document preview</h2><button ref={previewButton} disabled={!title.trim()||!body.trim()||previewMutation.isPending} onClick={()=>void openPreview()}>{previewMutation.isPending?"Rendering…":"Preview PDF"}</button></div><div className="fd-studio-paper"><div className="fd-studio-paper-kicker"><span/> DOCUMENT</div><h2>{title||"Your document"}</h2>{body.split("\n").map((line,i)=>/^#{1,3}\s/.test(line)?<h3 key={i}>{line.replace(/^#{1,3}\s+/,"")}</h3>:<p key={i}>{line.replace(/^[-*]\s+/,"• ")||"\u00a0"}</p>)}</div><p className="fd-studio-note">Text layout preview. Select Preview PDF to see the exact, paginated document before saving.</p></section>
     </div>}
+    <Dialog.Root open={!!pendingTemplate} onOpenChange={open=>{if(!open)setPendingTemplate(null)}}>
+      {pendingTemplate&&<Dialog.Portal><Dialog.Overlay className="fd-studio-switch-overlay"/><Dialog.Content className="fd-studio-switch-dialog" onCloseAutoFocus={e=>{e.preventDefault();templateButton.current?.focus()}}>
+        <Dialog.Title>Replace your unsaved changes?</Dialog.Title>
+        <Dialog.Description>Opening {pendingTemplate.title} will replace the changes you've made in this editor. Your previously saved documents won't be changed.</Dialog.Description>
+        <div className="fd-studio-switch-actions"><Dialog.Close>Keep editing</Dialog.Close><button className="primary" onClick={()=>{loadTemplate(pendingTemplate);setPendingTemplate(null)}}>Replace with template</button></div>
+      </Dialog.Content></Dialog.Portal>}
+    </Dialog.Root>
     <Dialog.Root open={!!preview} onOpenChange={open=>{if(!open)setPreview(null)}}>
     {preview&&<Dialog.Portal><Dialog.Overlay className="fd-studio-pdf-overlay"/><Dialog.Content aria-describedby={undefined} className="fd-studio-pdf-modal" onCloseAutoFocus={e=>{e.preventDefault();previewButton.current?.focus()}}>
       <div className="fd-studio-pdf-header"><div><Dialog.Title>PDF preview</Dialog.Title><p>{preview.pages} page{preview.pages===1?"":"s"} · {preview.title!==title||preview.body!==body?"Earlier draft — refresh preview":"Current document layout"}</p></div>
