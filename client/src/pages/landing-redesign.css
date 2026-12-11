@@ -260,15 +260,15 @@
 .fd-industry-card-featured .fd-industry-link{margin-top:8px}
 @media(max-width:650px){.fd-industry-card-featured{grid-template-columns:1fr}.fd-industry-card-featured .fd-industry-photo{aspect-ratio:3/2}.fd-industry-card-featured .fd-industry-content{padding:19px;gap:10px}.fd-industry-card-featured .fd-industry-content h3{font-family:"DM Sans",system-ui,sans-serif;font-size:23px}.fd-industry-card-featured .fd-industry-content p{font-size:15px}}
 
-/* Waivers launch preview — independent of the existing industry grid. */
+/* Waivers showcase — independent of the existing industry grid. */
 .fd-waivers{margin:22px 0 60px;padding:clamp(20px,4vw,48px);background:#101d35;color:#fff;border-radius:22px;scroll-margin-top:30px;overflow:hidden}
 .fd-waiver-header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:28px}
 .fd-waiver-eyebrow{display:flex;align-items:center;flex-wrap:wrap;gap:10px;color:#a9c9ff;font-size:11px;font-weight:750;letter-spacing:1.3px}
 .fd-waiver-eyebrow>span{padding:6px 10px;background:#d7ecff;color:#143a80;border-radius:5px;letter-spacing:.7px}
 .fd-waiver-header h2{font-family:var(--fd-serif);font-size:clamp(40px,5.4vw,75px);line-height:1.02;letter-spacing:-.045em;margin:15px 0}
 .fd-waiver-header p{font-size:clamp(16px,1.6vw,20px);line-height:1.55;max-width:670px;color:#d3deef}
-.fd-waiver-cta{display:inline-flex;align-items:center;gap:10px;color:#122c5b;background:#fff;border-radius:8px;font-weight:750;padding:14px 17px;font-size:14px;flex:none;text-decoration:none}
-.fd-waiver-cta:hover{background:#dceaff}
+.fd-home a.fd-waiver-cta{display:inline-flex;align-items:center;gap:10px;color:#122c5b;background:#fff;border-radius:8px;font-weight:750;padding:14px 17px;font-size:14px;flex:none;text-decoration:none}
+.fd-home a.fd-waiver-cta:hover,.fd-home a.fd-waiver-cta:focus-visible{background:#dceaff;color:#122c5b}.fd-home a.fd-waiver-cta svg{color:#122c5b;flex-shrink:0}
 .fd-waiver-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .fd-waiver-card{background:#1b2d4b;border-radius:13px;overflow:hidden;min-width:0}
 .fd-waiver-photo{position:relative;aspect-ratio:1;background-image:url('/industry-images/recreation-waivers.webp');background-size:300% 100%;background-repeat:no-repeat}
@@ -279,3 +279,5 @@
 .fd-waiver-features article{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid #42516c;border-radius:10px}.fd-waiver-features svg{color:#a9cbff;flex:none}.fd-waiver-features h3{font-size:15px;font-weight:700;margin-bottom:4px}.fd-waiver-features p{font-size:13px;line-height:1.45;color:#c6d3e6}.fd-waiver-note{font-size:12px;color:#b7c7df;line-height:1.5;margin-top:18px}
 @media(max-width:760px){.fd-waiver-header{align-items:flex-start;flex-direction:column}.fd-waiver-grid{grid-template-columns:1fr}.fd-waiver-features{grid-template-columns:1fr}.fd-waiver-photo{max-height:none}.fd-waivers{margin-bottom:40px}.fd-waiver-card-copy{padding:17px}}
 @media(min-width:1100px){#document-studio .fd-product-suite-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
+.fd-home a.fd-cta-primary{color:#fff}.fd-home a.fd-cta-outline{color:var(--fd-ink)}
