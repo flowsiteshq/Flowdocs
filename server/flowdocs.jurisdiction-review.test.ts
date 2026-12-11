@@ -50,7 +50,7 @@ describe("jurisdiction-aware drafting",()=>{
   expect(fn.mock.calls[0][0]).toBe("https://api.openai.com/v1/responses");
   expect(request.input).toContain("Texas");
   expect(request.input).toContain("Membership / fitness / training");
-  expect(request.tools).toEqual([{type:"web_search",search_context_size:"medium"}]);
+  expect(request.tools[0]).toMatchObject({type:"web_search",search_context_size:"medium",filters:{allowed_domains:expect.arrayContaining(["texas.gov","state.tx.us","govinfo.gov"])}});
   expect(request.store).toBe(false);
   expect(kaiInput.safeParse({mode:"help",action:"discuss",stateResearch:{state:"TX",category:"membership"},messages:[{role:"user",content:"Generic research"}]}).success).toBe(true);
   expect(kaiInput.safeParse({mode:"draft",action:"generate",stateResearch:{state:"TX",category:"membership"},messages:[{role:"user",content:"Generic research"}]}).success).toBe(false);
