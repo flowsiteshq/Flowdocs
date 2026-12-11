@@ -1,0 +1,37 @@
+.wv-suite,.wv-public{--wv-border:#dbe4ef;--wv-ink:#182d49;--wv-muted:#647489;--wv-bg:#fff;color:var(--wv-ink);font-family:inherit;line-height:1.5}
+.wv-suite{max-width:1500px;margin:auto;padding:24px;display:grid;gap:20px}
+.wv-suite h1,.wv-public h1{font-size:clamp(27px,3vw,38px);font-weight:750;line-height:1.15;margin:8px 0}
+.wv-suite h2,.wv-public h2{font-size:20px;font-weight:720;margin:0 0 6px}
+.wv-suite h3,.wv-public h3{font-size:17px;font-weight:700;margin:6px 0}
+.wv-suite p,.wv-public p{margin:5px 0 12px;color:var(--wv-muted)}
+.wv-hero{padding:30px;border-radius:18px;background:linear-gradient(115deg,#102841,#134f94);color:white;display:grid;justify-items:start;gap:8px}
+.wv-hero p{color:#d8e8fe}
+.wv-kicker{font-size:11px;letter-spacing:1.3px;font-weight:800;display:flex;align-items:center;gap:8px;color:#216bcb}.wv-hero .wv-kicker{color:#a9d4ff}
+.wv-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #c6d4e6;background:#fff;color:#154772;padding:9px 13px;font-size:13px;font-weight:700;border-radius:8px;text-decoration:none;cursor:pointer;min-height:40px}
+.wv-button:hover{background:#edf5ff}.wv-button:disabled{opacity:.5;cursor:not-allowed}
+.wv-primary{background:#145de2;color:white;border-color:#145de2}.wv-primary:hover{background:#084cc5}.wv-hero .wv-primary{background:white;color:#145de2}
+.wv-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.wv-card,.wv-panel{padding:20px;background:var(--wv-bg);border:1px solid var(--wv-border);border-radius:13px}
+.wv-card{display:grid;gap:4px}.wv-card svg{color:#145de2}.wv-card strong{font-size:30px;line-height:1.2}.wv-card span{font-size:14px;color:var(--wv-muted)}
+.wv-tabs{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--wv-border);padding-bottom:10px}
+.wv-tabs button,.wv-tabs a{padding:9px 16px;display:inline-flex;align-items:center;gap:7px;border-radius:8px;color:var(--wv-ink);font-weight:700;text-decoration:none}
+.wv-tabs [aria-pressed=true]{background:#e0edff;color:#145de2}
+.wv-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.wv-forms{display:grid;gap:12px}.wv-form{border:1px solid var(--wv-border);border-radius:10px;padding:16px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}.wv-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.wv-tag{text-transform:capitalize;display:inline-block;font-size:12px;font-weight:700;padding:4px 9px;border-radius:20px;background:#e9eef5;color:#364d6a}.wv-valid,.wv-published{color:#13724b;background:#d9f5e8}.wv-expired,.wv-draft{color:#9c5a10;background:#fff1d5}.wv-voided{color:#a63237;background:#ffe7e8}
+.wv-empty{padding:32px;text-align:center;display:grid;justify-items:center;gap:10px;color:var(--wv-muted)}.wv-empty svg{color:#145de2}
+.wv-filters{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.wv-filters>*{flex:1;min-width:150px}
+.wv-suite input:not([type=checkbox]),.wv-suite select,.wv-suite textarea,.wv-public input:not([type=checkbox]),.wv-public select{width:100%;border:1px solid #cbd9ea;border-radius:8px;padding:10px 12px;background:#fff;color:#182d49;font:inherit;min-height:43px}
+.wv-suite label,.wv-public label{display:grid;gap:5px;margin:11px 0;font-weight:650;font-size:14px}.wv-suite textarea{resize:vertical}
+.wv-check{display:flex!important;align-items:flex-start;gap:12px!important;line-height:1.5;font-weight:500!important}.wv-check input{width:20px;height:20px;flex:none;margin-top:2px}
+.wv-muted{font-size:12px;color:var(--wv-muted)}
+.wv-designer{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+.wv-terms{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fc;border:1px solid var(--wv-border);border-radius:9px;padding:16px;max-height:480px;overflow:auto;margin:14px 0;font-size:15px;color:#182d49}
+.wv-table{overflow:auto}.wv-table table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}.wv-table th,.wv-table td{padding:11px;border-bottom:1px solid var(--wv-border)}.wv-table th{color:var(--wv-muted)}.wv-table td small{display:block;color:var(--wv-muted)}
+.wv-overlay{position:fixed;inset:0;background:#102640aa;z-index:1000;display:grid;place-items:center;padding:20px}.wv-modal{background:#fff;color:#182d49;border-radius:15px;width:min(100%,560px);max-height:90vh;overflow:auto;padding:20px}.wv-record-modal{width:min(100%,820px)}.wv-qr{display:block;width:min(260px,100%);margin:10px auto}
+.wv-public{min-height:100vh;background:#eef4fb;padding:20px;display:flex;flex-direction:column;align-items:center;gap:16px}.wv-public>header,.wv-public>footer{width:min(680px,100%);display:flex;justify-content:space-between;gap:12px;color:#47617f}.wv-public>header strong{font-size:21px;color:#145de2}.wv-public>.wv-panel{width:min(680px,100%);padding:clamp(18px,4vw,32px)}.wv-sign-form{display:grid;gap:4px}.wv-sign-form .wv-button{min-height:50px;margin-bottom:14px}.wv-signature{font-family:cursive!important;font-size:21px!important}.wv-receipt dl{display:grid;grid-template-columns:1fr 1.5fr;gap:5px 10px;word-break:break-word}.wv-receipt dt{font-weight:700}.wv-receipt dd{margin:0}.wv-digest{font-size:11px;overflow-wrap:anywhere}
+.fd-workspace-dark .wv-suite{--wv-ink:#dbe8ff;--wv-muted:#a7bad5;--wv-bg:#172b47;--wv-border:#334c6c}
+@media(max-width:800px){.wv-designer{grid-template-columns:1fr}.wv-suite{padding:16px}.wv-stats{gap:6px}.wv-card{padding:12px}.wv-card strong{font-size:24px}.wv-card span{font-size:11px}.wv-form{display:block}.wv-public{padding:12px}}
+@media print{.wv-public>header,.wv-public>footer,.wv-public button,.wv-public .wv-muted,.wv-modal button,.wv-modal a{display:none!important}.wv-public,.wv-panel{background:white!important;padding:0!important;border:0!important}.wv-terms{max-height:none;overflow:visible;white-space:pre-wrap}.wv-overlay{position:static;background:white}.wv-modal{max-height:none;overflow:visible}}
+.wv-drawing{width:100%;height:150px;background:white;border:1px solid #cbd9ea;border-radius:9px;display:block}
+@media print{body:has(.wv-overlay) *{visibility:hidden!important}body:has(.wv-overlay) .wv-modal,body:has(.wv-overlay) .wv-modal *{visibility:visible!important}body:has(.wv-overlay) .wv-overlay{position:absolute;inset:0;display:block}body:has(.wv-overlay) .wv-modal{width:100%;max-height:none;overflow:visible;border:0}.wv-receipt .wv-drawing{max-width:320px}}

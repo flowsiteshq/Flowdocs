@@ -1,0 +1,41 @@
+CREATE TABLE IF NOT EXISTS `waiverForms` (
+ `id` int AUTO_INCREMENT PRIMARY KEY,
+ `ownerId` int NOT NULL,
+ `publicToken` varchar(64) NOT NULL UNIQUE,
+ `title` varchar(255) NOT NULL,
+ `body` mediumtext NOT NULL,
+ `organization` varchar(255) NOT NULL,
+ `validityDays` int NOT NULL DEFAULT 365,
+ `retentionDays` int NOT NULL DEFAULT 365,
+ `revision` int NOT NULL DEFAULT 1,
+ `active` boolean NOT NULL DEFAULT false,
+ `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ INDEX `waiver_owner` (`ownerId`)
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS `waiverRecords` (
+ `id` int AUTO_INCREMENT PRIMARY KEY,
+ `formId` int NOT NULL,
+ `ownerId` int NOT NULL,
+ `receiptHash` varchar(64) NOT NULL UNIQUE,
+ `revision` int NOT NULL,
+ `title` varchar(255) NOT NULL,
+ `body` mediumtext NOT NULL,
+ `organization` varchar(255) NOT NULL,
+ `participant` varchar(255) NOT NULL,
+ `signer` varchar(255) NOT NULL,
+ `email` varchar(320) NOT NULL,
+ `signerType` enum('self','guardian') NOT NULL,
+ `signature` varchar(255) NOT NULL,
+ `signatureDrawing` json,
+ `consent` text NOT NULL,
+ `digest` varchar(64) NOT NULL,
+ `signedAt` timestamp NOT NULL,
+ `expiresAt` timestamp NOT NULL,
+ `retainUntil` timestamp NOT NULL,
+ `voidedAt` timestamp,
+ INDEX `waiver_records_owner_date` (`ownerId`,`signedAt`),
+ INDEX `waiver_records_owner_expiry` (`ownerId`,`expiresAt`),
+ INDEX `waiver_records_form` (`formId`)
+);

@@ -1,3 +1,4 @@
+import { WaiverDesigner } from "./WaiverSuite";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { ArrowRight, ArrowLeft, BookOpen, FilePenLine, FileText, Heading2, List, Save, Upload, Sparkles, Eye, Download, X, Check, Search, ChevronRight } from "lucide-react";
@@ -29,6 +30,7 @@ function StudioHeading({title,description,active}:{title:string;description:stri
 export default function DocumentStudio(){
   const search=useSearch();
   const params=new URLSearchParams(search),id=Number(params.get("draft"));
+  if(params.get("mode")==="waiver"){const waiverId=Number(params.get("id"));return <WaiverDesigner key={search} id={Number.isSafeInteger(waiverId)&&waiverId>0?waiverId:undefined}/>;}
   if(params.get("design")==="1"&&Number.isSafeInteger(id)&&id>0)return <div className="fd-studio fd-studio-focused"><StudioHeading title="Place signing fields" description="Arrange signer fields, logos and seals on your document." active={3}/><DocumentPlacementEditor key={id} documentId={id} inStudio/></div>;
   return <Editor key={search} search={search}/>;
 }
@@ -73,6 +75,7 @@ function Editor({search}:{search:string}){
       setPreview({url:URL.createObjectURL(new Blob([bytes],{type:"application/pdf"})),title,body,pages:result.pageCount});
     }catch{}
   };
+  const waiverDraft=trpc.waivers.save.useMutation({onError:e=>toast.error(e.message),onSuccess:result=>{toast.success("Copied into a private waiver draft");navigate("/studio?mode=waiver&id="+result.id)}});
   const save=trpc.studio.save.useMutation({onError:e=>toast.error(e.message)});
   useEffect(()=>{
     if(initialized||draftId&&!detail.data||validWorkflow&&!kai.data)return;
@@ -149,7 +152,7 @@ function Editor({search}:{search:string}){
   const busy=save.isPending||importing;
   const canDesign=!!title.trim()&&!!body.trim()&&!incomplete&&!busy;
   const templateOptions=STUDIO_TEMPLATES.filter(t=>t.id!=="blank"&&[t.title,t.category,t.description].join(" ").toLowerCase().includes(templateSearch.toLowerCase().trim()));
-  return <div className="fd-studio fd-studio-focused" ref={stageTop}>
+  return <div className="fd-studio fd-studio-focused" ref={stageTop}><nav className="wv-tabs" aria-label="Design Studio mode"><button aria-pressed="true">Document mode</button><Link href="/studio?mode=waiver">Waiver mode</Link></nav>
     <StudioHeading title={stage==="create"?"Create a document":"Complete your document"} description={stage==="create"?"Start with Kai, choose a template or write your own.":"Complete the details and review the preview before placing signing fields."} active={stage==="create"?1:2}/>
     <input ref={file} type="file" hidden accept=".docx,.txt" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f)}}/>
     {!locked&&!loading&&<StudioStateReview state={jurisdictionState} category={stage==="details"&&fill?categoryForTemplate(fill.templateId):reviewCategory} onState={chooseJurisdiction} onCategory={stage==="details"&&fill?undefined:setReviewCategory} allowTerms={stage==="details"} currentTerms={fill?.mode==="guided"?fill.jurisdictionTerms:readJurisdictionTerms(body)} onApply={applyJurisdictionTerms} disabled={busy}/>}
@@ -163,7 +166,7 @@ function Editor({search}:{search:string}){
       {stage==="details"&&<>
       <div className="fd-studio-workbar"><div className="fd-studio-workbar-title"><FileText size={20}/><div><strong>{title||"Untitled document"}</strong><span>{fill?STUDIO_TEMPLATES.find(t=>t.id===fill.templateId)?.title||"Guided template":draftId?"Saved draft":"Custom document"}</span></div></div>
         <div className="fd-studio-workbar-options"><button type="button" disabled={busy} onClick={()=>chooseSource("templates")}><BookOpen size={15}/> Change template</button><button type="button" disabled={busy} onClick={()=>fill?.mode==="guided"&&missingTemplateAnswers(fill).some(q=>q.key!=="billingDisclosure")?setAskKaiSignal(n=>n+1):chooseSource("kai")}><Sparkles size={15}/> Ask Kai</button><button type="button" disabled={busy} onClick={()=>file.current?.click()}><Upload size={15}/> Import</button></div>
-        <div className="fd-studio-workbar-actions"><button className="fd-studio-save-secondary" disabled={!title.trim()||!body.trim()||busy} onClick={()=>void submit(false)}><Save size={16}/> Save draft</button><button className="fd-studio-design-button" disabled={!canDesign} onClick={()=>void submit(true)}>{save.isPending?"Saving…":"Continue to design"}<ArrowRight size={17}/></button></div>
+        <div className="fd-studio-workbar-actions"><button className="fd-studio-save-secondary" disabled={!title.trim()||body.trim().length<10||waiverDraft.isPending||!company.trim()} title={company.trim()?"Copy document text to a reusable waiver":"Set your organization name in workspace settings first"} onClick={()=>waiverDraft.mutate({title,body,organization:company,validityDays:365,retentionDays:365})}>Use as waiver</button><button className="fd-studio-save-secondary" disabled={!title.trim()||!body.trim()||busy} onClick={()=>void submit(false)}><Save size={16}/> Save draft</button><button className="fd-studio-design-button" disabled={!canDesign} onClick={()=>void submit(true)}>{save.isPending?"Saving…":"Continue to design"}<ArrowRight size={17}/></button></div>
       </div>
       <div className="fd-studio-details-grid">
       <section className="fd-studio-card fd-studio-editor fd-studio-details-editor"><div className="fd-studio-editor-top"><h2>Document details</h2>{incomplete&&<span className="fd-studio-missing-pill">{missingCount} remaining</span>}</div>

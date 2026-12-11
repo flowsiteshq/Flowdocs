@@ -7,7 +7,7 @@ describe("waiver marketing",()=>{
     expect(page).toContain('href="/#waivers"');
     expect(page).toContain('id="waivers"');
     expect(page).not.toContain("COMING SOON");
-    expect(page).toContain('className="fd-waiver-cta" href="/studio"');
+    expect(page).toContain('className="fd-waiver-cta" href="/waivers"');
     for(const text of ["FLOWDOCS WAIVERS","Trampoline parks","Roller skating rinks","Adventure & climbing centers","Tablet & online signing","Waiver records","Waiver validity & renewals","Create a waiver"]) expect(page).toContain(text);
   });
   it("uses an optimized local image and responsive layout",()=>{

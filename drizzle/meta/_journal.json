@@ -176,6 +176,13 @@
       "when": 1797003600000,
       "tag": "0024_welcome_copy_version",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1797004800000,
+      "tag": "0025_waiver_suite",
+      "breakpoints": true
     }
   ]
 }

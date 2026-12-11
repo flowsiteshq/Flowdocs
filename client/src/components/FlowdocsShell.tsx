@@ -23,7 +23,7 @@ import {
   PanelLeftOpen,
   Plus,
   UsersRound,
-  Settings2, ShieldCheck, MessageSquare,
+  Settings2, ShieldCheck, MessageSquare, ClipboardCheck,
   X,
 } from "lucide-react";
 import { Fragment, useState } from "react";
@@ -41,6 +41,7 @@ const navItems = [
   { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
   { label: "Kai AI", path: "/kai", icon: Sparkles },
   ...studioItems,
+  { label: "Waiver Suite", path: "/waivers", icon: ClipboardCheck },
   { label: "FlowDocs Pay", path: "/pay", icon: Wallet },
   { label: "Documents", path: "/documents", icon: FileText },
   { label: "Received & signed", path: "/documents/received", icon: Inbox },

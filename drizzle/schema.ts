@@ -311,3 +311,41 @@ export const welcomeEmails = mysqlTable("welcomeEmails", {
   sentAt: timestamp("sentAt"),
   createdAt: timestamp("createdAt").notNull().defaultNow(),
 });
+
+/** Reusable waiver forms, with an immutable copy of each signed version. */
+export const waiverForms = mysqlTable("waiverForms", {
+  id: int("id").autoincrement().primaryKey(),
+  ownerId: int("ownerId").notNull(),
+  publicToken: varchar("publicToken",{length:64}).notNull().unique(),
+  title: varchar("title",{length:255}).notNull(),
+  body: mediumtext("body").notNull(),
+  organization: varchar("organization",{length:255}).notNull(),
+  validityDays: int("validityDays").notNull().default(365),
+  retentionDays: int("retentionDays").notNull().default(365),
+  revision: int("revision").notNull().default(1),
+  active: boolean("active").notNull().default(false),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow().onUpdateNow(),
+});
+export const waiverRecords = mysqlTable("waiverRecords", {
+  id: int("id").autoincrement().primaryKey(),
+  formId: int("formId").notNull(),
+  ownerId: int("ownerId").notNull(),
+  receiptHash: varchar("receiptHash",{length:64}).notNull().unique(),
+  revision: int("revision").notNull(),
+  title: varchar("title",{length:255}).notNull(),
+  body: mediumtext("body").notNull(),
+  organization: varchar("organization",{length:255}).notNull(),
+  participant: varchar("participant",{length:255}).notNull(),
+  signer: varchar("signer",{length:255}).notNull(),
+  email: varchar("email",{length:320}).notNull(),
+  signerType: mysqlEnum("signerType",["self","guardian"]).notNull(),
+  signature: varchar("signature",{length:255}).notNull(),
+  signatureDrawing: json("signatureDrawing").$type<number[][][]>(),
+  consent: text("consent").notNull(),
+  digest: varchar("digest",{length:64}).notNull(),
+  signedAt: timestamp("signedAt").notNull(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  retainUntil: timestamp("retainUntil").notNull(),
+  voidedAt: timestamp("voidedAt"),
+});
