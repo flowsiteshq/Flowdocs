@@ -11,7 +11,7 @@ import {toast} from "sonner";
 import {KAI_FREE_LIMIT,KAI_LIMITS} from "../../../shared/plans";
 import "./kai-redesign.css";
 import {KaiVoicePanel} from "@/components/KaiVoicePanel";
-import {voiceAction,voiceAnnouncement} from "../../../shared/kaiVoice";
+import {voiceAction,voiceAnnouncement,mergeVoiceRequest,shouldRetryVoiceCooldown,KAI_VOICE_COOLDOWN_SECONDS} from "../../../shared/kaiVoice";
 
 export default function KaiPage(){
  const {user}=useAuth();
@@ -25,13 +25,15 @@ function KaiConversation({userId,documentId,requestedMode,voiceRequested}:{userI
  const initial=()=>{
    const saved=userId?readKaiResume(userId,documentId):null;
    const fallback:Mode=requestedMode==="review"||requestedMode==="help"?requestedMode:"draft";
-   return {mode:saved?.mode??fallback,messages:saved?.messages??[],input:saved?.input??"",workflowId:saved?.workflowId??crypto.randomUUID(),completed:saved?.completed??false};
+   return {mode:saved?.mode??fallback,messages:saved?.messages??[],input:saved?.input??"",workflowId:saved?.workflowId??crypto.randomUUID(),completed:saved?.completed??false,pendingVoiceDraft:saved?.pendingVoiceDraft??(!saved?.completed&&!!saved?.messages.some(m=>m.role==="user"&&voiceAction(m.content,saved?.mode??fallback,false,false)==="generate"))};
  };
  const [state,setState]=useState(initial);
  const {mode,messages,input,workflowId,completed}=state;
  const [storageFailed,setStorageFailed]=useState(false);
  const [voiceOpen,setVoiceOpen]=useState(voiceRequested),[spoken,setSpoken]=useState(true),[voiceReply,setVoiceReply]=useState(""),[voiceReplyId,setVoiceReplyId]=useState(0),[voiceContinue,setVoiceContinue]=useState(true);
- const voicePending=useRef(false);
+ const [requestBusy,setRequestBusy]=useState(false),[retryQueued,setRetryQueued]=useState(false);
+ const inFlight=useRef(false),mounted=useRef(true);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
  const announce=(text:string,followup=true)=>{setVoiceReply(text);setVoiceContinue(followup);setVoiceReplyId(n=>n+1)};
  const detail=trpc.documents.detail.useQuery({id:documentId??1},{enabled:!!documentId});
  const validDraft=!documentId||detail.data?.document.status==="draft";
@@ -62,42 +64,65 @@ function KaiConversation({userId,documentId,requestedMode,voiceRequested}:{userI
  const ready=validDraft&&available.isSuccess&&allowance?.configured&&allowance.limit>0;
  const locked=available.isSuccess&&allowance?.configured&&remaining===0;
  useEffect(()=>{
-   if(workflow.data?.completed&&workflow.data.output&&!completed&&!chat.isPending){
+   if(workflow.data?.completed&&workflow.data.output&&!completed&&!chat.isPending&&!requestBusy){
      const output=workflow.data.output;
      update({...state,completed:true,messages:messages.some(m=>m.role==="assistant"&&m.content===output)?messages:[...messages,{role:"assistant",content:output}]});
    }
  },[workflow.data,completed,chat.isPending]);
  const reset=(nextMode:Mode=mode)=>{
    if((messages.length||input.trim())&&!window.confirm("Start a new Kai task? This replaces the open conversation in this tab."))return;
-   if(userId)clearKaiResume(userId,documentId);voicePending.current=false;setVoiceReply("");
-   update({mode:nextMode,messages:[],input:"",workflowId:crypto.randomUUID(),completed:false});chat.reset();
+   if(userId)clearKaiResume(userId,documentId);setVoiceReply("");
+   update({mode:nextMode,messages:[],input:"",workflowId:crypto.randomUUID(),completed:false,pendingVoiceDraft:false});chat.reset();
  };
  const send=async(action:"discuss"|"generate"|"revise",voicePrompt?:string)=>{
-   if(!ready||chat.isPending||(action==="generate"&&(!remaining||completed))||(action==="revise"&&!completed))return;
+   if(!ready||inFlight.current||chat.isPending||(action==="generate"&&(!remaining||completed))||(action==="revise"&&!completed))return;
    const prompt=voicePrompt?.trim()||input.trim()||(action==="generate"&&messages.length?"Generate the completed "+(mode==="review"?"contract review":"agreement draft")+" using our conversation.":"");
    if(!prompt)return;
    const context=documentId&&detail.data?.document.title&&!messages.length?"Draft title: "+detail.data.document.title+"\n\n":"";
    const next:Message[]=[...messages.map(m=>({...m,content:m.content.slice(0,12000)})),{role:"user",content:(context+prompt).slice(0,12000)}];
    while(next.length>12||next.reduce((n,m)=>n+m.content.length,0)>48000)next.shift();
-   // Persist the workflow ID before requesting a billable deliverable, so retries can recover a saved result.
-   if(userId) setStorageFailed(!saveKaiResume(userId,documentId,{...state,input:prompt}));
+   // A voice retry is bounded to one confirmed pre-reservation cooldown.
+   // Preserve the exact unsent text and workflow, not a duplicate instruction.
+   const pending=action==="generate"&&!completed;
+   const saved={...state,input:prompt,pendingVoiceDraft:pending||state.pendingVoiceDraft};
+   update(saved);inFlight.current=true;setRequestBusy(true);
    try{
-     const result=await chat.mutateAsync({mode,workflowId,action,messages:next,voice:voicePrompt!==undefined});
-     update({...state,messages:[...messages,{role:"user",content:prompt},{role:"assistant",content:result.reply}],input:"",completed:result.completed});
+     const payload={mode,workflowId,action,messages:next,voice:voicePrompt!==undefined};
+     let result:Awaited<ReturnType<typeof chat.mutateAsync>>;
+     try{result=await chat.mutateAsync(payload)}
+     catch(e){
+       const err=e as {message?:string;data?:{code?:string}};
+       if(voicePrompt===undefined||!shouldRetryVoiceCooldown({message:err.message,code:err.data?.code})||document.hidden)throw e;
+       setRetryQueued(true);
+       await new Promise(resolve=>window.setTimeout(resolve,(KAI_VOICE_COOLDOWN_SECONDS+0.5)*1000));
+       if(!mounted.current||document.hidden)throw e;
+       setRetryQueued(false);result=await chat.mutateAsync(payload);
+     }
+     if(!mounted.current)return;
+     update({...state,messages:[...messages,{role:"user",content:prompt},{role:"assistant",content:result.reply}],input:"",completed:result.completed,pendingVoiceDraft:action==="generate"&&!result.completed});
      if(result.charged)toast.success("Document completed · 1 AI document credit used");
-     if(voicePrompt!==undefined){voicePending.current=action==="generate"&&!result.completed;announce(voiceAnnouncement(result.reply,result.completed,mode,action));}
-   }catch{/* The existing draft remains intact. */if(voicePrompt!==undefined)announce("I couldn’t complete that request. Your draft is unchanged. Check the message when it is safe, then try again.",false);}
-   finally{void available.refetch();void utils.kai.workflow.invalidate({workflowId});}
+     if(voicePrompt!==undefined)announce(voiceAnnouncement(result.reply,result.completed,mode,action));
+   }catch(e){
+     if(!mounted.current)return;
+     if(voicePrompt!==undefined){
+       const err=e as {message?:string;data?:{code?:string}};
+       const cooldown=shouldRetryVoiceCooldown({message:err.message,code:err.data?.code});
+       const message=cooldown?"I kept your request. Kai is briefly cooling down; say retry when you are ready.":err.data?.code==="CONFLICT"?"An earlier request is still processing. I kept your request. Wait for it to finish, then try again.":"I kept your request and the agreement context. You can retry the same request when you're ready. Check the on-screen message for details.";
+       announce(message,false);
+     }
+   }
+   finally{inFlight.current=false;if(mounted.current){setRequestBusy(false);setRetryQueued(false);void available.refetch();void utils.kai.workflow.invalidate({workflowId});}}
  };
  const receiveVoice=(text:string,autoSubmit:boolean)=>{
-   if(!autoSubmit){update({...state,input:[input.trim(),text].filter(Boolean).join(" ").slice(0,12000)});return}
-   if(!ready||chat.isPending){update({...state,input:[input.trim(),text].filter(Boolean).join(" ").slice(0,12000)});announce("I captured your request. Please wait for Kai to become available.",false);return}
-   const action=voiceAction(text,mode,completed,voicePending.current);
+   if(!autoSubmit){update({...state,input:mergeVoiceRequest(input,text)});return}
+   if(inFlight.current)return;
+   if(!ready||chat.isPending){update({...state,input:mergeVoiceRequest(input,text)});announce("I captured your request. Please wait for Kai to become available.",false);return}
+   const action=voiceAction(mergeVoiceRequest(input,text),mode,completed,state.pendingVoiceDraft);
    if(action==="prepare"||action==="new-task"){
      const answer=voiceAnnouncement("",completed,mode,action);
      update({...state,messages:[...messages,{role:"user",content:text},{role:"assistant",content:answer}]});announce(answer,false);return;
    }
-   const prompt=[input.trim(),text].filter(Boolean).join(" ").slice(0,12000);
+   const prompt=mergeVoiceRequest(input,text);
    if(action==="generate"&&!remaining){update({...state,input:prompt});announce("Your AI document credit balance is empty. You can still ask questions or revise an existing draft.",false);return}
    update({...state,input:prompt});void send(action,prompt);
  };
@@ -105,25 +130,25 @@ function KaiConversation({userId,documentId,requestedMode,voiceRequested}:{userI
    <header className="fd-kai-page-hero"><div><span className="fd-kai-eyebrow"><Sparkles size={15}/> YOUR AI DOCUMENT ASSISTANT</span><h1>Meet <em>Kai.</em></h1><p>Draft, review and understand agreements with a little help from AI.</p></div><img src="/kai-dashboard.webp" alt="" aria-hidden="true"/></header>
    <div className="fd-kai-page-grid">
     <section className="fd-kai-chat-card">
-      <div className="fd-kai-chat-title"><h2>How can I help?</h2><button type="button" className="fd-kai-plan-link" aria-expanded={voiceOpen} onClick={()=>{setVoiceOpen(!voiceOpen)}}>{voiceOpen?"Hide voice assistant":"Talk to Kai · Voice mode"}</button><div className="fd-kai-modes">{(["draft","review","help"] as const).map(m=><Button key={m} variant={mode===m?"default":"outline"} disabled={chat.isPending} onClick={()=>{if(m!==mode)reset(m);}}>{m==="draft"?"Create agreement":m==="review"?"Review contract":"Ask Kai"}</Button>)}</div></div>
+      <div className="fd-kai-chat-title"><h2>How can I help?</h2><button type="button" className="fd-kai-plan-link" aria-expanded={voiceOpen} onClick={()=>{setVoiceOpen(!voiceOpen)}}>{voiceOpen?"Hide voice assistant":"Talk to Kai · Voice mode"}</button><div className="fd-kai-modes">{(["draft","review","help"] as const).map(m=><Button key={m} variant={mode===m?"default":"outline"} disabled={chat.isPending||requestBusy} onClick={()=>{if(m!==mode)reset(m);}}>{m==="draft"?"Create agreement":m==="review"?"Review contract":"Ask Kai"}</Button>)}</div></div>
       {available.isPending?<div className="fd-kai-notice" role="status">Checking your AI document credits…</div>:available.isError?<div className="fd-kai-notice fd-kai-warning" role="alert"><CircleAlert size={20}/><div><strong>Unable to check your credits</strong><p>Try again before sending a request.</p><button onClick={()=>available.refetch()}>Retry</button></div></div>:!allowance?.configured?<div className="fd-kai-notice fd-kai-warning" role="status"><CircleAlert size={20}/><div><strong>Kai is temporarily unavailable</strong><p>The AI service is not configured. Your document workspace is still available.</p></div></div>:locked?<div className="fd-kai-notice fd-kai-warning" role="status"><Crown size={22}/><div><strong>{allowance.limit?"You've used all your AI document credits":"AI document credits required"}</strong><p>{allowance.limit?"You can still ask questions and revise existing work. Upgrade or wait for next month to generate another document.":"Choose an active subscription to unlock Kai."} Document drafting and signing workflows remain available according to your plan.</p><Link className="fd-kai-plan-link" href="/upgrade">View plans <ArrowRight size={15}/></Link></div></div>:<div className="fd-kai-notice"><Sparkles size={20}/><div><strong>{allowance.tier==="free"?"Your free AI document credits are active":"Your AI document credits are active"}</strong><p>{remaining} of {allowance.limit} document credits remaining this month. Questions and revisions are free within fair-use limits.</p></div></div>}
       {documentId&&<div className="fd-kai-resume-status">{detail.isLoading?"Loading draft…":validDraft?<>Working on: <strong>{detail.data?.document.title}</strong> <Link href={"/documents/"+documentId}>Back to draft</Link></>:"This draft is no longer available."}</div>}
-      {completed&&mode==="draft"&&workflow.data?.output&&<div className="fd-kai-notice"><FileText size={20}/><div><strong>Your agreement is ready to edit</strong><p>Open the saved draft in Document Studio and prepare it for signatures.</p><Link className="fd-kai-plan-link" href={"/studio?kai="+workflowId+(documentId&&!detail.data?.document.fileKey?"&draft="+documentId:"")}>Open in Document Studio <ArrowRight size={15}/></Link></div></div>}<div className="fd-kai-resume-status" role="status">{storageFailed?"Unable to save this conversation in your browser. Keep this tab open.":messages.length||input.trim()?"Your conversation is saved in this tab, including during checkout.":"Your conversation will be saved in this browser tab as you work."}{(messages.length>0||!!input.trim())&&<button type="button" disabled={chat.isPending} onClick={()=>{reset()}}>Start new task</button>}</div>
-      {voiceOpen&&<KaiVoicePanel key={workflowId} disabled={!ready||chat.isPending} onTranscript={receiveVoice} reply={voiceReply} replyId={voiceReplyId} continueAfterReply={voiceContinue} speakResponses={spoken} onSpeakResponses={setSpoken}/>}
-      <section aria-live="polite" className="fd-kai-messages">{messages.map((m,i)=><article key={i} className={"fd-kai-message "+(m.role==="user"?"fd-kai-user":"fd-kai-assistant")}><strong>{m.role==="user"?"You":"Kai"}</strong><p>{m.content}</p></article>)}{chat.isPending&&<article className="fd-kai-message fd-kai-assistant" role="status"><strong>Kai</strong><p>Thinking about your request…</p></article>}{messages.length===0&&!chat.isPending&&<div className="fd-kai-welcome"><FileText size={30}/><strong>{mode==="draft"?"Let's draft your next agreement.":mode==="review"?"Let's review your agreement.":"What would you like to know?"}</strong><p>{mode==="draft"?"Tell me what you need, who is involved, and the key terms.":mode==="review"?"Paste the agreement text and describe what you want to understand.":"Ask about a document or an agreement."}</p></div>}</section>
+      {completed&&mode==="draft"&&workflow.data?.output&&<div className="fd-kai-notice"><FileText size={20}/><div><strong>Your agreement is ready to edit</strong><p>Open the saved draft in Document Studio and prepare it for signatures.</p><Link className="fd-kai-plan-link" href={"/studio?kai="+workflowId+(documentId&&!detail.data?.document.fileKey?"&draft="+documentId:"")}>Open in Document Studio <ArrowRight size={15}/></Link></div></div>}<div className="fd-kai-resume-status" role="status">{storageFailed?"Unable to save this conversation in your browser. Keep this tab open.":messages.length||input.trim()?"Your conversation is saved in this tab, including during checkout.":"Your conversation will be saved in this browser tab as you work."}{(messages.length>0||!!input.trim())&&<button type="button" disabled={chat.isPending||requestBusy} onClick={()=>{reset()}}>Start new task</button>}</div>
+      {voiceOpen&&<KaiVoicePanel key={workflowId} disabled={!ready||chat.isPending||requestBusy} onTranscript={receiveVoice} reply={voiceReply} replyId={voiceReplyId} continueAfterReply={voiceContinue} speakResponses={spoken} onSpeakResponses={setSpoken}/>}
+      <section aria-live="polite" className="fd-kai-messages">{messages.map((m,i)=><article key={i} className={"fd-kai-message "+(m.role==="user"?"fd-kai-user":"fd-kai-assistant")}><strong>{m.role==="user"?"You":"Kai"}</strong><p>{m.content}</p></article>)}{(chat.isPending||requestBusy)&&<article className="fd-kai-message fd-kai-assistant" role="status"><strong>Kai</strong><p>{retryQueued?"Your voice request is queued briefly. Kai will continue automatically…":"Thinking about your request…"}</p></article>}{messages.length===0&&!chat.isPending&&!requestBusy&&<div className="fd-kai-welcome"><FileText size={30}/><strong>{mode==="draft"?"Let's draft your next agreement.":mode==="review"?"Let's review your agreement.":"What would you like to know?"}</strong><p>{mode==="draft"?"Tell me what you need, who is involved, and the key terms.":mode==="review"?"Paste the agreement text and describe what you want to understand.":"Ask about a document or an agreement."}</p></div>}</section>
       <form onSubmit={e=>{e.preventDefault();void send("discuss");}} className="fd-kai-composer">
-        <label htmlFor="kai-message">Your message</label><Textarea id="kai-message" aria-label="Message Kai" value={input} maxLength={12000} disabled={chat.isPending} onChange={e=>update({...state,input:e.target.value})} placeholder={mode==="review"?"Paste contract text for review and summary…":"Describe your agreement or ask a question…"} rows={5}/>
+        <label htmlFor="kai-message">Your message</label><Textarea id="kai-message" aria-label="Message Kai" value={input} maxLength={12000} disabled={chat.isPending||requestBusy} onChange={e=>update({...state,input:e.target.value})} placeholder={mode==="review"?"Paste contract text for review and summary…":"Describe your agreement or ask a question…"} rows={5}/>
         <p className="fd-kai-disclaimer">Text you submit is processed by OpenAI. Remove unnecessary confidential or personal information. Drafts and reviews require human verification.</p>
         <div className="fd-kai-submit-row">
           <div className="fd-kai-credit-actions">
-            <Button type="submit" variant="outline" disabled={!ready||!input.trim()||chat.isPending}>{chat.isPending?"Kai is working…":"Ask Kai · Free"} <Send size={16}/></Button>
-            {mode!=="help"&&(completed?<Button type="button" disabled={!ready||!input.trim()||chat.isPending} className="fd-kai-send" onClick={()=>void send("revise")}>Revise {mode==="review"?"review":"draft"} · Free <Sparkles size={16}/></Button>:<Button type="button" disabled={!ready||locked||(!input.trim()&&!messages.length)||chat.isPending} className="fd-kai-send" onClick={()=>void send("generate")}>Generate {mode==="review"?"review":"draft"} · 1 credit <Sparkles size={16}/></Button>)}
+            <Button type="submit" variant="outline" disabled={!ready||!input.trim()||chat.isPending||requestBusy}>{chat.isPending?"Kai is working…":"Ask Kai · Free"} <Send size={16}/></Button>
+            {mode!=="help"&&(completed?<Button type="button" disabled={!ready||!input.trim()||chat.isPending||requestBusy} className="fd-kai-send" onClick={()=>void send("revise")}>Revise {mode==="review"?"review":"draft"} · Free <Sparkles size={16}/></Button>:<Button type="button" disabled={!ready||locked||(!input.trim()&&!messages.length)||chat.isPending||requestBusy} className="fd-kai-send" onClick={()=>void send("generate")}>Generate {mode==="review"?"review":"draft"} · 1 credit <Sparkles size={16}/></Button>)}
             {locked&&!completed&&<Link className="fd-kai-plan-link fd-kai-blue" href="/upgrade">Get more credits <ArrowRight size={16}/></Link>}
           </div>
           <span>{input.length.toLocaleString()} / 12,000</span>
         </div>
         <p className="fd-kai-disclaimer">{completed?"This task has already used its document credit. Revise the same deliverable without another credit, or start a new task for a different document.":"Discuss the details at no credit cost. Generate when ready; a credit is used only for a completed draft or review."}</p>
-        {chat.error&&<p role="alert" className="fd-kai-notice fd-kai-warning">{chat.error.message}</p>}
+        {chat.error&&!requestBusy&&<p role="alert" className="fd-kai-notice fd-kai-warning">{chat.error.message}</p>}
       </form>
     </section>
     <aside className="fd-kai-allowance-card"><div className="fd-kai-card-head"><Crown size={21}/><h2>AI document credits</h2></div><p className="fd-kai-plan-type">{allowance?.tier==="free"?"Free workspace":allowance?.tier==="paid"?"Paid subscription":allowance?.tier==="owner"?"Owner testing access":"Your workspace"}</p><div className="fd-kai-remaining"><strong>{available.isSuccess?remaining:"—"}</strong><span>credits remaining</span></div>{allowance&&allowance.limit>0&&<><div className="fd-kai-progress" role="progressbar" aria-label="AI document credits used" aria-valuenow={Math.min(allowance.used,allowance.limit)} aria-valuemin={0} aria-valuemax={allowance.limit}><span style={{width:Math.min(100,allowance.used/allowance.limit*100)+"%"}}/></div><p>{allowance.used} used / {allowance.limit} monthly credits</p></>}

@@ -15,7 +15,7 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
  const recognition=useRef<Recognition|null>(null),recorder=useRef<MediaRecorder|null>(null),stream=useRef<MediaStream|null>(null),timeout=useRef<number|undefined>(undefined),generation=useRef(0);
  const audioContext=useRef<AudioContext|null>(null),animation=useRef<number|undefined>(undefined);
  const callback=useRef(onTranscript);callback.current=onTranscript;
- const activeSession=useRef(false),sessionStarted=useRef(0),turns=useRef(0),lastCapture=useRef(0),followTimer=useRef<number|undefined>(undefined),sessionTimer=useRef<number|undefined>(undefined);
+ const activeSession=useRef(false),sessionStarted=useRef(0),turns=useRef(0),followTimer=useRef<number|undefined>(undefined),sessionTimer=useRef<number|undefined>(undefined);
  const lastReplyId=useRef(replyId),live=useRef({disabled,capture,handsFree,auto,speakResponses});
  live.current={disabled,capture,handsFree,auto,speakResponses};
  const endSession=()=>{activeSession.current=false;if(followTimer.current!==undefined)window.clearTimeout(followTimer.current);followTimer.current=undefined;if(sessionTimer.current!==undefined)window.clearTimeout(sessionTimer.current);sessionTimer.current=undefined;setSession(false)};
@@ -66,7 +66,7 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
   recorder.current=null;clean();if(update){setCapture("idle");setSession(false);}
  };
  useEffect(()=>{const hidden=()=>{if(document.hidden){cancel();stopSpeech()}};document.addEventListener("visibilitychange",hidden);return()=>{document.removeEventListener("visibilitychange",hidden);cancel(false);stopSpeech(false)}},[]);
- const deliver=(value:string,run:number)=>{if(run!==generation.current)return;const text=value.trim().slice(0,12000);setCapture("idle");if(!text){endSession();setError("No speech was detected. Try again or type your message.");return}setTranscript(text);lastCapture.current=Date.now();turns.current++;callback.current(text,auto)};
+ const deliver=(value:string,run:number)=>{if(run!==generation.current)return;const text=value.trim().slice(0,12000);setCapture("idle");if(!text){endSession();setError("No speech was detected. Try again or type your message.");return}setTranscript(text);turns.current++;callback.current(text,auto)};
  const beginNative=(run:number)=>{
   const Ctor=recognitionConstructor();if(!Ctor){setError("Live recognition is unavailable. Try recording instead.");setCapture("idle");endSession();return}
   let final="",partial="",failed=false;
@@ -123,7 +123,7 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
       if(live.current.disabled||live.current.capture!=="idle"){followTimer.current=window.setTimeout(attempt,500);return}
       startRef.current(true)
     };
-    followTimer.current=window.setTimeout(attempt,Math.max(750,15000-(Date.now()-lastCapture.current)));
+    followTimer.current=window.setTimeout(attempt,750);
    };
    if(speakResponses&&canPlay&&!document.hidden){playReply(reply,next)}else endSession();
  },[replyId]);
@@ -132,7 +132,7 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
  return <section className="fd-kai-voice" aria-label="Talk to Kai">
    <div className="fd-kai-voice-head"><div className={"fd-kai-voice-orb "+(active?"fd-kai-voice-active":"")}><AudioLines size={29}/></div><div><span>VOICE ASSISTANT</span><h3>Talk to Kai</h3><p>Say what you want to create. Kai can draft, clarify and speak back.</p></div></div>
    <div className="fd-kai-voice-actions">
-    {!active?<button className="fd-kai-voice-primary" type="button" disabled={disabled||!canCapture} onClick={()=>start(false)}><Mic size={19}/> Start voice command</button>:<><button className="fd-kai-voice-primary" type="button" disabled={capture==="transcribing"} onClick={stop}><Square size={16}/> {capture==="starting"?"Cancel microphone":capture==="transcribing"?"Transcribing…":"Finish speaking"}</button><button type="button" className="fd-kai-voice-secondary" onClick={()=>cancel()}><MicOff size={17}/> Cancel</button></>}
+    {!active?<button className="fd-kai-voice-primary" type="button" disabled={disabled||playing||!canCapture} onClick={()=>start(false)}><Mic size={19}/> Start voice command</button>:<><button className="fd-kai-voice-primary" type="button" disabled={capture==="transcribing"} onClick={stop}><Square size={16}/> {capture==="starting"?"Cancel microphone":capture==="transcribing"?"Transcribing…":"Finish speaking"}</button><button type="button" className="fd-kai-voice-secondary" onClick={()=>cancel()}><MicOff size={17}/> Cancel</button></>}
     {playing&&<button type="button" className="fd-kai-voice-secondary" onClick={()=>{endSession();stopSpeech()}}><Square size={16}/> Stop speaking</button>}{session&&<button type="button" className="fd-kai-voice-secondary" onClick={()=>{cancel();stopSpeech()}}>End conversation</button>}{reply&&<button type="button" className="fd-kai-voice-secondary" onClick={()=>{endSession();playReply(reply)}} disabled={active||playing||!canPlay}><Volume2 size={17}/> Replay Kai</button>}
    </div>
    <div className="fd-kai-voice-options"><label><input type="checkbox" checked={auto} onChange={e=>{setAuto(e.target.checked);if(!e.target.checked)endSession()}} disabled={active}/> Automatically submit voice commands</label><label><input type="checkbox" checked={speakResponses&&canPlay} onChange={e=>{onSpeakResponses(e.target.checked);if(!e.target.checked){endSession();stopSpeech()}}} disabled={!canPlay}/> Speak Kai's responses with ElevenLabs</label><label><input type="checkbox" checked={handsFree} disabled={active||!auto||!speakResponses||!canPlay} onChange={e=>{setHandsFree(e.target.checked);if(!e.target.checked)endSession()}}/> Hands-free follow-ups (up to 5 turns)</label>{native&&recording&&<label><input type="checkbox" checked={recordInstead} disabled={active} onChange={e=>setRecordInstead(e.target.checked)}/> Use audio recording instead</label>}</div>

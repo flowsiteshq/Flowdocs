@@ -1,6 +1,6 @@
 import {readFileSync} from "node:fs";
 import { afterEach,describe,expect,it,vi } from "vitest";
-import { voiceAction,voiceAnnouncement } from "../shared/kaiVoice";
+import { voiceAction,voiceAnnouncement,mergeVoiceRequest,shouldRetryVoiceCooldown,KAI_VOICE_COOLDOWN_MESSAGE } from "../shared/kaiVoice";
 import { transcribeKaiRecording,voiceRecordingInput,kaiVoiceRouter,naturalSpeechInput,synthesizeKaiSpeech } from "./kaiVoice";
 import type {TrpcContext} from "./_core/context";
 afterEach(()=>vi.unstubAllGlobals());
@@ -12,6 +12,21 @@ describe("Kai voice intent and safety",()=>{
   expect(voiceAction("Mutual confidentiality for a year","draft",false,true)).toBe("generate");
   expect(voiceAction("Change the date","draft",true,false)).toBe("revise");
   expect(voiceAction("Create another agreement","draft",true,false)).toBe("new-task");
+ });
+ it("retains the exact failed clarification when the user asks to retry",()=>{
+  const details="It is a one-way NDA for Example Company. The recipient will not disclose confidential information.";
+  expect(mergeVoiceRequest(details,"Can you just please complete the agreement")).toBe(details);
+  expect(mergeVoiceRequest(details,"Why can't you complete that request")).toBe(details);
+  expect(mergeVoiceRequest(details,details)).toBe(details);
+  expect(mergeVoiceRequest(details,"Use a two-year term")).toBe(details+" Use a two-year term");
+  expect(voiceAction("Please complete the agreement","draft",false,false)).toBe("generate");
+  expect(voiceAction(details,"draft",false,true)).toBe("generate");
+ });
+ it("only automatically retries a confirmed cooldown, never an ambiguous provider failure or active lock",()=>{
+  expect(shouldRetryVoiceCooldown({code:"TOO_MANY_REQUESTS",message:KAI_VOICE_COOLDOWN_MESSAGE})).toBe(true);
+  expect(shouldRetryVoiceCooldown({code:"CONFLICT",message:KAI_VOICE_COOLDOWN_MESSAGE})).toBe(false);
+  expect(shouldRetryVoiceCooldown({code:"TOO_MANY_REQUESTS",message:"Monthly fair-use limit reached"})).toBe(false);
+  expect(shouldRetryVoiceCooldown({code:"INTERNAL_SERVER_ERROR",message:"Provider unavailable"})).toBe(false);
  });
  it("never sends or signs an agreement in response to speech",()=>{
   expect(voiceAction("Yes, send it","draft",true,false)).toBe("prepare");

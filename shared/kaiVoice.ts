@@ -2,6 +2,20 @@ export type VoiceMode="draft"|"review"|"help";
 export type VoiceAction="discuss"|"generate"|"revise"|"prepare"|"new-task";
 export const KAI_VOICE_MAX_SECONDS=35;
 export const KAI_VOICE_MAX_BYTES=2_000_000;
+export const KAI_VOICE_COOLDOWN_SECONDS=2;
+export const KAI_VOICE_COOLDOWN_MESSAGE="Kai is briefly cooling down. Your voice request can retry shortly.";
+/** Only an explicit pre-reservation cooldown may retry automatically. */
+export function shouldRetryVoiceCooldown(error:{message?:string;code?:string}|null|undefined){
+ return error?.code==="TOO_MANY_REQUESTS"&&error.message===KAI_VOICE_COOLDOWN_MESSAGE;
+}
+export function voiceRetryIntent(text:string){
+ return /^(?:please\s+)?(?:try again|retry(?: that| it| the request)?|(?:can you (?:just )?)?(?:please )?(?:complete|finish|generate) (?:the|my|this|that) (?:agreement|draft|request|contract)|why (?:can.?t|couldn.?t|won.?t) you (?:complete|finish|do) (?:that request|that|it|the request))[.!?]*$/i.test(text.trim());
+}
+export function mergeVoiceRequest(unsent:string,text:string){
+ const prior=unsent.trim(),next=text.trim();
+ if(prior&&(voiceRetryIntent(next)||prior===next))return prior.slice(0,12000);
+ return [prior,next].filter(Boolean).join(" ").slice(0,12000);
+}
 /** Speech selects drafting intent, never document delivery or signature placement. */
 export function voiceAction(text:string,mode:VoiceMode,completed:boolean,pendingDraft:boolean):VoiceAction {
  const normalized=text.trim().toLowerCase().replace(/[.!?]+$/,"");
@@ -9,7 +23,7 @@ export function voiceAction(text:string,mode:VoiceMode,completed:boolean,pending
  if(completed&&/\b(create|draft|write|generate|make)\b/.test(normalized))return "new-task";
  if(completed&&/\b(revise|change|modify|update|edit|replace|add|remove|correct)\b/.test(normalized))return "revise";
  if(mode==="help")return "discuss";
- if(!completed&&(pendingDraft||/\b(create|draft|write|generate|prepare|make|give me)\b/.test(normalized)||(mode==="review"&&/\b(review|analyze|summarize)\b/.test(normalized))))return "generate";
+ if(!completed&&(pendingDraft||/\b(create|draft|write|generate|prepare|make|complete|finish|give me)\b/.test(normalized)||(mode==="review"&&/\b(review|analyze|summarize)\b/.test(normalized))))return "generate";
  return "discuss";
 }
 export function voiceAnnouncement(reply:string,completed:boolean,mode:VoiceMode,action:VoiceAction){

@@ -6,6 +6,7 @@ const mocks=vi.hoisted(()=>({execute:vi.fn(),subscription:vi.fn()}));
 vi.mock("./db",()=>({getDb:async()=>({execute:mocks.execute,transaction:async (callback:(tx:{execute:typeof mocks.execute})=>unknown)=>callback({execute:mocks.execute})})}));
 vi.mock("./subscriptions",()=>({accountSubscriptionStatus:mocks.subscription}));
 import {kaiRouter,kaiResponse} from "./kai";
+import {KAI_VOICE_COOLDOWN_MESSAGE,KAI_VOICE_COOLDOWN_SECONDS} from "../shared/kaiVoice";
 function caller(authenticated=true){
  const user={id:42,openId:"google:123",name:"Test User",email:"test@example.test",loginMethod:"google",role:"user" as const,createdAt:new Date(),updatedAt:new Date(),lastSignedIn:new Date()};
  return kaiRouter.createCaller({user:authenticated?user:null,req:{headers:{}} as TrpcContext["req"],res:{} as TrpcContext["res"]});
@@ -50,6 +51,32 @@ describe("Kai document-credit ledger",()=>{
   expect(ledger.used).toBe(1);
   expect(await caller().chat({...prompt,action:"generate"})).toMatchObject({reply:"Sample agreement",charged:false,completed:true});
   expect(fetch).toHaveBeenCalledTimes(1);
+  expect(ledger.used).toBe(1);
+ });
+ it("allows a short voice cooldown, while rejecting active concurrent requests and preserving the credit ledger",async()=>{
+  ledger.cooldown=1;
+  const fetch=provider("document");
+  await expect(caller().chat({...prompt,voice:true,action:"generate"})).rejects.toMatchObject({code:"TOO_MANY_REQUESTS",message:KAI_VOICE_COOLDOWN_MESSAGE});
+  expect(fetch).not.toHaveBeenCalled();expect(ledger.requests).toBe(0);expect(ledger.used).toBe(0);
+  const query=mocks.execute.mock.calls.map(c=>dialect.sqlToQuery(c[0])).find(c=>c.sql.includes("AS cooldown"));
+  expect(query?.params[0]).toBe(KAI_VOICE_COOLDOWN_SECONDS);
+  ledger.cooldown=0;ledger.busy=1;
+  await expect(caller().chat({...prompt,voice:true,action:"generate"})).rejects.toMatchObject({code:"CONFLICT"});
+  expect(fetch).not.toHaveBeenCalled();
+  ledger.busy=0;
+  await expect(caller().chat({...prompt,voice:true,action:"generate"})).resolves.toMatchObject({charged:true,completed:true});
+  expect(ledger.used).toBe(1);expect(ledger.requests).toBe(1);
+ });
+ it("completes the original voice NDA after clarification without charging twice",async()=>{
+  provider("clarification","Is disclosure mutual or one-way?");
+  const original="Draft an NDA between Example A and Example B.";
+  const messages=[{role:"user" as const,content:original}];
+  expect(await caller().chat({...prompt,messages,voice:true,action:"generate"})).toMatchObject({charged:false,completed:false});
+  const fetch=provider("document","## Fictional NDA. Example A discloses confidential information to Example B.");
+  const followup=[...messages,{role:"assistant" as const,content:"Is disclosure mutual or one-way?"},{role:"user" as const,content:"One-way, protecting Example A's confidential staffing information. Please complete the draft."}];
+  expect(await caller().chat({...prompt,messages:followup,voice:true,action:"generate"})).toMatchObject({charged:true,completed:true});
+  const sent=JSON.parse(fetch.mock.calls[0][1].body).messages;
+  expect(sent.slice(1)).toEqual(followup);expect(sent[0].content).toContain("do not repeat questions already answered");
   expect(ledger.used).toBe(1);
  });
  it("charges one credit for a completed contract review",async()=>{

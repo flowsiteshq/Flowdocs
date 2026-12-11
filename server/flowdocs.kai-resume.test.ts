@@ -13,6 +13,12 @@ describe("Kai resume across navigation and checkout",()=>{
     expect(latestKaiResume(1,store)?.state).toMatchObject(thread);
     expect(kaiResumePath()).toBe("/kai");
   });
+  it("retains pending voice generation context across reload",()=>{
+    const store=storage();
+    const pending={...thread,completed:false,pendingVoiceDraft:true};
+    expect(saveKaiResume(1,undefined,pending,store)).toBe(true);
+    expect(readKaiResume(1,undefined,store)).toMatchObject(pending);
+  });
   it("isolates account and draft scopes and supports explicit reset",()=>{
     const store=storage();
     saveKaiResume(1,12,thread,store);
