@@ -32,3 +32,14 @@
 .fd-workspace .main-nav .nav-item>svg{flex-shrink:0}
 .fd-workspace .main-nav .nav-item>span{min-width:0;text-align:left;line-height:1.2;white-space:normal}
 .fd-workspace .main-nav .nav-item[aria-label="Brand & Seal Design Center"]{font-size:13px}
+
+/* Design Studio groups the existing destinations without changing their routes. */
+.fd-workspace .fd-studio-group > span { flex: 1; }
+.fd-workspace .fd-studio-group > svg:last-child { transition: transform .15s ease; }
+.fd-workspace .fd-studio-chevron-open { transform: rotate(180deg); }
+.fd-workspace .fd-studio-submenu { margin-left: 14px; padding-left: 5px; border-left: 1px solid #ffffff26; display: grid; gap: 3px; }
+.fd-workspace .fd-studio-submenu .nav-item { font-size: 13px; }
+@media (min-width: 721px) {
+  .fd-workspace.fd-sidebar-collapsed .fd-studio-group > svg:last-child { display: none; }
+  .fd-workspace.fd-sidebar-collapsed .fd-studio-submenu { margin: 0; padding: 0; border: 0; }
+}

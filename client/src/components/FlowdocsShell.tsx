@@ -26,17 +26,21 @@ import {
   Settings2,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import "./workspace-sidebar.css";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 
+const studioItems = [
+  { label: "Document Studio", path: "/studio", icon: FilePenLine },
+  { label: "Signature Studio", path: "/signature-studio", icon: Signature },
+  { label: "Brand & Seal Studio", path: "/settings/branding", icon: Stamp },
+];
+
 const navItems = [
   { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
   { label: "Kai AI", path: "/kai", icon: Sparkles },
-  { label: "Document Studio", path: "/studio", icon: FilePenLine },
-  { label: "Signature Studio", path: "/signature-studio", icon: Signature },
-  { label: "Brand & Seal Design Center", path: "/settings/branding", icon: Stamp },
+  ...studioItems,
   { label: "FlowDocs Pay", path: "/pay", icon: Wallet },
   { label: "Documents", path: "/documents", icon: FileText },
   { label: "Received & signed", path: "/documents/received", icon: Inbox },
@@ -59,6 +63,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
   const { user, loading } = useAuth();
   const [location, setLocation] = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(() => studioItems.some(item => location === item.path || location.startsWith(item.path + "/")));
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem("flowdocs_sidebar_collapsed") === "true");
   const toggleSidebar = () => {
     const next = !sidebarCollapsed;
@@ -124,11 +129,18 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
         <button className="new-document-button" title="New document" aria-label={createDocument.isPending ? "Creating document" : "New document"} disabled={createDocument.isPending} onClick={() => createDocument.mutate({ title: "Untitled Flowdocs agreement" })}><Plus size={17} /><span>{createDocument.isPending ? "Creating…" : "New document"}</span></button>
         <nav className="main-nav" aria-label="Main navigation">
           <span className="nav-label">WORKSPACE</span>
-          {navItems.map(({ label, path, icon: Icon }) => (
-            <button key={path} title={label} aria-label={label} aria-current={activePath===path ? "page" : undefined} className={activePath===path ? "nav-item nav-item-active" : "nav-item"} onClick={() => navigate(path)}>
-              <Icon size={17} /><span>{label}</span>
-            </button>
-          ))}
+          {navItems.map(({ label, path, icon: Icon }) => {
+            const isStudio = studioItems.some(item => item.path === path);
+            if (isStudio && path !== studioItems[0].path) return null;
+            const navButton = (item: typeof navItems[number]) => <button key={item.path} title={item.label} aria-label={item.label} aria-current={activePath===item.path ? "page" : undefined} className={activePath===item.path ? "nav-item nav-item-active" : "nav-item"} onClick={() => navigate(item.path)}><item.icon size={17}/><span>{item.label}</span></button>;
+            if (!isStudio) return navButton({label, path, icon: Icon});
+            return <Fragment key="design-studio">
+              <button type="button" className="nav-item fd-studio-group" title="Design Studio" aria-label="Design Studio" aria-expanded={studioOpen} aria-controls="design-studio-submenu" onClick={() => setStudioOpen(open => !open)}>
+                <FilePenLine size={17}/><span>Design Studio</span><ChevronDown size={14} className={studioOpen ? "fd-studio-chevron-open" : ""}/>
+              </button>
+              {studioOpen && <div id="design-studio-submenu" className="fd-studio-submenu">{studioItems.map(navButton)}</div>}
+            </Fragment>;
+          })}
         </nav>
         <div className="sidebar-bottom">
           <div className="fd-sidebar-plan"><div><Crown size={19}/><strong>{owner.data?"Owner workspace":status.isPending||owner.isPending?"Checking plan…":status.isError?"Plan unavailable":plan?.name??(status.data?.active?"Active subscription":"Free workspace")}</strong></div>{usage&&!owner.data?<><small>{usage.sent} of {usage.limit} documents used</small><div className="fd-sidebar-progress"><span style={{width:Math.min(100,usage.sent/usage.limit*100)+"%"}}/></div></>:<small>{owner.data?"Owner testing access":status.data?.active?"Subscription active":"Explore before subscribing"}</small>}<button onClick={()=>navigate("/billing")}>{status.data?.active?"Manage plan":"View plans"}<ArrowRight size={15}/></button></div>
