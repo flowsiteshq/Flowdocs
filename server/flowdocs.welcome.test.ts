@@ -14,7 +14,7 @@ describe("welcome email registration",()=>{
    mocks.getUserByOpenId.mockResolvedValue(undefined);
    expect(await registerGoogleAccount(identity)).toBe(true);
    expect(insert.mock.calls).toEqual([[users],[welcomeEmails]]);
-   expect(values.mock.calls[1][0]).toEqual({userId:42,email:"test@example.com",name:"Test"});
+   expect(values.mock.calls[1][0]).toEqual({userId:42,email:"test@example.com",name:"Test",copyVersion:2});
    expect(mocks.upsertUser).not.toHaveBeenCalled();
  });
  it("does not send or queue email for an existing account",async()=>{
@@ -40,6 +40,8 @@ describe("welcome email registration",()=>{
    expect(copy.html).not.toContain("<Test>");
    expect(copy.html).toContain("https://myflowdoc.com/dashboard");
    expect(copy.text).toContain("https://myflowdoc.com/support");
+   for(const feature of ["Electronic signatures","Kai AI","Document templates","Design Studio","Document management"]){expect(copy.html).toContain(feature);expect(copy.text).toContain(feature)}
+   expect(welcomeEmailCopy("Test","https://myflowdoc.com",1).html).not.toContain("Explore what you can do with FlowDocs");
  });
  it("skips delivery if email is not configured",async()=>{
    mocks.configured.mockReturnValue(false);
@@ -51,7 +53,7 @@ describe("welcome email registration",()=>{
 
 describe("welcome delivery",()=>{
   function queuedJob(){
-    const job={userId:42,email:"test@example.com",name:"Test",state:"queued",attempts:0,nextAt:new Date(Date.now()-1000),createdAt:new Date()};
+    const job={userId:42,email:"test@example.com",name:"Test",copyVersion:2,state:"queued",attempts:0,nextAt:new Date(Date.now()-1000),createdAt:new Date()};
     const updates:unknown[]=[];
     const set=vi.fn((value:unknown)=>{updates.push(value);return {where:vi.fn().mockResolvedValue(undefined)}});
     const tx={select:()=>({from:()=>({where:()=>({for:async()=>[job]})})}),update:()=>({set})};

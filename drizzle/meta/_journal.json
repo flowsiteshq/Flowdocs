@@ -169,6 +169,13 @@
       "when": 1797002400000,
       "tag": "0023_welcome_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1797003600000,
+      "tag": "0024_welcome_copy_version",
+      "breakpoints": true
     }
   ]
 }
