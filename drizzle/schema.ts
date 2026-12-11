@@ -1,3 +1,4 @@
+import type { TemplateFill } from "../shared/studioTemplateFill";
 import {
   boolean,
   int,
@@ -186,6 +187,7 @@ export const documentStudioDrafts = mysqlTable("documentStudioDrafts", {
   documentId: int("documentId").primaryKey().notNull(),
   ownerId: int("ownerId").notNull(),
   body: text("body").notNull(),
+  templateFill: json("templateFill").$type<TemplateFill>(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 

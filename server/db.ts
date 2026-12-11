@@ -1,3 +1,4 @@
+import { remainingTemplateMarkers } from "../shared/studioTemplateFill";
 import { draftAssignmentError, draftSignersSchema, resolveFieldSigner, missingSignerFields, type DraftSigner } from "../shared/draftSigners";
 import { brandKitSchema } from "../shared/brandKit";
 import { sealPlacementsSchema, type SealPlacement } from "../shared/sealPlacement";
@@ -11,6 +12,7 @@ import {
   contacts,
   documents,
   documentEvents,
+  documentStudioDrafts,
   documentFields,
   documentSealLayouts,
   workspaceBrandKits,
@@ -310,6 +312,10 @@ export async function sendDocument(ownerId: number, documentId: number, message:
     if (!document) return false;
     if (!document.fileUrl) throw new Error("Attach a source PDF before sending this document");
     if (document.status !== "draft") throw new Error("Only a draft document can be sent; use resend for an existing request");
+    if(document.fileKey?.includes("/studio-")){
+      const [studio]=await tx.select().from(documentStudioDrafts).where(and(eq(documentStudioDrafts.documentId,documentId),eq(documentStudioDrafts.ownerId,ownerId))).limit(1);
+      if(studio&&remainingTemplateMarkers(studio.body,studio.templateFill?.templateId).length)throw new Error("Complete the template information in Document Studio before sending.");
+    }
     const [payment]=await tx.select().from(payRequests).where(and(eq(payRequests.documentId,documentId),eq(payRequests.ownerId,ownerId))).for("update");
     if(payment?.enabled&&(!paymentAccountId||payment.stripeAccountId!==paymentAccountId||!recipients.some(r=>normalizePayerEmail(r.email)===payment.payerEmail)))throw new Error("Payment terms changed. Review the document before sending.");
     const fields = await tx.select().from(documentFields).where(eq(documentFields.documentId, documentId));

@@ -3,6 +3,8 @@ import { Link, useLocation, useSearch } from "wouter";
 import { ArrowRight, BookOpen, FilePenLine, FileText, Heading2, List, Save, Upload, Sparkles, Eye, Download, X, Signature, PenLine, CalendarDays, Stamp, Image as ImageIcon, Type, User, SquareCheck, Building2, Mail, BriefcaseBusiness, Hash } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { STUDIO_TEMPLATES } from "../../../shared/studioTemplates";
+import { createTemplateFill,renderTemplateFill,inferTemplateFill,autofillTemplate,remainingTemplateMarkers,type TemplateFill } from "../../../shared/studioTemplateFill";
+import TemplateFillForm from "@/components/TemplateFillForm";
 import { studioTemplateFields, templateReplacementNeedsConfirmation } from "../../../shared/studioEditorState";
 import { importWordText } from "@/lib/importWord";
 import { toast } from "sonner";
@@ -25,8 +27,13 @@ function Editor({search}:{search:string}){
   const [,navigate]=useLocation();
   const detail=trpc.studio.detail.useQuery({id:draftId??1},{enabled:!!draftId,retry:false});
   const kai=trpc.kai.workflow.useQuery({workflowId:validWorkflow?workflow:"00000000-0000-4000-8000-000000000000"},{enabled:validWorkflow,retry:false});
-  const [title,setTitle]=useState(selected.id==="blank"?"":selected.title),[body,setBody]=useState<string>(selected.body);
-  const [templateBaseline,setTemplateBaseline]=useState(()=>studioTemplateFields(selected));
+  const workspace=trpc.workspace.preferences.useQuery(undefined,{retry:false});
+  const brand=trpc.brandKit.get.useQuery(undefined,{retry:false});
+  const contacts=trpc.contacts.list.useQuery();
+  const company=workspace.data?.organizationName||brand.data?.companyName||"";
+  const [fill,setFill]=useState<TemplateFill|null>(()=>createTemplateFill(selected.id));
+  const [title,setTitle]=useState(selected.id==="blank"?"":selected.title),[body,setBody]=useState<string>(()=>fill?renderTemplateFill(fill):selected.body);
+  const [templateBaseline,setTemplateBaseline]=useState(()=>({title:selected.id==="blank"?"":selected.title,body:fill?renderTemplateFill(fill):selected.body}));
   const [pendingTemplate,setPendingTemplate]=useState<StudioTemplate|null>(null);
   const templateButton=useRef<HTMLButtonElement|null>(null);
   const [initialized,setInitialized]=useState(false),[importing,setImporting]=useState(false);
@@ -43,17 +50,35 @@ function Editor({search}:{search:string}){
   const save=trpc.studio.save.useMutation({onError:e=>toast.error(e.message)});
   useEffect(()=>{
     if(initialized||draftId&&!detail.data||validWorkflow&&!kai.data)return;
-    if(detail.data){setTitle(detail.data.title);setBody(detail.data.body);setTemplateBaseline({title:detail.data.title,body:detail.data.body})}
-    if(validWorkflow&&kai.data?.mode==="draft"&&kai.data.output){setBody(kai.data.output);if(!detail.data)setTitle("Agreement draft");}
+    if(detail.data){
+      const prior=detail.data.templateFill??inferTemplateFill(detail.data.title,detail.data.body);
+      const nextBody=prior?.mode==="guided"?renderTemplateFill(prior):detail.data.body;
+      setFill(prior);setTitle(detail.data.title);setBody(nextBody);setTemplateBaseline({title:detail.data.title,body:nextBody});
+    }
+    if(validWorkflow&&kai.data?.mode==="draft"&&kai.data.output){setFill(null);setBody(kai.data.output);if(!detail.data)setTitle("Agreement draft");}
     setInitialized(true);
   },[initialized,detail.data,kai.data,draftId,validWorkflow]);
+  useEffect(()=>{
+    // Initial autofill is a baseline, not a manual edit. Never replace answers.
+    if(!initialized||draftId||validWorkflow||!company||!fill||fill.mode!=="guided"||body!==templateBaseline.body||title!==templateBaseline.title)return;
+    const next=autofillTemplate(fill,{company}),rendered=renderTemplateFill(next);
+    if(rendered!==body){setFill(next);setBody(rendered);setTemplateBaseline({title,body:rendered});}
+  },[company,initialized,draftId,validWorkflow,fill,body,title,templateBaseline]);
+  const missingMarkers=remainingTemplateMarkers(body,fill?.templateId);
+  const incomplete=missingMarkers.length>0;
+  const updateFill=(next:TemplateFill)=>{setFill(next);setBody(renderTemplateFill(next));};
+  const openManual=()=>{if(fill)setFill({...fill,mode:"manual"});};
+  const resumeFill=()=>{if(!fill)return;const next=body===renderTemplateFill(fill)?{...fill,mode:"guided" as const}:createTemplateFill(fill.templateId,body);if(next)updateFill(next);else toast.info("This document has no remaining template placeholders.");};
   const locked=!!draftId&&(detail.isError||detail.data?.hasPdf&&!detail.data.editable);
   const loading=(!!draftId&&detail.isLoading)||(validWorkflow&&kai.isLoading);
   const loadTemplate=(template:StudioTemplate)=>{
     const next=studioTemplateFields(template);
-    setTitle(next.title);setBody(next.body);setTemplateBaseline(next);
+    const form=createTemplateFill(template.id),populated=form?autofillTemplate(form,{company}):null;
+    const rendered=populated?renderTemplateFill(populated):next.body;
+    setFill(populated);setTitle(next.title);setBody(rendered);setTemplateBaseline({title:next.title,body:rendered});
   };
   const applyTemplate=(template:StudioTemplate)=>{
+    if(fill?.templateId===template.id&&fill.mode==="guided")return;
     const next=studioTemplateFields(template);
     if(templateReplacementNeedsConfirmation({title,body},templateBaseline,next)){
       setPendingTemplate(template);return;
@@ -61,26 +86,30 @@ function Editor({search}:{search:string}){
     loadTemplate(template);
   };
   const insert=(prefix:string)=>{const el=input.current;if(!el)return;const at=el.selectionStart;const start=body.lastIndexOf("\n",at-1)+1;setBody(body.slice(0,start)+prefix+body.slice(start));el.focus()};
-  const importFile=async(selectedFile:File)=>{if(body.trim()&&!window.confirm("Replace the current editor text with the imported text?"))return;setImporting(true);try{const text=selectedFile.name.toLowerCase().endsWith(".txt")?(await (selectedFile.size<=240000?selectedFile.text():Promise.reject(new Error("Text file too large.")))):await importWordText(selectedFile);if(typeof text!=="string"||!text.trim()||text.length>60000)throw new Error("Import requires text under 60,000 characters.");setBody(text);if(!title)setTitle(selectedFile.name.replace(/\.[^.]+$/,"").slice(0,255));toast.success("Text imported. Review formatting before preparing.")}catch(e){toast.error(e instanceof Error?e.message:"Unable to import file")}finally{setImporting(false);if(file.current)file.current.value=""}};
+  const importFile=async(selectedFile:File)=>{if(body.trim()&&!window.confirm("Replace the current editor text with the imported text?"))return;setImporting(true);try{const text=selectedFile.name.toLowerCase().endsWith(".txt")?(await (selectedFile.size<=240000?selectedFile.text():Promise.reject(new Error("Text file too large.")))):await importWordText(selectedFile);if(typeof text!=="string"||!text.trim()||text.length>60000)throw new Error("Import requires text under 60,000 characters.");setFill(null);setBody(text);if(!title)setTitle(selectedFile.name.replace(/\.[^.]+$/,"").slice(0,255));toast.success("Text imported. Review formatting before preparing.")}catch(e){toast.error(e instanceof Error?e.message:"Unable to import file")}finally{setImporting(false);if(file.current)file.current.value=""}};
   const submit=async(prepare:boolean)=>{
     if(!title.trim()||!body.trim())return;
+    if(prepare&&incomplete){toast.error("Complete the remaining template information before placing signing fields.");return;}
     if(draftId&&detail.data?.hasPdf&&title.trim()===detail.data.title&&body.trim()===detail.data.body){if(prepare)navigate("/studio?draft="+draftId+"&design=1");else toast.success("Draft already saved.");return;}
     if(detail.data?.hasPdf&&!window.confirm("Updating the document regenerates the PDF and clears existing signing fields and custom artwork. Continue?"))return;
-    try{const result=await save.mutateAsync({id:draftId,title,body});void utils.documents.list.invalidate();void utils.documents.detail.invalidate({id:result.id});void utils.studio.detail.invalidate({id:result.id});toast.success("Draft and PDF saved.");navigate(prepare?"/studio?draft="+result.id+"&design=1":"/studio?draft="+result.id)}catch{}
+    try{const result=await save.mutateAsync({id:draftId,title,body,templateFill:fill,prepare});void utils.documents.list.invalidate();void utils.documents.detail.invalidate({id:result.id});void utils.studio.detail.invalidate({id:result.id});toast.success("Draft and PDF saved.");navigate(prepare?"/studio?draft="+result.id+"&design=1":"/studio?draft="+result.id)}catch{}
   };
   return <div className="fd-studio"><header className="fd-studio-hero"><div><span>FLOWDOCS DOCUMENT STUDIO</span><h1>Write. Prepare. Sign.</h1><p>Create a document from scratch, import Word text, or bring a Kai draft to life.</p><Link href="/settings/branding" className="inline-flex mt-3 items-center gap-2 text-white text-sm font-semibold">Manage logo & company seal <ArrowRight size={15}/></Link></div><FilePenLine size={46}/></header>
-    {!locked&&!loading&&<section className="fd-studio-card fd-studio-insert"><div><span className="fd-studio-step">STEP 2 · DESIGN & SIGNING FIELDS</span><h2>Make your document ready to sign</h2><p>Open the design canvas to place elements directly on your PDF. Your draft is saved first.</p></div><div className="fd-studio-insert-tools">{[{icon:Signature,label:"Signature"},{icon:PenLine,label:"Initials"},{icon:CalendarDays,label:"Date"},{icon:Stamp,label:"Company seal"},{icon:ImageIcon,label:"Company logo"},{icon:Type,label:"Text field"},{icon:User,label:"Full name"},{icon:SquareCheck,label:"Checkbox"},{icon:Building2,label:"Company name"},{icon:Mail,label:"Email"},{icon:BriefcaseBusiness,label:"Job title"},{icon:Hash,label:"Number"}].map(({icon:Icon,label})=><span key={label}><Icon size={17}/>{label}</span>)}</div><button className="fd-studio-design-button" disabled={!title.trim()||!body.trim()||save.isPending||importing} onClick={()=>void submit(true)}>{save.isPending?"Saving draft…":"Open design canvas"}<ArrowRight size={17}/></button></section>}
+    {!locked&&!loading&&<section className="fd-studio-card fd-studio-insert"><div><span className="fd-studio-step">STEP 2 · DESIGN & SIGNING FIELDS</span><h2>Make your document ready to sign</h2><p>Complete your document information first, then place signer fields directly on your PDF.</p></div><div className="fd-studio-insert-tools">{[{icon:Signature,label:"Signature"},{icon:PenLine,label:"Initials"},{icon:CalendarDays,label:"Date"},{icon:Stamp,label:"Company seal"},{icon:ImageIcon,label:"Company logo"},{icon:Type,label:"Text field"},{icon:User,label:"Full name"},{icon:SquareCheck,label:"Checkbox"},{icon:Building2,label:"Company name"},{icon:Mail,label:"Email"},{icon:BriefcaseBusiness,label:"Job title"},{icon:Hash,label:"Number"}].map(({icon:Icon,label})=><span key={label}><Icon size={17}/>{label}</span>)}</div><button className="fd-studio-design-button" disabled={!title.trim()||!body.trim()||incomplete||save.isPending||importing} onClick={()=>void submit(true)}>{save.isPending?"Saving draft…":"Open design canvas"}<ArrowRight size={17}/></button></section>}
     {locked?<section className="fd-studio-card"><h2>This draft cannot be edited in Studio</h2><p>Uploaded PDFs remain untouched. Start a new Studio document or prepare the existing PDF.</p><Link href="/studio">New Studio document</Link>{draftId&&<Link href={"/prepare/"+draftId}>Prepare existing PDF</Link>}</section>:loading?<section className="fd-studio-card">Loading document…</section>:<div className="fd-studio-grid">
-      <aside className="fd-studio-card fd-studio-library"><h2><BookOpen size={20}/> Starter library</h2><p>Fill in the placeholders and review terms before signing.</p>{STUDIO_TEMPLATES.map(t=><button key={t.id} disabled={save.isPending||importing} onClick={e=>{templateButton.current=e.currentTarget;applyTemplate(t)}}><span>{t.category}</span><strong>{t.title}</strong><small>{t.description}</small></button>)}<Link href="/templates">My saved templates <ArrowRight size={15}/></Link></aside>
+      <aside className="fd-studio-card fd-studio-library"><h2><BookOpen size={20}/> Starter library</h2><p>Choose a template and complete its guided form.</p>{STUDIO_TEMPLATES.map(t=><button key={t.id} aria-pressed={fill?.templateId===t.id} disabled={save.isPending||importing} onClick={e=>{templateButton.current=e.currentTarget;applyTemplate(t)}}><span>{t.category}</span><strong>{t.title}</strong><small>{t.description}</small></button>)}<Link href="/templates">My saved templates <ArrowRight size={15}/></Link></aside>
       <section className="fd-studio-card fd-studio-editor"><div className="fd-studio-toolbar"><h2><FileText size={20}/> Editor</h2><button onClick={()=>file.current?.click()} disabled={importing||save.isPending}><Upload size={16}/>{importing?"Importing…":"Import Word / text"}</button><input ref={file} type="file" hidden accept=".docx,.txt" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f)}}/></div>
       <label>Document title<input value={title} maxLength={255} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Service agreement" disabled={save.isPending}/></label>
+      {fill?.mode==="guided"?<TemplateFillForm key={fill.templateId} form={fill} onChange={updateFill} onManual={openManual} company={company} contacts={contacts.data??[]} disabled={save.isPending||importing}/>:<>
+      {fill&&<div className="fd-fill-manual-note"><span>Manual editing mode. Your existing text is preserved.</span><button type="button" onClick={resumeFill}>Resume guided fill</button></div>}
       <div className="fd-studio-format"><button title="Format line as heading" onClick={()=>insert("## ")}><Heading2 size={18}/> Heading</button><button title="Format line as a bullet" onClick={()=>insert("- ")}><List size={18}/> Bullet</button><Link href="/kai"><Sparkles size={16}/> Draft with Kai</Link></div>
-      <label>Document text<textarea ref={input} value={body} maxLength={60000} onChange={e=>setBody(e.target.value)} disabled={save.isPending} placeholder="Enter the agreement text. Start a line with ## for a section heading."/></label>
+      <label>Document text<textarea ref={input} value={body} maxLength={60000} onChange={e=>setBody(e.target.value)} disabled={save.isPending} placeholder="Enter the agreement text. Start a line with ## for a section heading."/></label></>}
+      {incomplete&&<p className="fd-fill-incomplete">{missingMarkers.length} template section{missingMarkers.length===1?"":"s"} still contain placeholder information. Complete them before designing.</p>}
       <p className="fd-studio-note">{body.length.toLocaleString()} / 60,000 characters · Word import retains text and headings, not complex formatting, charts or embedded objects. Review your PDF before sending.</p>
       {validWorkflow&&kai.isError&&<p role="alert">Kai draft unavailable. You can paste your text manually.</p>}
       {detail.data?.fieldCount? <p className="fd-studio-note">Changes regenerate the PDF and require you to place signing fields again.</p>:null}
-      <div className="fd-studio-actions"><button disabled={!title.trim()||!body.trim()||save.isPending||importing} onClick={()=>void submit(false)}><Save size={17}/> Save draft</button><button className="primary" disabled={!title.trim()||!body.trim()||save.isPending||importing} onClick={()=>void submit(true)}>{save.isPending?"Saving…":"Save & design document"} <ArrowRight size={17}/></button></div></section>
-      <section className="fd-studio-card fd-studio-preview"><div className="fd-studio-toolbar"><h2><Eye size={19}/> Document preview</h2><button ref={previewButton} disabled={!title.trim()||!body.trim()||previewMutation.isPending} onClick={()=>void openPreview()}>{previewMutation.isPending?"Rendering…":"Preview PDF"}</button></div><div className="fd-studio-paper"><div className="fd-studio-paper-kicker"><span/> DOCUMENT</div><h2>{title||"Your document"}</h2>{body.split("\n").map((line,i)=>/^#{1,3}\s/.test(line)?<h3 key={i}>{line.replace(/^#{1,3}\s+/,"")}</h3>:<p key={i}>{line.replace(/^[-*]\s+/,"• ")||"\u00a0"}</p>)}</div><p className="fd-studio-note">Text layout preview. Select Preview PDF to see the exact, paginated document before saving.</p></section>
+      <div className="fd-studio-actions"><button disabled={!title.trim()||!body.trim()||save.isPending||importing} onClick={()=>void submit(false)}><Save size={17}/> Save draft</button><button className="primary" disabled={!title.trim()||!body.trim()||incomplete||save.isPending||importing} onClick={()=>void submit(true)}>{save.isPending?"Saving…":"Save & design document"} <ArrowRight size={17}/></button></div></section>
+      <section className="fd-studio-card fd-studio-preview"><div className="fd-studio-toolbar"><h2><Eye size={19}/> Document preview</h2><button ref={previewButton} disabled={!title.trim()||!body.trim()||previewMutation.isPending} onClick={()=>void openPreview()}>{previewMutation.isPending?"Rendering…":"Preview PDF"}</button></div><div className="fd-studio-paper"><div className="fd-studio-paper-kicker"><span/> DOCUMENT</div><h2>{title||"Your document"}</h2>{body.split("\n").map((line,i)=>/^#{1,3}\s/.test(line)?<h3 key={i}>{line.replace(/^#{1,3}\s+/,"")}</h3>:<p key={i} className={missingMarkers.some(m=>line.includes(m))?"fd-studio-paper-markers":undefined}>{line.replace(/^[-*]\s+/,"• ")||"\u00a0"}</p>)}</div><p className="fd-studio-note">Text layout preview. Select Preview PDF to see the exact, paginated document before saving.</p></section>
     </div>}
     <Dialog.Root open={!!pendingTemplate} onOpenChange={open=>{if(!open)setPendingTemplate(null)}}>
       {pendingTemplate&&<Dialog.Portal><Dialog.Overlay className="fd-studio-switch-overlay"/><Dialog.Content className="fd-studio-switch-dialog" onCloseAutoFocus={e=>{e.preventDefault();templateButton.current?.focus()}}>

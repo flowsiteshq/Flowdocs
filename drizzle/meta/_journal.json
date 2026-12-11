@@ -141,6 +141,13 @@
       "when": 1796948100000,
       "tag": "0019_draft_signer_layout",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1796958100000,
+      "tag": "0020_studio_template_fill",
+      "breakpoints": true
     }
   ]
 }

@@ -7,9 +7,10 @@ import { createDocument, getDb, getDocumentDetail } from "./db";
 import { storagePut } from "./storage";
 import { protectedProcedure, router } from "./_core/trpc";
 import { getBrandKit } from "./brandKit";
+import { templateFillSchema, renderTemplateFill, remainingTemplateMarkers } from "../shared/studioTemplateFill";
 import { buildStudioPdf } from "./studioPdf";
 
-export const studioInput=z.object({id:z.number().int().positive().optional(),title:z.string().trim().min(1).max(255),body:z.string().trim().min(1).max(60_000)}).refine(v=>Buffer.byteLength(v.body,"utf8")<=60000,"Document text exceeds 60 KB.");
+export const studioInput=z.object({id:z.number().int().positive().optional(),title:z.string().trim().min(1).max(255),body:z.string().trim().min(1).max(60_000),templateFill:templateFillSchema.nullish(),prepare:z.boolean().optional()}).refine(v=>Buffer.byteLength(v.body,"utf8")<=60000,"Document text exceeds 60 KB.");
 export const studioRouter=router({
   preview:protectedProcedure.input(studioInput).mutation(async({ctx,input})=>{
     const pdf=await buildStudioPdf(input.title,input.body,await getBrandKit(ctx.user.id));
@@ -20,11 +21,13 @@ export const studioRouter=router({
     const detail=await getDocumentDetail(ctx.user.id,input.id);
     if(!detail||detail.document.status!=="draft")throw new TRPCError({code:"NOT_FOUND",message:"Draft not found"});
     const [studio]=await db.select().from(documentStudioDrafts).where(and(eq(documentStudioDrafts.ownerId,ctx.user.id),eq(documentStudioDrafts.documentId,input.id))).limit(1);
-    return {title:detail.document.title,body:studio?.body??"",editable:!!studio&&!!detail.document.fileKey?.includes("/studio-"),hasPdf:!!detail.document.fileKey,fieldCount:detail.fields.length};
+    return {title:detail.document.title,body:studio?.body??"",templateFill:studio?.templateFill??null,editable:!!studio&&!!detail.document.fileKey?.includes("/studio-"),hasPdf:!!detail.document.fileKey,fieldCount:detail.fields.length};
   }),
   save:protectedProcedure.input(studioInput).mutation(async({ctx,input})=>{
     const db=await getDb();if(!db)throw new Error("Workspace unavailable");
     const ownerId=ctx.user.id;
+    if(input.templateFill?.mode==="guided"&&renderTemplateFill(input.templateFill).trim()!==input.body)throw new TRPCError({code:"BAD_REQUEST",message:"Template answers do not match the document."});
+    if(input.prepare&&remainingTemplateMarkers(input.body,input.templateFill?.templateId).length)throw new TRPCError({code:"BAD_REQUEST",message:"Complete all template placeholders before preparing signatures."});
     if(input.id){
       const existing=await getDocumentDetail(ownerId,input.id);
       if(!existing||existing.document.status!=="draft")throw new TRPCError({code:"NOT_FOUND",message:"Draft not found"});
@@ -47,7 +50,7 @@ export const studioRouter=router({
       if(base&&pdf.sealPlacement)await tx.insert(documentSealLayouts).values({documentId:id,ownerId,baseKey:base.key,baseUrl:base.url,brand,placements:[pdf.sealPlacement]});
       // A changed agreement needs a fresh review of any separately configured payment terms.
       await tx.update(payRequests).set({enabled:false,stripeAccountId:null}).where(and(eq(payRequests.documentId,id),eq(payRequests.ownerId,ownerId)));
-      await tx.insert(documentStudioDrafts).values({documentId:id,ownerId,body:input.body}).onDuplicateKeyUpdate({set:{body:input.body}});
+      await tx.insert(documentStudioDrafts).values({documentId:id,ownerId,body:input.body,templateFill:input.templateFill??null}).onDuplicateKeyUpdate({set:{body:input.body,templateFill:input.templateFill??null}});
       await tx.update(documents).set({title:input.title,fileKey:stored.key,fileUrl:stored.url,pageCount:pdf.pageCount}).where(and(eq(documents.id,id),eq(documents.ownerId,ownerId)));
       await tx.insert(documentEvents).values({documentId:id,actorName:"You",eventType:"file_uploaded",detail:"Document Studio PDF generated; signing fields need preparation."});
     });

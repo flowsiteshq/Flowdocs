@@ -1,0 +1,127 @@
+import {z} from "zod";
+import {STUDIO_TEMPLATES} from "./studioTemplates";
+type Autofill="company"|"contact"|"contactDetails";
+export type TemplateQuestion={key:string;label:string;hint:string;marker:string;multiline:boolean;autofill?:Autofill;aliases?:string[];defaultValue?:string};
+type QuestionConfig={key:string;label:string;hint?:string;multiline?:boolean;autofill?:Autofill;aliases?:string[];defaultValue?:string};
+const q=(key:string,label:string,hint:string,options:Omit<QuestionConfig,"key"|"label"|"hint">={}):QuestionConfig=>({key,label,hint,...options});
+const acceptance="By signing below, the parties acknowledge the terms described in this document.";
+const configs:Record<string,QuestionConfig[]>={
+ service:[
+ q("provider","Service provider","Name and address; add any missing information.",{autofill:"company",multiline:true,aliases:["provider","company","company name","business name"]}),
+ q("client","Client","Name, company, email and address as applicable.",{autofill:"contactDetails",multiline:true,aliases:["customer","client name","customer name"]}),
+ q("services","Scope of services","What will be provided? Include deliverables.",{multiline:true,aliases:["scope","deliverables","service"]}),
+ q("schedule","Schedule","Start date, milestones and completion date.",{multiline:true,aliases:["start date","timeline","dates"]}),
+ q("fees","Fees and payment","Amount, payment schedule and expenses.",{multiline:true,aliases:["fee","price","amount","payment terms","service fee"]}),
+ q("responsibilities","Responsibilities","What is each party responsible for?",{multiline:true}),
+ q("termination","Changes and termination","How will changes or termination be handled?",{multiline:true,aliases:["cancellation","termination"]}),
+ q("acceptance","Acceptance","Review or revise the acknowledgment.",{defaultValue:acceptance,multiline:true})],
+ proposal:[
+ q("client","Client name","Who is the proposal for?",{autofill:"contact",aliases:["client","customer"]}),
+ q("objective","Objective","What is the client's goal?",{multiline:true,aliases:["goal","goals"]}),
+ q("solution","Proposed solution","Explain the proposed approach and deliverables.",{multiline:true,aliases:["scope","deliverables","solution"]}),
+ q("investment","Estimated investment","Itemize fees, taxes and costs.",{multiline:true,aliases:["price","fee","fees","amount","budget"]}),
+ q("timeline","Timeline","Describe the proposed schedule.",{multiline:true,aliases:["schedule","start date"]}),
+ q("nextSteps","Next steps","How can the client accept or ask questions?",{multiline:true,aliases:["acceptance"]})],
+ nda:[
+ q("parties","Parties and purpose","Identify the disclosing and receiving parties and purpose.",{multiline:true,aliases:["parties","purpose"]}),
+ q("confidential","Confidential information","Identify the information covered and exclusions.",{multiline:true,aliases:["confidentiality"]}),
+ q("permitted","Permitted use and disclosure","Describe permitted use and disclosure.",{multiline:true,aliases:["use","disclosure"]}),
+ q("duration","Duration","State the agreed confidentiality period.",{aliases:["term","period"]}),
+ q("return","Return or deletion","Describe the agreed handling of materials.",{multiline:true,aliases:["return","deletion"]}),
+ q("other","Other terms","Enter reviewed terms or explicitly state not applicable.",{multiline:true})],
+ work:[
+ q("overview","Project overview","Enter the project name and purpose.",{multiline:true,aliases:["project","project name","purpose"]}),
+ q("scope","Scope","In-scope and out-of-scope work.",{multiline:true}),
+ q("deliverables","Deliverables and milestones","List deliverables, dates and acceptance criteria.",{multiline:true,aliases:["deliverables","milestones","timeline"]}),
+ q("contacts","Project contacts","Identify responsible parties.",{multiline:true,autofill:"contactDetails",aliases:["contact","client","customer"]}),
+ q("fees","Fees and assumptions","Enter fees and key assumptions.",{multiline:true,aliases:["fees","price","amount"]}),
+ q("approval","Approval","Review or revise the acknowledgment.",{multiline:true,defaultValue:acceptance})],
+ quote:[
+ q("customer","Customer","Enter the person or business receiving the quote.",{autofill:"contactDetails",multiline:true,aliases:["client","client name","customer name"]}),
+ q("items","Items","One item per line: item, quantity, unit price and total.",{multiline:true,aliases:["line items","products","services"]}),
+ q("totals","Totals","Enter subtotal, tax, discount, and total.",{multiline:true,aliases:["total","amount","price"]}),
+ q("validity","Validity and payment terms","Expiration date and payment arrangements.",{multiline:true,aliases:["expiration","due date","payment terms"]}),
+ q("acceptance","Acceptance","Review or revise the acknowledgment.",{multiline:true,defaultValue:"By signing below, the recipient acknowledges the offer described in this quote."})],
+ membership:[
+ q("business","Business / studio","Business name and contact details; add missing details.",{autofill:"company",multiline:true,aliases:["company","studio","business name"]}),
+ q("member","Member / client","Member name and contact details.",{autofill:"contactDetails",multiline:true,aliases:["client","member name","customer","client name"]}),
+ q("service","Membership or training service","Selected membership, classes, services and limitations.",{multiline:true,aliases:["membership","subscription","training","package"]}),
+ q("access","Start date and access","Start date, schedule, booking and attendance policies.",{multiline:true,aliases:["start date","schedule"]}),
+ q("billing","Fees and billing terms","Enrollment fee, membership fee, frequency, first due date, taxes and charges.",{multiline:true,aliases:["fee","fees","price","billing","payment terms","monthly fee"]}),
+ q("billingDisclosure","Recurring payment disclosure","Review this statement; separate payment authorization is required.",{multiline:true,defaultValue:"This agreement does not itself authorize or create automatic charges. Any recurring payment requires separate payment authorization, with the amount, interval, renewal terms and cancellation instructions disclosed."}),
+ q("renewal","Changes, renewal and cancellation","Describe the agreed term, renewal, freeze and cancellation policy.",{multiline:true,aliases:["cancellation","renewal","termination"]}),
+ q("responsibilities","Client and studio responsibilities","Describe attendance, facility rules and applicable policies.",{multiline:true,aliases:["responsibilities","rules"]}),
+ q("acceptance","Review and acceptance","Review or revise the acknowledgment.",{multiline:true,defaultValue:acceptance+" Any payment authorization must be processed separately."})],
+ onboarding:[
+ q("member","Team member","Name, role and start date.",{autofill:"contact",multiline:true,aliases:["employee","employee name","team member name","name"]}),
+ q("activities","First-day activities","List activities and responsible contacts.",{multiline:true,aliases:["activities"]}),
+ q("equipment","Equipment and access","List equipment, systems and training.",{multiline:true,aliases:["equipment","access"]}),
+ q("policies","Policies to review","List the applicable policies.",{multiline:true,aliases:["policies"]}),
+ q("acknowledgment","Acknowledgment","Review or revise the acknowledgment.",{multiline:true,defaultValue:"I acknowledge the completed onboarding steps listed in this document."})],
+ receipt:[
+ q("recipient","Received by","Enter recipient name.",{autofill:"contact",aliases:["recipient","recipient name","client","customer"]}),
+ q("item","Item or document","Description and date received.",{multiline:true,aliases:["item","document","description"]}),
+ q("notes","Notes","Relevant details or exceptions. Enter None if none apply.",{multiline:true}),
+ q("acknowledgment","Acknowledgment","Review or revise the acknowledgment.",{multiline:true,defaultValue:"I acknowledge receipt of the item described above."})],
+};
+export const guidedTemplateIds=Object.keys(configs);
+export const templateFillSchema=z.object({
+ templateId:z.string().refine(id=>guidedTemplateIds.includes(id),"Unknown starter template"),
+ source:z.string().max(60000),
+ values:z.record(z.string(),z.string().max(6000)).superRefine((v,ctx)=>{if(Object.keys(v).length>40)ctx.addIssue({code:"custom",message:"Too many template answers"});}),
+ mode:z.enum(["guided","manual"])
+});
+export type TemplateFill=z.infer<typeof templateFillSchema>;
+export function templateQuestions(templateId:string):TemplateQuestion[]{
+ const template=STUDIO_TEMPLATES.find(t=>t.id===templateId);
+ const markers=Array.from((template?.body??"").matchAll(/\[[^\]\n]+\]/g),m=>m[0]);
+ const rows=configs[templateId]??[];
+ return markers.flatMap((marker,i)=>{const row=rows[i];return row?[{...row,marker,hint:row.hint??marker.slice(1,-1),multiline:!!row.multiline}]:[]});
+}
+export function fillQuestions(form:TemplateFill){return templateQuestions(form.templateId).filter(q=>form.source.includes(q.marker))}
+export function createTemplateFill(templateId:string,source?:string):TemplateFill|null{
+ const template=STUDIO_TEMPLATES.find(t=>t.id===templateId);
+ if(!template||!guidedTemplateIds.includes(templateId))return null;
+ const base=source??template.body;
+ const form:TemplateFill={templateId,source:base,values:{},mode:"guided"};
+ for(const q of fillQuestions(form))if(q.defaultValue)form.values[q.key]=q.defaultValue;
+ return fillQuestions(form).length?form:null;
+}
+export function renderTemplateFill(form:TemplateFill){
+ const questions=fillQuestions(form);const byMarker=new Map(questions.map(q=>[q.marker,q]));
+ // Single pass: answers are literal and cannot accidentally replace another marker.
+ return form.source.replace(/\[[^\]\n]+\]/g,m=>{const q=byMarker.get(m);return q&&form.values[q.key]?.trim()?form.values[q.key].trim():m});
+}
+export function missingTemplateAnswers(form:TemplateFill){return fillQuestions(form).filter(q=>!form.values[q.key]?.trim())}
+export function remainingTemplateMarkers(body:string,templateId?:string){
+ const questions=templateId?templateQuestions(templateId):guidedTemplateIds.flatMap(templateQuestions);
+ return Array.from(new Set(questions.map(q=>q.marker).filter(marker=>body.includes(marker))));
+}
+export function inferTemplateFill(title:string,body:string){
+ const candidates=STUDIO_TEMPLATES.filter(t=>t.id!=="blank"&&t.title.toLowerCase()===title.trim().toLowerCase());
+ const selected=candidates.find(t=>remainingTemplateMarkers(body,t.id).length);
+ return selected?createTemplateFill(selected.id,body):null;
+}
+export function autofillTemplate(form:TemplateFill,details:{company?:string;contact?:{name:string;email?:string;company?:string|null}}){
+ const values={...form.values};
+ for(const q of fillQuestions(form)){
+  if(values[q.key]?.trim())continue;
+  if(q.autofill==="company"&&details.company?.trim())values[q.key]=details.company.trim();
+  if(q.autofill==="contact"&&details.contact)values[q.key]=details.contact.name;
+  if(q.autofill==="contactDetails"&&details.contact)values[q.key]=[details.contact.name,details.contact.company,details.contact.email].filter(Boolean).join("\n");
+ }
+ return {...form,values};
+}
+const normalize=(key:string)=>key.toLowerCase().replace(/[^a-z0-9]/g,"");
+export function quickFillTemplate(form:TemplateFill,text:string,replaceExisting=false){
+ const questions=fillQuestions(form),lookup=new Map<string,TemplateQuestion>();
+ for(const q of questions)for(const name of [q.key,q.label,...(q.aliases??[])])lookup.set(normalize(name),q);
+ const values={...form.values};const filled=new Set<string>();let unrecognized=0,skipped=0;let current:TemplateQuestion|undefined;
+ for(const line of text.split(/\r?\n/)){
+  const match=line.match(/^\s*([^:：]{1,80})\s*[:：]\s*(.*)$/);
+  if(match){current=lookup.get(normalize(match[1]));if(!current){unrecognized++;continue;}const value=match[2].trim();if(!value){current=undefined;continue;}if(values[current.key]?.trim()&&!replaceExisting&&!filled.has(current.key)){skipped++;current=undefined;continue;}values[current.key]=value.slice(0,6000);filled.add(current.key);}
+  else if(line.trim()&&current&&filled.has(current.key)){values[current.key]=(values[current.key]+"\n"+line.trim()).slice(0,6000);}
+  else if(line.trim())unrecognized++;
+ }
+ return {form:{...form,values},filled:filled.size,unrecognized,skipped};
+}
