@@ -92,7 +92,7 @@ export async function getSubscriptionCheckoutStatus(input: { sessionId: string; 
   const priceMatches = !!planId && !!item && subscription?.items.data.length === 1 && item.quantity === 1 && item.price.currency === "usd" && item.price.recurring?.interval === "month" && item.price.recurring.interval_count === 1 && item.price.unit_amount === (legacy ? 1200 : FLOWDOCS_PLANS[planId].price * 100);
   const active = priceMatches && isActiveSubscriptionStatus(session.payment_status, subscription?.status);
 
-  return { active, planId, legacy, paymentStatus: session.payment_status, subscriptionStatus: subscription?.status ?? "incomplete", customerId: typeof session.customer === "string" ? session.customer : session.customer?.id ?? null, subscriptionId: subscription?.id ?? null };
+  return { active, planId, legacy, renewalAt: item?.current_period_end ? new Date(item.current_period_end * 1000) : null, cancelAtPeriodEnd: subscription?.cancel_at_period_end ?? false, paymentStatus: session.payment_status, subscriptionStatus: subscription?.status ?? "incomplete", customerId: typeof session.customer === "string" ? session.customer : session.customer?.id ?? null, subscriptionId: subscription?.id ?? null };
 }
 
 export async function createBillingPortal(customerId: string, origin?: string) {

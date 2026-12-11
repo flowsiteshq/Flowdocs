@@ -1,3 +1,4 @@
+import { adminRouter, feedbackRouter } from "./admin";
 import { completionEmailStatus, queueExistingCompletion } from "./completionEmails";
 import { completionDownloadAvailable } from "../shared/completionAccess";
 import { draftSignersSchema, draftSignerOrderSchema } from "../shared/draftSigners";
@@ -57,6 +58,8 @@ const recipientInput = z.object({ name: z.string().min(1), email: z.string().ema
 
 export const appRouter = router({
   system: systemRouter,
+  admin: adminRouter,
+  feedback: feedbackRouter,
   kai: kaiRouter,
   studio: studioRouter,
   pay: payRouter,

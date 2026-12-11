@@ -23,7 +23,7 @@ import {
   PanelLeftOpen,
   Plus,
   UsersRound,
-  Settings2,
+  Settings2, ShieldCheck, MessageSquare,
   X,
 } from "lucide-react";
 import { Fragment, useState } from "react";
@@ -49,6 +49,8 @@ const navItems = [
   { label: "Team", path: "/team", icon: UsersRound },
   { label: "Billing", path: "/billing", icon: CreditCard },
   { label: "Settings", path: "/settings", icon: Settings2 },
+  { label: "Feedback", path: "/feedback", icon: MessageSquare },
+  { label: "Admin Center", path: "/admin", icon: ShieldCheck },
 ];
 
 export function FlowMark({ inverse = false }: { inverse?: boolean }) {
@@ -130,6 +132,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
         <nav className="main-nav" aria-label="Main navigation">
           <span className="nav-label">WORKSPACE</span>
           {navItems.map(({ label, path, icon: Icon }) => {
+            if (path === "/admin" && user.role !== "admin") return null;
             const isStudio = studioItems.some(item => item.path === path);
             if (isStudio && path !== studioItems[0].path) return null;
             const navButton = (item: typeof navItems[number]) => <button key={item.path} title={item.label} aria-label={item.label} aria-current={activePath===item.path ? "page" : undefined} className={activePath===item.path ? "nav-item nav-item-active" : "nav-item"} onClick={() => navigate(item.path)}><item.icon size={17}/><span>{item.label}</span></button>;

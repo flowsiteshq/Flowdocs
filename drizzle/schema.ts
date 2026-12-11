@@ -282,3 +282,20 @@ export const receivedAccessChallenges = mysqlTable("receivedAccessChallenges", {
   lastRequestedAt: timestamp("lastRequestedAt").notNull(),
   requests: int("requests").notNull().default(1),
 });
+
+export const customerFeedback = mysqlTable("customerFeedback", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  category: mysqlEnum("category", ["bug", "feature", "general"]).notNull(),
+  rating: int("rating"),
+  message: text("message").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+export const adminActivity = mysqlTable("adminActivity", {
+  id: int("id").autoincrement().primaryKey(),
+  adminId: int("adminId").notNull(),
+  customerId: int("customerId").notNull(),
+  action: varchar("action", {length: 32}).notNull(),
+  detail: text("detail").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
