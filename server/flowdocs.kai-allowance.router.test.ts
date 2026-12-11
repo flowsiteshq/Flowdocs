@@ -95,6 +95,26 @@ describe("Kai document-credit ledger",()=>{
   await expect(caller().chat({...prompt,action:"discuss"})).rejects.toThrow("fair-use");
   expect(fetch).not.toHaveBeenCalled();expect(ledger.used).toBe(0);
  });
+ it("does not charge for a matching starter recommendation or missing custom details",async()=>{
+  const result={kind:"template",templateId:"service",title:"Example services",reason:"Matches the described services",answers:{fees:"$500"},questions:["Who is the provider?"],signers:[{role:"Client",fields:["signature","date"]}]};
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(result)},finish_reason:"stop"}]})}));
+  const one=await caller().chat({...prompt,action:"generate",studioIntent:"smart"});
+  expect(one).toMatchObject({charged:false,completed:false,studioResult:{kind:"template",templateId:"service"}});
+  expect(ledger.used).toBe(0);expect(job.output).toBeNull();
+  const incomplete={kind:"document",title:"Custom draft",reason:"Custom terms",reply:"## Parties\n[Client name]",signers:[{role:"Client",fields:["signature"]}]};
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(incomplete)},finish_reason:"stop"}]})}));
+  expect(await caller().chat({...prompt,action:"generate",studioIntent:"custom"})).toMatchObject({charged:false,completed:false,studioResult:{kind:"clarification"}});
+  expect(ledger.used).toBe(0);expect(job.output).toBeNull();
+ });
+ it("charges one credit for a completed custom draft and reuses cached body without duplicate charge",async()=>{
+  const result={kind:"document",title:"Example agreement",reason:"Custom terms",reply:"## Parties\nExample A and Example B",signers:[{role:"Provider",fields:["signature"]},{role:"Client",fields:["signature"]}]};
+  const fetch=vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(result)},finish_reason:"stop"}]})});
+  vi.stubGlobal("fetch",fetch);
+  expect(await caller().chat({...prompt,action:"generate",studioIntent:"custom"})).toMatchObject({charged:true,completed:true,studioResult:result});
+  expect(job.output).toBe(result.reply);expect(ledger.used).toBe(1);
+  expect(await caller().chat({...prompt,action:"generate",studioIntent:"custom"})).toMatchObject({charged:false,completed:true,reply:result.reply});
+  expect(fetch).toHaveBeenCalledTimes(1);expect(ledger.used).toBe(1);
+ });
  it("does not expose AI access to unauthenticated visitors",async()=>{
   await expect(caller(false).chat(prompt)).rejects.toThrow();
   expect(mocks.execute).not.toHaveBeenCalled();

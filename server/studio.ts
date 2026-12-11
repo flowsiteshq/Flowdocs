@@ -1,3 +1,4 @@
+import {draftSignersSchema} from "../shared/draftSigners";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -10,7 +11,7 @@ import { getBrandKit } from "./brandKit";
 import { templateFillSchema, renderTemplateFill, remainingTemplateMarkers } from "../shared/studioTemplateFill";
 import { buildStudioPdf } from "./studioPdf";
 
-export const studioInput=z.object({id:z.number().int().positive().optional(),title:z.string().trim().min(1).max(255),body:z.string().trim().min(1).max(60_000),templateFill:templateFillSchema.nullish(),prepare:z.boolean().optional()}).refine(v=>Buffer.byteLength(v.body,"utf8")<=60000,"Document text exceeds 60 KB.");
+export const studioInput=z.object({id:z.number().int().positive().optional(),title:z.string().trim().min(1).max(255),body:z.string().trim().min(1).max(60_000),templateFill:templateFillSchema.nullish(),prepare:z.boolean().optional(),suggestedSigners:draftSignersSchema.optional()}).refine(v=>Buffer.byteLength(v.body,"utf8")<=60000,"Document text exceeds 60 KB.");
 export const studioRouter=router({
   preview:protectedProcedure.input(studioInput).mutation(async({ctx,input})=>{
     const pdf=await buildStudioPdf(input.title,input.body,await getBrandKit(ctx.user.id));
@@ -51,7 +52,7 @@ export const studioRouter=router({
       // A changed agreement needs a fresh review of any separately configured payment terms.
       await tx.update(payRequests).set({enabled:false,stripeAccountId:null}).where(and(eq(payRequests.documentId,id),eq(payRequests.ownerId,ownerId)));
       await tx.insert(documentStudioDrafts).values({documentId:id,ownerId,body:input.body,templateFill:input.templateFill??null}).onDuplicateKeyUpdate({set:{body:input.body,templateFill:input.templateFill??null}});
-      await tx.update(documents).set({title:input.title,fileKey:stored.key,fileUrl:stored.url,pageCount:pdf.pageCount}).where(and(eq(documents.id,id),eq(documents.ownerId,ownerId)));
+      await tx.update(documents).set({title:input.title,fileKey:stored.key,fileUrl:stored.url,pageCount:pdf.pageCount,...(!input.id&&input.suggestedSigners?{draftSigners:input.suggestedSigners}:{})}).where(and(eq(documents.id,id),eq(documents.ownerId,ownerId)));
       await tx.insert(documentEvents).values({documentId:id,actorName:"You",eventType:"file_uploaded",detail:"Document Studio PDF generated; signing fields need preparation."});
     });
     return {id,pageCount:pdf.pageCount,url:stored.url};
