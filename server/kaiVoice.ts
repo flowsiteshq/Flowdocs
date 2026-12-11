@@ -54,7 +54,16 @@ export async function synthesizeKaiSpeech(text:string,key:string,voiceId:string)
   body:JSON.stringify({text:naturalSpeechInput.parse({text}).text,model_id:process.env.KAI_ELEVENLABS_MODEL||"eleven_flash_v2_5",voice_settings:{stability:0.45,similarity_boost:0.75,style:0,use_speaker_boost:true,speed:1.0}}),
   signal:AbortSignal.timeout(25000)
  });
- if(!response.ok||!response.headers.get("content-type")?.toLowerCase().startsWith("audio/"))throw new TRPCError({code:"BAD_GATEWAY",message:"ElevenLabs voice is temporarily unavailable. You can read Kai's reply."});
+ if(!response.ok){
+  // Provider errors can contain account or request details. Never log the raw body.
+  const body=await response.json().catch(()=>null) as {detail?:{status?:unknown}}|null;
+  const kind=typeof body?.detail?.status==="string"?body.detail.status:"";
+  const known=["missing_permissions","invalid_api_key","quota_exceeded","voice_not_found","model_not_found","subscription_required","detected_unusual_activity","rate_limit_exceeded","payment_required"];
+  console.warn("[Kai ElevenLabs] Speech request rejected",response.status,known.includes(kind)?kind:"other");
+  const message=kind==="missing_permissions"?"ElevenLabs API key needs Text-to-Speech permission.":kind==="invalid_api_key"?"ElevenLabs rejected the API key. Check the Railway secret.":kind==="quota_exceeded"||kind==="payment_required"?"ElevenLabs account has reached its usage or payment limit.":kind==="voice_not_found"?"The selected ElevenLabs voice is not available to this account.":kind==="model_not_found"?"The configured ElevenLabs speech model is unavailable.":kind==="subscription_required"?"ElevenLabs requires an eligible subscription for this voice.":kind==="detected_unusual_activity"?"ElevenLabs has restricted speech generation on this account.":response.status===401||response.status===403?"ElevenLabs rejected authentication or permissions. Check the API key and Text-to-Speech access.":response.status===429?"ElevenLabs usage or request limit reached. Try again later.":"ElevenLabs voice is temporarily unavailable. You can read Kai's reply.";
+  throw new TRPCError({code:"BAD_GATEWAY",message});
+ }
+ if(!response.headers.get("content-type")?.toLowerCase().startsWith("audio/"))throw new TRPCError({code:"BAD_GATEWAY",message:"ElevenLabs returned an unexpected audio format."});
  const bytes=Buffer.from(await response.arrayBuffer());
  if(!bytes.length||bytes.length>2_000_000)throw new TRPCError({code:"BAD_GATEWAY",message:"Natural voice audio is unavailable."});
  return {audio:bytes.toString("base64"),mime:"audio/mpeg" as const};

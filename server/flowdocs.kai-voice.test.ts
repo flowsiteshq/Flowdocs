@@ -63,7 +63,9 @@ describe("ElevenLabs natural voice",()=>{
  });
  it("does not leak upstream errors or accept a non-audio response",async()=>{
   vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response("secret",{status:401})));
-  await expect(synthesizeKaiSpeech("Hello","fake","voice_123")).rejects.toMatchObject({code:"BAD_GATEWAY",message:"ElevenLabs voice is temporarily unavailable. You can read Kai's reply."});
+  await expect(synthesizeKaiSpeech("Hello","fake","voice_123")).rejects.toMatchObject({code:"BAD_GATEWAY",message:"ElevenLabs rejected authentication or permissions. Check the API key and Text-to-Speech access."});
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response(JSON.stringify({detail:{status:"missing_permissions",message:"sensitive provider detail"}}),{status:401})));
+  await expect(synthesizeKaiSpeech("Hello","fake","voice_123")).rejects.toMatchObject({code:"BAD_GATEWAY",message:"ElevenLabs API key needs Text-to-Speech permission."});
   vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response("not audio",{status:200})));
   await expect(synthesizeKaiSpeech("Hello","fake","voice_123")).rejects.toMatchObject({code:"BAD_GATEWAY"});
  });
