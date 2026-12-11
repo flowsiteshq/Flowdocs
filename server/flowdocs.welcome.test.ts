@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks=vi.hoisted(()=>({getDb:vi.fn(),getUserByOpenId:vi.fn(),upsertUser:vi.fn(),send:vi.fn(),configured:vi.fn()}));
 vi.mock("./db",()=>({getDb:mocks.getDb,getUserByOpenId:mocks.getUserByOpenId,upsertUser:mocks.upsertUser}));
 vi.mock("./completionEmails",()=>({sendTransactionalEmail:mocks.send,transactionalEmailConfigured:mocks.configured}));
-import { registerGoogleAccount, welcomeEmailCopy, processWelcomeEmails } from "./welcomeEmails";
+import { isConfiguredGoogleAdministrator, registerGoogleAccount, welcomeEmailCopy, processWelcomeEmails } from "./welcomeEmails";
 import { users, welcomeEmails } from "../drizzle/schema";
 const identity={openId:"google:test",email:"test@example.com",name:"Test"};
 beforeEach(()=>{vi.resetAllMocks()});
@@ -16,6 +16,24 @@ describe("welcome email registration",()=>{
    expect(insert.mock.calls).toEqual([[users],[welcomeEmails]]);
    expect(values.mock.calls[1][0]).toEqual({userId:42,email:"test@example.com",name:"Test",copyVersion:2});
    expect(mocks.upsertUser).not.toHaveBeenCalled();
+ });
+ it("grants admin only to the exact configured verified Google email",async()=>{
+   vi.stubEnv("FLOWDOCS_PLATFORM_ADMIN_EMAIL","owner@example.com");
+   try{
+     const transaction=vi.fn();mocks.getDb.mockResolvedValue({transaction});
+     mocks.getUserByOpenId.mockResolvedValue({id:42});
+     expect(isConfiguredGoogleAdministrator({...identity,email:"OWNER@example.com"})).toBe(true);
+     expect(isConfiguredGoogleAdministrator({...identity,email:"owner@example.com.other"})).toBe(false);
+     expect(await registerGoogleAccount({...identity,email:"owner@example.com"})).toBe(false);
+     expect(mocks.upsertUser).toHaveBeenLastCalledWith(expect.objectContaining({role:"admin"}));
+     expect(await registerGoogleAccount(identity)).toBe(false);
+     expect(mocks.upsertUser.mock.lastCall?.[0]).not.toHaveProperty("role");
+     expect(transaction).not.toHaveBeenCalled();
+   }finally{vi.unstubAllEnvs()}
+ });
+ it("does not grant admin when the configured email is missing",()=>{
+   vi.stubEnv("FLOWDOCS_PLATFORM_ADMIN_EMAIL","");
+   try{expect(isConfiguredGoogleAdministrator(identity)).toBe(false)}finally{vi.unstubAllEnvs()}
  });
  it("does not send or queue email for an existing account",async()=>{
    const transaction=vi.fn();mocks.getDb.mockResolvedValue({transaction});

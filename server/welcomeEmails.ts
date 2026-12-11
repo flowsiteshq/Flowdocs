@@ -10,13 +10,21 @@ function duplicateKey(error:unknown):boolean {
   return !!e&&(e.code==="ER_DUP_ENTRY"||!!e.cause&&duplicateKey(e.cause));
 }
 
+// Called only after Google validates the ID token and verifies its email.
+export function isConfiguredGoogleAdministrator(identity:GoogleAccount){
+  const configured=process.env.FLOWDOCS_PLATFORM_ADMIN_EMAIL?.trim().toLowerCase();
+  return Boolean(configured && identity.email.trim().toLowerCase()===configured);
+}
+
 // New account and welcome job commit together. Existing accounts never get backfilled.
 export async function registerGoogleAccount(identity:GoogleAccount){
   const db=await getDb();
   if(!db)throw new Error("Workspace unavailable");
-  const user={...identity,loginMethod:"google",lastSignedIn:new Date(),role:identity.openId===ENV.ownerOpenId?"admin" as const:"user" as const};
+  const admin=isConfiguredGoogleAdministrator(identity)||identity.openId===ENV.ownerOpenId;
+  const user={...identity,loginMethod:"google",lastSignedIn:new Date(),role:admin?"admin" as const:"user" as const};
+  const update={...identity,loginMethod:"google",lastSignedIn:user.lastSignedIn,...(admin?{role:"admin" as const}:{})};
   if(await getUserByOpenId(identity.openId)){
-    await upsertUser({...identity,loginMethod:"google",lastSignedIn:user.lastSignedIn});return false;
+    await upsertUser(update);return false;
   }
   try{
     await db.transaction(async tx=>{
@@ -27,7 +35,7 @@ export async function registerGoogleAccount(identity:GoogleAccount){
   }catch(error){
     // Simultaneous signups for the same verified Google identity: only the winner queues mail.
     if(!duplicateKey(error)||!await getUserByOpenId(identity.openId))throw error;
-    await upsertUser({...identity,loginMethod:"google",lastSignedIn:user.lastSignedIn});
+    await upsertUser(update);
     return false;
   }
 }
