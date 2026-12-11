@@ -299,3 +299,14 @@ export const adminActivity = mysqlTable("adminActivity", {
   detail: text("detail").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
+
+export const welcomeEmails = mysqlTable("welcomeEmails", {
+  userId: int("userId").primaryKey().notNull(),
+  email: varchar("email", {length:320}).notNull(),
+  name: varchar("name", {length:255}).notNull(),
+  state: mysqlEnum("state", ["queued","sent","failed"]).notNull().default("queued"),
+  attempts: int("attempts").notNull().default(0),
+  nextAt: timestamp("nextAt").notNull().defaultNow(),
+  sentAt: timestamp("sentAt"),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+});

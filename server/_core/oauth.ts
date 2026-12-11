@@ -2,7 +2,7 @@ import { COOKIE_NAME, ONE_YEAR_MS, OAUTH_STATE_COOKIE, decodeOAuthState, encodeO
 import { parse as parseCookieHeader } from "cookie";
 import type { Express, Request, Response } from "express";
 import { randomUUID } from "node:crypto";
-import * as db from "../db";
+import { registerGoogleAccount, processWelcomeEmails } from "../welcomeEmails";
 import { getSessionCookieOptions } from "./cookies";
 import { getGoogleAuthorizationUrl, getGoogleCallbackUrl, getGoogleIdentity } from "./googleAuth";
 import { sdk } from "./sdk";
@@ -70,13 +70,8 @@ export function registerOAuthRoutes(app: Express) {
 
     try {
       const identity = await getGoogleIdentity(req, code);
-      await db.upsertUser({
-        openId: identity.openId,
-        name: identity.name,
-        email: identity.email,
-        loginMethod: "google",
-        lastSignedIn: new Date(),
-      });
+      const newAccount = await registerGoogleAccount(identity);
+      if(newAccount)void processWelcomeEmails();
       const sessionToken = await sdk.createSessionToken(identity.openId, {
         name: identity.name || identity.email,
         expiresInMs: ONE_YEAR_MS,

@@ -1,4 +1,5 @@
 import { registerReceivedDocuments } from "../receivedDocuments";
+import { startWelcomeEmailScheduler } from "../welcomeEmails";
 import { startCompletionEmailScheduler } from "../completionEmails";
 import "dotenv/config";
 import express from "express";
@@ -87,6 +88,7 @@ async function startServer() {
     console.log(`Server running on http://localhost:${port}/`);
     startReminderScheduler();
     startCompletionEmailScheduler();
+    startWelcomeEmailScheduler();
   });
 }
 
