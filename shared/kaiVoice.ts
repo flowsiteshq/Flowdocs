@@ -1,6 +1,19 @@
 export type VoiceMode="draft"|"review"|"help";
 export type VoiceAction="discuss"|"generate"|"revise"|"prepare"|"new-task";
-export const KAI_VOICE_MAX_SECONDS=35;
+export const KAI_VOICE_MAX_SECONDS=60;
+export const KAI_VOICE_SILENCE_MS=4200;
+export const KAI_VOICE_IDLE_MS=25000;
+export const KAI_VOICE_SESSION_MS=10*60*1000;
+export const KAI_VOICE_SESSION_TURNS=12;
+export const KAI_VOICE_MAX_FRAGMENTS=3;
+/** Avoid committing an obviously unfinished dictation to a billable drafting action. */
+export function incompleteVoiceTurn(text:string){
+ const normalized=text.trim().toLowerCase().replace(/[.,!?;:…]+$/,"").trim();
+ return /\b(?:between|and|or|with|for|from|to|of|the|a|an|my|our|their|that|which|because|basically|including|but|so|called|named|is|are|will|would|should|um|uh)$/.test(normalized);
+}
+export function endVoiceConversation(text:string){
+ return /^(?:kai[, ]+)?(?:please )?(?:end (?:the |this )?conversation|stop listening|stop voice mode|goodbye)[.!?]*$/i.test(text.trim());
+}
 export const KAI_VOICE_MAX_BYTES=2_000_000;
 export const KAI_VOICE_COOLDOWN_SECONDS=2;
 export const KAI_VOICE_COOLDOWN_MESSAGE="Kai is briefly cooling down. Your voice request can retry shortly.";
@@ -21,7 +34,7 @@ export function voiceAction(text:string,mode:VoiceMode,completed:boolean,pending
  const normalized=text.trim().toLowerCase().replace(/[.!?]+$/,"");
  if(completed&&mode==="draft"&&(/^(yes|sure|okay|ok|please do|go ahead)([ ,.!]+please)?$/.test(normalized)||/\b(send|email|deliver|prepare for sign|request sign|sign it)\b/.test(normalized)))return "prepare";
  if(completed&&/\b(create|draft|write|generate|make)\b/.test(normalized))return "new-task";
- if(completed&&/\b(revise|change|modify|update|edit|replace|add|remove|correct)\b/.test(normalized))return "revise";
+ if(completed&&(/\b(revise|change|modify|update|edit|replace|add|remove|correct|complete|finish)\b/.test(normalized)||/^(?:(?:the )?(?:agreement|nda|contract|party|recipient|company|purpose|term|duration|date|name) (?:is|will be|should be|was)|(?:make it|it is|it will be|it should be|between|one-way|mutual)\b)/.test(normalized)))return "revise";
  if(mode==="help")return "discuss";
  if(!completed&&(pendingDraft||/\b(create|draft|write|generate|prepare|make|complete|finish|give me)\b/.test(normalized)||(mode==="review"&&/\b(review|analyze|summarize)\b/.test(normalized))))return "generate";
  return "discuss";

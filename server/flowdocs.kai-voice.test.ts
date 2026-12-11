@@ -1,12 +1,34 @@
 import {readFileSync} from "node:fs";
 import { afterEach,describe,expect,it,vi } from "vitest";
-import { voiceAction,voiceAnnouncement,mergeVoiceRequest,shouldRetryVoiceCooldown,KAI_VOICE_COOLDOWN_MESSAGE } from "../shared/kaiVoice";
+import { voiceAction,voiceAnnouncement,mergeVoiceRequest,shouldRetryVoiceCooldown,KAI_VOICE_COOLDOWN_MESSAGE,incompleteVoiceTurn,endVoiceConversation,KAI_VOICE_SILENCE_MS,KAI_VOICE_SESSION_TURNS,KAI_VOICE_SESSION_MS } from "../shared/kaiVoice";
 import { transcribeKaiRecording,voiceRecordingInput,kaiVoiceRouter,naturalSpeechInput,synthesizeKaiSpeech } from "./kaiVoice";
 import type {TrpcContext} from "./_core/context";
 afterEach(()=>vi.unstubAllGlobals());
 describe("Kai voice intent and safety",()=>{
  it("handles the requested spoken NDA command as generation",()=>{
   expect(voiceAction("Create a contract between Joe Blow and Jane Doe. I want it to be an NDA for Xmen Staffing.","draft",false,false)).toBe("generate");
+ });
+ it("waits for an unfinished sentence instead of generating a placeholder NDA",()=>{
+  expect(incompleteVoiceTurn("I'd like to create an NDA between.")).toBe(true);
+  expect(incompleteVoiceTurn("The NDA is basically")).toBe(true);
+  expect(incompleteVoiceTurn("It will be for")).toBe(true);
+  expect(incompleteVoiceTurn("I'd like to create an NDA between Example A and Example B")).toBe(false);
+  expect(incompleteVoiceTurn("Make it mutual")).toBe(false);
+  expect(KAI_VOICE_SILENCE_MS).toBeGreaterThanOrEqual(4000);
+ });
+ it("starts continuous conversation on explicit user initiation and prevents unintended sending",()=>{
+  expect(KAI_VOICE_SESSION_TURNS).toBe(12);
+  expect(KAI_VOICE_SESSION_MS).toBe(600000);
+  expect(endVoiceConversation("Kai, stop listening.")).toBe(true);
+  expect(endVoiceConversation("The NDA should stop disclosure")).toBe(false);
+  expect(endVoiceConversation("That's all")).toBe(false);
+  const panel=readFileSync(new URL("../client/src/components/KaiVoicePanel.tsx",import.meta.url),"utf8");
+  expect(panel).toContain("[handsFree,setHandsFree]=useState(true)");
+  expect(panel).toContain("useState(recording||!native)");
+  expect(panel).toContain("rec.continuous=true");
+  expect(panel).toContain("forcedContinuation||incompleteVoiceTurn(text)");
+  expect(panel).toContain("callback.current(partial,false)");
+  expect(voiceAction("Agreement will be for Example Company","draft",true,false)).toBe("revise");
  });
  it("continues a draft after a clarification and supports revisions",()=>{
   expect(voiceAction("Mutual confidentiality for a year","draft",false,true)).toBe("generate");
