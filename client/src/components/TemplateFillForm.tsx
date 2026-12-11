@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {Building2,CheckCircle2,ClipboardPaste,FilePenLine,UserRound,ChevronDown,Sparkles,Check} from "lucide-react";
 import {autofillTemplate,fillQuestions,missingTemplateAnswers,quickFillTemplate,answerComplete,missingSuggestedTerms,applySuggestedTerms,choicesForQuestion,mergeKaiFill,appendKaiNotes,confirmTemplateAnswer,isUncertainKaiAnswer,type TemplateFill} from "../../../shared/studioTemplateFill";
 import {type KaiFillResult} from "../../../shared/kaiStudio";
@@ -6,7 +6,7 @@ import {trpc} from "@/lib/trpc";
 import {toast} from "sonner";
 import "./template-fill.css";
 type Contact={id:number;name:string;email:string;company?:string|null};
-export default function TemplateFillForm({form,onChange,onManual,company,contacts,recoveredNotes=[],disabled}:{form:TemplateFill;onChange:(next:TemplateFill)=>void;onManual:()=>void;company:string;contacts:Contact[];recoveredNotes?:string[];disabled:boolean}){
+export default function TemplateFillForm({form,onChange,onManual,company,contacts,recoveredNotes=[],askKaiSignal=0,disabled}:{form:TemplateFill;onChange:(next:TemplateFill)=>void;onManual:()=>void;company:string;contacts:Contact[];recoveredNotes?:string[];askKaiSignal?:number;disabled:boolean}){
  const questions=fillQuestions(form),missing=missingTemplateAnswers(form),filled=questions.length-missing.length;
  const recommended=missingSuggestedTerms(form);
  const [folded,setFolded]=useState<string[]>(()=>questions.filter(q=>answerComplete(form,q.key)).map(q=>q.key));
@@ -17,6 +17,8 @@ export default function TemplateFillForm({form,onChange,onManual,company,contact
  const collapseCompleted=(next:TemplateFill)=>{setFolded(fillQuestions(next).filter(q=>answerComplete(next,q.key)).map(q=>q.key));setShowCompleted(false);};
  const [quick,setQuick]=useState(false),[notes,setNotes]=useState(""),[replace,setReplace]=useState(false);
  const [tellKai,setTellKai]=useState(false),[plainNotes,setPlainNotes]=useState(""),[kaiResult,setKaiResult]=useState<KaiFillResult|null>(null),[kaiError,setKaiError]=useState(""),[showSource,setShowSource]=useState(false),[submittedNotes,setSubmittedNotes]=useState<string[]>([]);
+ const assistantRef=useRef<HTMLDivElement>(null);
+ useEffect(()=>{if(askKaiSignal>0){setTellKai(true);setQuick(false);assistantRef.current?.scrollIntoView({block:"center",behavior:"smooth"});}},[askKaiSignal]);
  const chat=trpc.kai.chat.useMutation(),available=trpc.kai.available.useQuery(undefined,{retry:false}),utils=trpc.useUtils();
  const editable=disabled||chat.isPending;
  const applyContact=(id:string)=>{const contact=contacts.find(c=>c.id===Number(id));if(!contact)return;const next=autofillTemplate(form,{contact});onChange(next);collapseCompleted(next);if(JSON.stringify(next.values)===JSON.stringify(form.values))toast.info("Contact fields are already filled. Clear a field to use a different contact.");else toast.success("Contact details filled. Add any missing details.");};
@@ -37,7 +39,7 @@ export default function TemplateFillForm({form,onChange,onManual,company,contact
  return <div className="fd-template-fill">
   <div className="fd-fill-head"><div><h2>Confirm the details</h2><p>Tell us the business facts. Use suggested wording so you don't have to write every clause.</p></div><span className="fd-fill-progress-label">{filled}/{questions.length} complete</span></div>
   <div className="fd-fill-progress" aria-label={`${filled} of ${questions.length} sections complete`}><span style={{width:`${questions.length?filled/questions.length*100:100}%`}}/></div>
-  {missing.some(q=>q.key!=="billingDisclosure")&&<div className="fd-fill-assist"><div className="fd-fill-assist-head"><Sparkles size={19}/><div><strong>Let Kai do the typing</strong><small>Add only what is still missing. Kai remembers the original description.</small></div><button type="button" aria-expanded={tellKai} disabled={editable} onClick={()=>{setTellKai(v=>!v);setQuick(false)}}>{tellKai?"Close":remembered.length?"Continue with Kai":recoveredNotes.length?"Reuse earlier details":"Tell Kai"}<ChevronDown size={15}/></button></div>
+  {missing.some(q=>q.key!=="billingDisclosure")&&<div ref={assistantRef} className="fd-fill-assist"><div className="fd-fill-assist-head"><Sparkles size={19}/><div><strong>Let Kai do the typing</strong><small>Add only what is still missing. Kai remembers the original description.</small></div><button type="button" aria-expanded={tellKai} disabled={editable} onClick={()=>{setTellKai(v=>!v);setQuick(false)}}>{tellKai?"Close":remembered.length?"Continue with Kai":recoveredNotes.length?"Reuse earlier details":"Tell Kai"}<ChevronDown size={15}/></button></div>
   {tellKai&&<div className="fd-fill-assist-body">
   {remembered.length>0&&<div className="fd-fill-proposal"><strong>Original description and previous answers retained</strong><button type="button" className="fd-fill-plain-button" onClick={()=>setShowSource(v=>!v)}>{showSource?"Hide previous notes":"Review previous notes"}</button>{showSource&&remembered.map((note,i)=><p key={i}>{note}</p>)}</div>}
   {!remembered.length&&recoveredNotes.length>0&&<div className="fd-fill-proposal"><strong>Earlier description found for this agreement</strong><button type="button" className="fd-fill-plain-button" onClick={()=>setShowSource(v=>!v)}>{showSource?"Hide earlier description":"Review earlier description"}</button>{showSource&&<>{recoveredNotes.map((note,i)=><p key={i}>{note}</p>)}<button type="button" className="fd-fill-apply" onClick={()=>{setShowSource(false);void extract(recoveredNotes)}} disabled={editable||!canKai}>Reuse and fill from this description</button></>}</div>}
