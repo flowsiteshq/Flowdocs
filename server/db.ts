@@ -222,7 +222,8 @@ export async function saveDocumentFields(ownerId: number, documentId: number, fi
         const baseKey=prior?.baseKey??document.fileKey,baseUrl=prior?.baseUrl??document.fileUrl;
         const [savedBrand]=prior?[]:await tx.select().from(workspaceBrandKits).where(eq(workspaceBrandKits.userId,ownerId)).limit(1);
         const brand=brandKitSchema.parse(prior?.brand??savedBrand);
-        if(!brand.companyName||(brand.sealCenter==="logo"?!brand.logo:!brand.monogram))throw Error("Save a company seal in your Brand Center first");
+        if(placements.some(p=>p.kind!=="logo")&&(!brand.companyName||(brand.sealCenter==="logo"?!brand.logo:!brand.monogram)))throw Error("Save a company seal in your Brand Center first");
+        if(placements.some(p=>p.kind==="logo")&&!brand.logo)throw Error("Upload a company logo in your Brand Center first");
         const bytes=await applyCompanySeals(await storageRead(baseKey),brand,placements);
         const prefix=baseKey.includes("/studio-")?"studio-sealed":"sealed";
         const file=await storagePut(`${ownerId}/documents/${documentId}/${prefix}.pdf`,bytes,"application/pdf");
@@ -233,7 +234,7 @@ export async function saveDocumentFields(ownerId: number, documentId: number, fi
         await tx.update(documents).set({fileKey:prior.baseKey,fileUrl:prior.baseUrl}).where(eq(documents.id,documentId));
         await tx.delete(documentSealLayouts).where(eq(documentSealLayouts.documentId,documentId));
       }
-      if(placements.length||prior)await tx.insert(documentEvents).values({documentId,actorName:"You",eventType:"fields_updated",detail:`${placements.length} decorative company seal placement(s) saved`});
+      if(placements.length||prior)await tx.insert(documentEvents).values({documentId,actorName:"You",eventType:"fields_updated",detail:`${placements.length} decorative branding placement(s) saved`});
     }
     await tx.delete(documentFields).where(eq(documentFields.documentId,documentId));
     if(fields.length)await tx.insert(documentFields).values(fields.map(field=>({...field,documentId})));
@@ -451,6 +452,7 @@ export async function completeSigningRequest(signingToken: string, signatureValu
     if (useImage && !recipient.signatureKey) throw new Error("Upload a signature image before completing");
     const assignedFields = await tx.select().from(documentFields).where(and(eq(documentFields.documentId, document.id), eq(documentFields.recipientId, recipient.id)));
     const values = new Map(fieldValues.map(field => [field.id, field.value.trim()]));
+    if(assignedFields.some(field=>field.fieldType==="text"&&field.label==="Checkbox"&&values.get(field.id)&&!["Yes","No"].includes(values.get(field.id)!)))throw new Error("Choose Yes or No for checkbox fields.");
     if (assignedFields.some(field => field.isRequired && field.fieldType !== "signature" && !values.get(field.id)) || (assignedFields.some(field => field.isRequired && field.fieldType === "signature") && !signatureValue.trim())) throw new Error("All required fields must be completed before signing");
     const signedAt = new Date();
     for (const field of assignedFields) {

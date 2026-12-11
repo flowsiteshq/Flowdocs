@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { FIELD_PAGE_WIDTH, FIELD_PAGE_HEIGHT, isFieldGeometryInBounds, pdfFieldBox, type FieldGeometry } from "./fieldGeometry";
-export const sealPlacementSchema=z.object({page:z.number().int().positive(),x:z.number().int().nonnegative(),y:z.number().int().nonnegative(),width:z.number().int().positive(),height:z.number().int().positive()}).refine(isFieldGeometryInBounds,"Seal is outside the page.");
+export const sealPlacementSchema=z.object({kind:z.enum(["seal","logo"]).optional(),page:z.number().int().positive(),x:z.number().int().nonnegative(),y:z.number().int().nonnegative(),width:z.number().int().positive(),height:z.number().int().positive()}).refine(isFieldGeometryInBounds,"Seal is outside the page.");
 export type SealPlacement=z.infer<typeof sealPlacementSchema>;
 export const sealPlacementsSchema=z.array(sealPlacementSchema).max(20);
 export function sealSquareBox(field:FieldGeometry,pageWidth:number,pageHeight:number){

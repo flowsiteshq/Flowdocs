@@ -25,6 +25,13 @@ export async function buildSignedPdf(source: Buffer | Uint8Array, fields: Comple
       const image = bytes[0] === 0x89 ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
       const size = image.scaleToFit(maxW, maxH);
       page.drawImage(image, { x, y: top - size.height, ...size });
+    } else if(field.fieldType==="text"&&field.label==="Checkbox"&&["Yes","No"].includes(field.value)){
+      const size=Math.min(14,maxW,maxH),y=top-size;
+      page.drawRectangle({x,y,width:size,height:size,borderColor:ink,borderWidth:.8});
+      if(field.value==="Yes"){
+        page.drawLine({start:{x:x+size*.2,y:y+size*.52},end:{x:x+size*.42,y:y+size*.25},thickness:1.1,color:ink});
+        page.drawLine({start:{x:x+size*.42,y:y+size*.25},end:{x:x+size*.82,y:y+size*.78},thickness:1.1,color:ink});
+      }
     } else {
       const font = field.fieldType === "signature" ? italic : normal;
       const text = safeText(field.value).slice(0, 4000);

@@ -37,3 +37,17 @@ describe("movable decorative seals",()=>{
   await expect(applyCompanySeals(base,brand,[second])).rejects.toThrow("unavailable");
  });
 });
+
+describe("movable company logo",()=>{
+ it("accepts the logo placement kind without breaking older untyped seals",async()=>{
+  const pdf=await PDFDocument.create();pdf.addPage([600,800]);pdf.addPage([600,800]);const base=await pdf.save();
+  const logo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAC0lEQVR4nGNgwAUAABoAAbw84EEAAAAASUVORK5CYII=";
+  const placement={...second,kind:"logo" as const};
+  expect(sealPlacementsSchema.parse([first,placement])).toEqual([first,placement]);
+  const output=await applyCompanySeals(base,{...defaultBrandKit,logo},[placement]);
+  expect(await contents(output,0)).not.toMatch(/\/Image-\d+ Do/);
+  expect(await contents(output,1)).toMatch(/\/Image-\d+ Do/);
+  expect(await contents(base,1)).not.toMatch(/\/Image-\d+ Do/);
+  await expect(applyCompanySeals(base,defaultBrandKit,[placement])).rejects.toThrow("Upload a company logo");
+ });
+});

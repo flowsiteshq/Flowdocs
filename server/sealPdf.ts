@@ -1,5 +1,6 @@
 import { PDFDocument, degrees, rgb, type PDFPage, type PDFImage, type PDFFont } from "pdf-lib";
 import { brandColors, curvedLetters, sealBorders, sealPath, sealYear, straightSealName, type BrandKit } from "../shared/brandKit";
+import { pdfFieldBox } from "../shared/fieldGeometry";
 import { sealSquareBox, type SealPlacement } from "../shared/sealPlacement";
 import { designFonts, normalizePdfText, type DesignFonts } from "./pdfDesign";
 
@@ -38,12 +39,17 @@ export function sealPageSupported(page:PDFPage){
 }
 export async function applyCompanySeals(source:Uint8Array,brand:BrandKit,placements:SealPlacement[]){
   const pdf=await PDFDocument.load(source),fonts=await designFonts(pdf),logo=await embedSealLogo(pdf,brand);
+  const companyLogo=placements.some(p=>p.kind==="logo")&&brand.logo?await (brand.logo.startsWith("data:image/png;")?pdf.embedPng(Buffer.from(brand.logo.split(",")[1],"base64")):pdf.embedJpg(Buffer.from(brand.logo.split(",")[1],"base64"))):undefined;
   for(const placement of placements){
     if(placement.page>pdf.getPageCount())throw new Error("Seal page is unavailable.");
     const page=pdf.getPage(placement.page-1);
     if(!sealPageSupported(page))throw new Error("Company seals require an unrotated PDF page with a standard crop box.");
     const {width,height}=page.getSize(),box=sealSquareBox(placement,width,height);
-    drawCompanySeal(page,brand,fonts,logo,box.x,box.top,box.size);
+    if(placement.kind==="logo"){
+      if(!companyLogo)throw new Error("Upload a company logo in Brand Center first.");
+      const rect=pdfFieldBox(placement,width,height),size=companyLogo.scaleToFit(rect.width,rect.height);
+      page.drawImage(companyLogo,{x:rect.x+(rect.width-size.width)/2,y:rect.top-(rect.height+size.height)/2,...size});
+    }else drawCompanySeal(page,brand,fonts,logo,box.x,box.top,box.size);
   }
   return Buffer.from(await pdf.save());
 }
