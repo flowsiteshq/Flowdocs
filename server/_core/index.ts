@@ -1,3 +1,5 @@
+import { registerReceivedDocuments } from "../receivedDocuments";
+import { startCompletionEmailScheduler } from "../completionEmails";
 import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
@@ -54,6 +56,7 @@ async function startServer() {
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   registerStorageProxy(app);
+  registerReceivedDocuments(app);
   registerOAuthRoutes(app);
   registerOwnerAuth(app);
   // tRPC API
@@ -83,6 +86,7 @@ async function startServer() {
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
     startReminderScheduler();
+    startCompletionEmailScheduler();
   });
 }
 

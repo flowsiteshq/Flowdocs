@@ -1,3 +1,4 @@
+import { enqueueCompletionEmails, processCompletionEmails } from "./completionEmails";
 import { remainingTemplateMarkers } from "../shared/studioTemplateFill";
 import { draftAssignmentError, draftSignersSchema, resolveFieldSigner, missingSignerFields, type DraftSigner } from "../shared/draftSigners";
 import { brandKitSchema } from "../shared/brandKit";
@@ -437,7 +438,9 @@ export async function canAccessStoredFile(key: string, ownerId?: number, signing
   if (!signingToken) return false;
   const request = await getSigningRequest(signingToken);
   if (!request || !["pending", "completed"].includes(request.document.status)) return false;
-  return request.document.fileKey === key || request.recipient.signatureKey === key || (request.recipient.status === "signed" && request.document.completionKey === key);
+  // Completed copies use the dedicated, server-enforced expiring download or verified mailbox routes.
+  if(request.document.status==="completed")return false;
+  return request.document.fileKey === key || request.recipient.signatureKey === key;
 }
 
 export async function setRecipientSignatureArtifact(signingToken: string, signature: { key: string; url: string }) {
@@ -485,6 +488,7 @@ export async function completeSigningRequest(signingToken: string, signatureValu
       const completion = await storagePut(`${document.ownerId}/documents/${document.id}/completed-signed.pdf`, signed, "application/pdf");
       await tx.update(documents).set({ status: "completed", completedAt: signedAt, completionKey: completion.key, completionUrl: completion.url }).where(eq(documents.id, document.id));
       await tx.insert(documentEvents).values({ documentId: document.id, actorName: "FlowDocs", eventType: "completed", detail: "All recipients have completed signing" });
+      await enqueueCompletionEmails(tx,document.id,document.ownerId,outstanding);
     }
     return { document, recipient, completed, outstanding };
   });
@@ -492,6 +496,7 @@ export async function completeSigningRequest(signingToken: string, signatureValu
     await createFlowdocsNotification(result.document.ownerId, { documentId: result.document.id, ...notificationForDocumentEvent({ eventType: "signed", detail: `${result.recipient.name} completed their signature` }, result.document.id) });
     if (result.completed) await createFlowdocsNotification(result.document.ownerId, { documentId: result.document.id, ...notificationForDocumentEvent({ eventType: "completed", detail: "All recipients have completed signing" }, result.document.id) });
   } catch { console.warn("Signing saved; notification projection deferred"); }
+  if(result.completed)void processCompletionEmails();
   if(!result.completed&&result.document.signingMode==="sequential"){
     try {
       const [prefs]=await db.select().from(workspacePreferences).where(eq(workspacePreferences.userId,result.document.ownerId)).limit(1);

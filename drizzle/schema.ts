@@ -258,3 +258,27 @@ export const documentSealLayouts = mysqlTable("documentSealLayouts", {
   brand: json("brand").notNull(),
   placements: json("placements").notNull(),
 });
+
+/** Durable, idempotent transactional delivery to each distinct signer and sender. */
+export const completionEmails = mysqlTable("completionEmails", {
+  documentId: int("documentId").notNull(),
+  email: varchar("email", {length:320}).notNull(),
+  name: varchar("name", {length:255}).notNull(),
+  recipientId: int("recipientId"),
+  state: mysqlEnum("state",["queued","sent","failed"]).notNull().default("queued"),
+  attempts: int("attempts").notNull().default(0),
+  nextAt: timestamp("nextAt").notNull().defaultNow(),
+  sentAt: timestamp("sentAt"),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+}, t=>[primaryKey({columns:[t.documentId,t.email]})]);
+
+/** Mailbox ownership challenges grant only read-only access to received agreements. */
+export const receivedAccessChallenges = mysqlTable("receivedAccessChallenges", {
+  email: varchar("email",{length:320}).primaryKey().notNull(),
+  tokenHash: varchar("tokenHash",{length:64}).notNull().unique(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  consumedAt: timestamp("consumedAt"),
+  windowStartedAt: timestamp("windowStartedAt").notNull(),
+  lastRequestedAt: timestamp("lastRequestedAt").notNull(),
+  requests: int("requests").notNull().default(1),
+});

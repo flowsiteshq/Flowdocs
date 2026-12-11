@@ -1,3 +1,5 @@
+import { completionEmailStatus, queueExistingCompletion } from "./completionEmails";
+import { completionDownloadAvailable } from "../shared/completionAccess";
 import { draftSignersSchema, draftSignerOrderSchema } from "../shared/draftSigners";
 import { sealPlacementsSchema } from "../shared/sealPlacement";
 import { sealPageSupported } from "./sealPdf";
@@ -72,6 +74,8 @@ export const appRouter = router({
   documents: router({
     list: protectedProcedure.query(({ ctx }) => listDocumentsForOwner(ctx.user.id)),
     detail: protectedProcedure.input(documentId).query(({ ctx, input }) => getDocumentDetail(ctx.user.id, input.id)),
+    completionDelivery: protectedProcedure.input(documentId).query(({ctx,input})=>completionEmailStatus(ctx.user.id,input.id)),
+    sendCompletionCopies: protectedProcedure.input(documentId).mutation(({ctx,input})=>queueExistingCompletion(ctx.user.id,input.id)),
     pageGeometry: protectedProcedure.input(documentId).query(async ({ctx,input})=>{
       const detail=await getDocumentDetail(ctx.user.id,input.id);
       if(!detail?.document.fileKey) return [];
@@ -176,7 +180,12 @@ export const appRouter = router({
   signing: router({
     get: publicProcedure.input(z.object({ token: z.string().min(16).max(64) })).query(async ({ input }) => {
       const request = await getSigningRequest(input.token);
-      return request && ["pending", "completed"].includes(request.document.status) ? request : null;
+      if(!request||!["pending","completed"].includes(request.document.status))return null;
+      if(request.document.status==="completed"&&!completionDownloadAvailable(request.document.completedAt)){
+        // Do not return the expired document's original/signed storage descriptors or signature values.
+        return {...request,document:{...request.document,fileKey:null,fileUrl:null,completionKey:null,completionUrl:null},recipient:{...request.recipient,signatureKey:null,signatureUrl:null},fields:[]};
+      }
+      return request;
     }),
     uploadSignature: publicProcedure.input(z.object({ token: z.string().min(16).max(64), fileName: z.string().min(1).max(255), mimeType: z.enum(["image/png", "image/jpeg"]), dataBase64: z.string().min(1).max(10_000_000) })).mutation(async ({ input }) => {
       const request = await getSigningRequest(input.token);
