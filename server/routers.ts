@@ -1,3 +1,4 @@
+import { draftSignersSchema, draftSignerOrderSchema } from "../shared/draftSigners";
 import { sealPlacementsSchema } from "../shared/sealPlacement";
 import { sealPageSupported } from "./sealPdf";
 import { brandKitRouter } from "./brandKit";
@@ -48,7 +49,7 @@ import { isOwnerTestAccount } from "./ownerTest";
 import { accountSubscriptionStatus, rememberSubscription, accountBillingPortal, savedSubscription } from "./subscriptions";
 
 const documentId = z.object({ id: z.number().int().positive() });
-const preparedField = z.object({ fieldType: z.enum(["signature", "initials", "date", "text"]), label: z.string().min(1).max(255), isRequired: z.boolean(), page: z.number().int().positive(), x: z.number().int().nonnegative(), y: z.number().int().nonnegative(), width: z.number().int().positive(), height: z.number().int().positive() });
+const preparedField = z.object({ draftSignerOrder:draftSignerOrderSchema.optional(), fieldType: z.enum(["signature", "initials", "date", "text"]), label: z.string().min(1).max(255), isRequired: z.boolean(), page: z.number().int().positive(), x: z.number().int().nonnegative(), y: z.number().int().nonnegative(), width: z.number().int().positive(), height: z.number().int().positive() });
 const recipientInput = z.object({ name: z.string().min(1), email: z.string().email(), signingOrder: z.number().int().positive() });
 
 export const appRouter = router({
@@ -96,7 +97,7 @@ export const appRouter = router({
       const layout=await getDocumentSealLayout(ctx.user.id,input.id);
       return layout?{brand:layout.brand,placements:layout.placements}:null;
     }),
-    fields: protectedProcedure.input(documentId.extend({ fields: z.array(preparedField), sealPlacements:sealPlacementsSchema.optional(),expectedFileKey:z.string().max(512).optional() })).mutation(({ ctx, input }) => saveDocumentFields(ctx.user.id, input.id, input.fields,input.sealPlacements,input.expectedFileKey)),
+    fields: protectedProcedure.input(documentId.extend({ fields: z.array(preparedField), sealPlacements:sealPlacementsSchema.optional(),expectedFileKey:z.string().max(512).optional(),draftSigners:draftSignersSchema.optional(),signingMode:z.enum(["parallel","sequential"]).optional() })).mutation(({ ctx, input }) => saveDocumentFields(ctx.user.id, input.id, input.fields,input.sealPlacements,input.expectedFileKey,input.draftSigners,input.signingMode)),
     recipients: protectedProcedure.input(documentId.extend({ recipients: z.array(recipientInput).min(1) })).mutation(({ ctx, input }) => addRecipients(ctx.user.id, input.id, input.recipients)),
     send: protectedProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })), subscriptionSessionId: z.string().max(500).optional(), signingMode:z.enum(["parallel","sequential"]).default("parallel") })).mutation(async ({ ctx, input }) => {
       await assertWorkspaceSendingAllowed(ctx.user.id);

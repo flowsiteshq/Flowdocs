@@ -134,6 +134,13 @@
       "when": 1796934984944,
       "tag": "0018_movable_company_seals",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1796948100000,
+      "tag": "0019_draft_signer_layout",
+      "breakpoints": true
     }
   ]
 }

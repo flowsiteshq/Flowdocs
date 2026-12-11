@@ -1,3 +1,4 @@
+import { draftAssignmentError, draftSignersSchema, resolveFieldSigner, missingSignerFields, type DraftSigner } from "../shared/draftSigners";
 import { brandKitSchema } from "../shared/brandKit";
 import { sealPlacementsSchema, type SealPlacement } from "../shared/sealPlacement";
 import { applyCompanySeals } from "./sealPdf";
@@ -205,7 +206,7 @@ export async function getDocumentSealLayout(ownerId:number,documentId:number){
   const [row]=await db.select().from(documentSealLayouts).where(and(eq(documentSealLayouts.ownerId,ownerId),eq(documentSealLayouts.documentId,documentId))).limit(1);
   return row?{...row,brand:brandKitSchema.parse(row.brand),placements:sealPlacementsSchema.parse(row.placements)}:undefined;
 }
-export async function saveDocumentFields(ownerId: number, documentId: number, fields: Array<{ fieldType: "signature" | "initials" | "date" | "text"; label: string; isRequired: boolean; page: number; x: number; y: number; width: number; height: number }>, sealPlacements?:SealPlacement[], expectedFileKey?:string) {
+export async function saveDocumentFields(ownerId: number, documentId: number, fields: Array<{ draftSignerOrder?:number; fieldType: "signature" | "initials" | "date" | "text"; label: string; isRequired: boolean; page: number; x: number; y: number; width: number; height: number }>, sealPlacements?:SealPlacement[], expectedFileKey?:string, draftSigners?:DraftSigner[], signingMode?:"parallel"|"sequential") {
   const db = await getDb();
   if (!db) throw Error("Workspace unavailable");
   const saved=await db.transaction(async tx=>{
@@ -213,6 +214,14 @@ export async function saveDocumentFields(ownerId: number, documentId: number, fi
     if(!document||document.status!=="draft")throw Error("Only draft documents can be edited");
     if(expectedFileKey&&document.fileKey!==expectedFileKey)throw Error("The PDF changed. Reload before editing.");
     if(fields.some(field=>field.page<1||field.page>document.pageCount||!isFieldGeometryInBounds(field)))throw Error("Field position is outside the source document");
+    if(draftSigners){
+      const parsed=draftSignersSchema.parse(draftSigners);
+      const existingRecipients=await tx.select().from(documentRecipients).where(eq(documentRecipients.documentId,documentId));
+      if(existingRecipients.some(r=>r.signingOrder>parsed.length))throw Error("Keep existing recipients or edit their routing before reducing signers.");
+      const error=draftAssignmentError(parsed,fields.map(f=>f.draftSignerOrder??1));
+      if(error)throw Error(error);
+      await tx.update(documents).set({draftSigners:parsed,...(signingMode?{signingMode}:{})}).where(eq(documents.id,documentId));
+    }
     if(sealPlacements!==undefined){
       const placements=sealPlacementsSchema.parse(sealPlacements);
       if(placements.some(p=>p.page>document.pageCount))throw Error("Seal page is outside the document");
@@ -311,6 +320,7 @@ export async function sendDocument(ownerId: number, documentId: number, message:
     if (routingError) throw new Error(routingError);
     const assignmentError = fieldAssignmentError(fields.map(field => field.id), fieldAssignments, recipients.map(recipient => recipient.signingOrder));
     if (assignmentError) throw new Error(assignmentError);
+    if(document.draftSigners&&missingSignerFields(recipients.length,fieldAssignments.map(a=>a.signingOrder)).length)throw new Error("Assign at least one field to every signer before sending.");
     const now = new Date();
     if(introductory){
       const [row]=await tx.select({total:count()}).from(documents).where(and(eq(documents.ownerId,ownerId),isNotNull(documents.sentAt)));
@@ -352,7 +362,7 @@ export async function saveTemplate(ownerId: number, input: { name: string; descr
   if (input.sourceDocumentId) {
     const source = await getDocumentDetail(ownerId, input.sourceDocumentId);
     if (!source) return undefined;
-    fieldBlueprint = source.fields.map(field => ({ fieldType: field.fieldType, label: field.label, isRequired: field.isRequired, page: field.page, x: field.x, y: field.y, width: field.width, height: field.height }));
+    fieldBlueprint = source.fields.map(field => ({ draftSignerOrder: resolveFieldSigner(field,source.recipients), fieldType: field.fieldType, label: field.label, isRequired: field.isRequired, page: field.page, x: field.x, y: field.y, width: field.width, height: field.height }));
   }
   const result = await db.insert(documentTemplates).values({ ownerId, name: input.name, description: input.description, sourceDocumentId: input.sourceDocumentId, fieldBlueprint });
   return createdRow<typeof documentTemplates.$inferSelect>(documentTemplates, Number(result[0].insertId));
@@ -367,7 +377,7 @@ export async function createFromTemplate(ownerId: number, templateId: number) {
   if (!document) return undefined;
   const fieldBlueprint = Array.isArray(template.fieldBlueprint) ? template.fieldBlueprint : [];
   if (fieldBlueprint.length) {
-    await db.insert(documentFields).values(fieldBlueprint.map((field: any) => ({ documentId: document.id, fieldType: field.fieldType, label: field.label, isRequired: Boolean(field.isRequired), page: Number(field.page), x: Number(field.x), y: Number(field.y), width: Number(field.width), height: Number(field.height) })));
+    await db.insert(documentFields).values(fieldBlueprint.map((field: any) => ({ documentId: document.id, draftSignerOrder: Number.isInteger(field.draftSignerOrder)&&field.draftSignerOrder>=1&&field.draftSignerOrder<=10?field.draftSignerOrder:null, fieldType: field.fieldType, label: field.label, isRequired: Boolean(field.isRequired), page: Number(field.page), x: Number(field.x), y: Number(field.y), width: Number(field.width), height: Number(field.height) })));
   }
   return document;
 }
