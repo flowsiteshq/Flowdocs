@@ -32,7 +32,18 @@ export const studioRouter=router({
     if(input.id){
       const existing=await getDocumentDetail(ownerId,input.id);
       if(!existing||existing.document.status!=="draft")throw new TRPCError({code:"NOT_FOUND",message:"Draft not found"});
-      if(existing.document.fileKey){const [prior]=await db.select().from(documentStudioDrafts).where(and(eq(documentStudioDrafts.ownerId,ownerId),eq(documentStudioDrafts.documentId,input.id))).limit(1);if(!prior||!existing.document.fileKey.includes("/studio-"))throw new TRPCError({code:"BAD_REQUEST",message:"This draft contains an uploaded PDF. Create a new Studio draft instead."});}
+      if(existing.document.fileKey){const [prior]=await db.select().from(documentStudioDrafts).where(and(eq(documentStudioDrafts.ownerId,ownerId),eq(documentStudioDrafts.documentId,input.id))).limit(1);if(!prior||!existing.document.fileKey.includes("/studio-"))throw new TRPCError({code:"BAD_REQUEST",message:"This draft contains an uploaded PDF. Create a new Studio draft instead."});
+        // Persist review metadata when text is unchanged without invalidating signing fields or the PDF.
+        if(prior.body===input.body&&existing.document.title===input.title){
+          return await db.transaction(async tx=>{
+            const [current]=await tx.select().from(documents).where(and(eq(documents.ownerId,ownerId),eq(documents.id,input.id!))).for("update");
+            const [storedDraft]=await tx.select().from(documentStudioDrafts).where(and(eq(documentStudioDrafts.ownerId,ownerId),eq(documentStudioDrafts.documentId,input.id!))).limit(1);
+            if(!current||current.status!=="draft"||current.title!==input.title||storedDraft?.body!==input.body||current.fileKey!==existing.document.fileKey)throw new TRPCError({code:"CONFLICT",message:"The draft changed. Reopen it before saving."});
+            await tx.update(documentStudioDrafts).set({templateFill:input.templateFill??null}).where(and(eq(documentStudioDrafts.ownerId,ownerId),eq(documentStudioDrafts.documentId,input.id!)));
+            return {id:input.id!,pageCount:current.pageCount,url:current.fileUrl??""};
+          });
+        }
+      }
     }
     const brand=await getBrandKit(ownerId);
     const pdf=await buildStudioPdf(input.title,input.body,brand);

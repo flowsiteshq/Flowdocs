@@ -1,5 +1,6 @@
 import {z} from "zod";
 import {STUDIO_TEMPLATES,LEGACY_STUDIO_TEMPLATES} from "./studioTemplates";
+import {addJurisdictionTerms,jurisdictionTermsSchema,stateCodeSchema} from "./jurisdictionReview";
 type Autofill="company"|"contact"|"contactDetails";
 export type TemplateQuestion={key:string;label:string;hint:string;marker:string;multiline:boolean;autofill?:Autofill;aliases?:string[];defaultValue?:string};
 type QuestionConfig={key:string;label:string;hint?:string;multiline?:boolean;autofill?:Autofill;aliases?:string[];defaultValue?:string};
@@ -73,7 +74,9 @@ export const templateFillSchema=z.object({
  templateId:z.string().refine(id=>guidedTemplateIds.includes(id),"Unknown starter template"),
  source:z.string().max(60000),
  values:z.record(z.string(),z.string().max(6000)).superRefine((v,ctx)=>{if(Object.keys(v).length>40)ctx.addIssue({code:"custom",message:"Too many template answers"});}),
- mode:z.enum(["guided","manual"])
+ mode:z.enum(["guided","manual"]),
+ jurisdictionState:stateCodeSchema.optional(),
+ jurisdictionTerms:jurisdictionTermsSchema.optional()
 });
 export type TemplateFill=z.infer<typeof templateFillSchema>;
 export function templateQuestions(templateId:string):TemplateQuestion[]{
@@ -98,12 +101,13 @@ export function expandedTemplateFill(form:TemplateFill):TemplateFill|null{
  if(!old||!current||form.source!==old.body||old.body===current.body)return null;
  const expanded=createTemplateFill(form.templateId);
  if(!expanded)return null;
- return {...expanded,values:{...expanded.values,...form.values}};
+ return {...expanded,values:{...expanded.values,...form.values},jurisdictionState:form.jurisdictionState,jurisdictionTerms:form.jurisdictionTerms};
 }
 export function renderTemplateFill(form:TemplateFill){
  const questions=fillQuestions(form);const byMarker=new Map(questions.map(q=>[q.marker,q]));
  // Single pass: answers are literal and cannot accidentally replace another marker.
- return form.source.replace(/\[[^\]\n]+\]/g,m=>{const q=byMarker.get(m);return q&&form.values[q.key]?.trim()?form.values[q.key].trim():m});
+ const body=form.source.replace(/\[[^\]\n]+\]/g,m=>{const q=byMarker.get(m);return q&&form.values[q.key]?.trim()?form.values[q.key].trim():m});
+ return form.jurisdictionTerms?addJurisdictionTerms(body,form.jurisdictionTerms):body;
 }
 export function missingTemplateAnswers(form:TemplateFill){return fillQuestions(form).filter(q=>!form.values[q.key]?.trim())}
 export function remainingTemplateMarkers(body:string,templateId?:string){

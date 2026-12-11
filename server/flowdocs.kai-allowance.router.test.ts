@@ -115,6 +115,14 @@ describe("Kai document-credit ledger",()=>{
   expect(await caller().chat({...prompt,action:"generate",studioIntent:"custom"})).toMatchObject({charged:false,completed:true,reply:result.reply});
   expect(fetch).toHaveBeenCalledTimes(1);expect(ledger.used).toBe(1);
  });
+ it("runs public state-law research with the existing request cap, without charging a document credit or sending user text",async()=>{
+  job.mode="help";
+  const fn=vi.fn().mockResolvedValue({ok:true,json:async()=>({status:"completed",output:[{type:"web_search_call",status:"completed"},{type:"message",content:[{type:"output_text",text:"Review applicable Maryland law against the agreement type and mandatory notices.",annotations:[{type:"url_citation",url:"https://oag.maryland.gov/",title:"Maryland Attorney General"}]}]}]})});vi.stubGlobal("fetch",fn);
+  const result=await caller().chat({mode:"help",action:"discuss",stateResearch:{state:"MD",category:"membership"},messages:[{role:"user",content:"PRIVATE TEST RECORD THAT MUST NOT BE SENT TO SEARCH"}]});
+  expect(result).toMatchObject({charged:false,completed:false,stateReview:{state:"MD",category:"membership"}});
+  expect(JSON.stringify(fn.mock.calls[0][1])).not.toContain("PRIVATE TEST RECORD");
+  expect(ledger.used).toBe(0);expect(ledger.lockId).toBeNull();
+ });
  it("does not expose AI access to unauthenticated visitors",async()=>{
   await expect(caller(false).chat(prompt)).rejects.toThrow();
   expect(mocks.execute).not.toHaveBeenCalled();

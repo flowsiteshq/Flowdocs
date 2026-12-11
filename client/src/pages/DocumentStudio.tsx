@@ -6,6 +6,8 @@ import { STUDIO_TEMPLATES } from "../../../shared/studioTemplates";
 import { createTemplateFill,renderTemplateFill,inferTemplateFill,autofillTemplate,remainingTemplateMarkers,expandedTemplateFill,type TemplateFill } from "../../../shared/studioTemplateFill";
 import TemplateFillForm from "@/components/TemplateFillForm";
 import KaiStudioComposer from "@/components/KaiStudioComposer";
+import StudioStateReview from "@/components/StudioStateReview";
+import {addJurisdictionTerms,readJurisdictionTerms,categoryForTemplate,type StateCode,type ReviewCategory,type JurisdictionTerms} from "../../../shared/jurisdictionReview";
 import {applyKaiTemplate,kaiSuggestedRoles,type KaiStudioTemplate,type KaiStudioDocument} from "../../../shared/kaiStudio";
 import {type DraftSigner} from "../../../shared/draftSigners";
 import { studioTemplateFields, templateReplacementNeedsConfirmation } from "../../../shared/studioEditorState";
@@ -39,6 +41,8 @@ function Editor({search}:{search:string}){
   useEffect(()=>{stageTop.current?.scrollIntoView({block:"start",behavior:"instant"});},[stage]);
   const [startMethod,setStartMethod]=useState<"kai"|"templates">("kai");
   const [templateSearch,setTemplateSearch]=useState("");
+  const [jurisdictionState,setJurisdictionState]=useState<StateCode|undefined>();
+  const [reviewCategory,setReviewCategory]=useState<ReviewCategory>("general");
   const [hasEnteredEditor,setHasEnteredEditor]=useState(()=>Boolean(draftId||validWorkflow||params.has("template")));
   const enterDetails=()=>{setHasEnteredEditor(true);setStage("details");};
   const chooseSource=(method:"kai"|"templates")=>{setStartMethod(method);setStage("create");};
@@ -72,7 +76,7 @@ function Editor({search}:{search:string}){
     if(detail.data){
       const prior=detail.data.templateFill??inferTemplateFill(detail.data.title,detail.data.body);
       const nextBody=prior?.mode==="guided"?renderTemplateFill(prior):detail.data.body;
-      setFill(prior);setTitle(detail.data.title);setBody(nextBody);setTemplateBaseline({title:detail.data.title,body:nextBody});
+      setFill(prior);setJurisdictionState(prior?.jurisdictionState??prior?.jurisdictionTerms?.state??readJurisdictionTerms(nextBody)?.state);setTitle(detail.data.title);setBody(nextBody);setTemplateBaseline({title:detail.data.title,body:nextBody});
     }
     if(validWorkflow&&kai.data?.mode==="draft"&&kai.data.output){setFill(null);setBody(kai.data.output);if(!detail.data)setTitle("Agreement draft");}
     setInitialized(true);
@@ -87,13 +91,21 @@ function Editor({search}:{search:string}){
   const incomplete=missingMarkers.length>0;
   const expandedFill=fill?expandedTemplateFill(fill):null;
   const updateFill=(next:TemplateFill)=>{setFill(next);setBody(renderTemplateFill(next));};
+  const chooseJurisdiction=(state?:StateCode)=>{
+    setJurisdictionState(state);
+    if(fill)setFill({...fill,jurisdictionState:state});
+  };
+  const applyJurisdictionTerms=(terms:JurisdictionTerms)=>{
+    if(fill?.mode==="guided")updateFill({...fill,jurisdictionState:terms.state,jurisdictionTerms:terms});
+    else setBody(previous=>addJurisdictionTerms(previous,terms));
+  };
   const openManual=()=>{if(fill)setFill({...fill,mode:"manual"});};
   const resumeFill=()=>{if(!fill)return;const next=body===renderTemplateFill(fill)?{...fill,mode:"guided" as const}:createTemplateFill(fill.templateId,body);if(next)updateFill(next);else toast.info("This document has no remaining template placeholders.");};
   const locked=!!draftId&&(detail.isError||detail.data?.hasPdf&&!detail.data.editable);
   const loading=(!!draftId&&detail.isLoading)||(validWorkflow&&kai.isLoading);
   const loadTemplate=(template:StudioTemplate)=>{
     const next=studioTemplateFields(template);
-    const form=createTemplateFill(template.id),populated=form?autofillTemplate(form,{company}):null;
+    const form=createTemplateFill(template.id),populated=form?autofillTemplate({...form,jurisdictionState},{company}):null;
     const rendered=populated?renderTemplateFill(populated):next.body;
     setSuggestedSigners(undefined);setFill(populated);setTitle(next.title);setBody(rendered);setTemplateBaseline({title:next.title,body:rendered});enterDetails();
   };
@@ -106,7 +118,7 @@ function Editor({search}:{search:string}){
     loadTemplate(template);
   };
   const kaiPlanFields=(plan:KaiStudioTemplate|KaiStudioDocument)=>{
-    const nextFill=plan.kind==="template"?applyKaiTemplate(plan,company):null;
+    const nextFill=plan.kind==="template"?{...applyKaiTemplate(plan,company),jurisdictionState}:null;
     return {title:plan.title,body:nextFill?renderTemplateFill(nextFill):plan.kind==="document"?plan.reply:"",fill:nextFill};
   };
   const loadKaiPlan=(plan:KaiStudioTemplate|KaiStudioDocument)=>{
@@ -124,8 +136,10 @@ function Editor({search}:{search:string}){
   const submit=async(prepare:boolean)=>{
     if(!title.trim()||!body.trim())return;
     if(prepare&&incomplete){toast.error("Complete the remaining template information before placing signing fields.");return;}
-    if(draftId&&detail.data?.hasPdf&&title.trim()===detail.data.title&&body.trim()===detail.data.body){if(prepare)navigate("/studio?draft="+draftId+"&design=1");else toast.success("Draft already saved.");return;}
-    if(detail.data?.hasPdf&&!window.confirm("Updating the document regenerates the PDF and clears existing signing fields and custom artwork. Continue?"))return;
+    const textUnchanged=!!(draftId&&detail.data?.hasPdf&&title.trim()===detail.data.title&&body.trim()===detail.data.body);
+    const metadataUnchanged=(detail.data?.templateFill?.jurisdictionState??null)===(fill?.jurisdictionState??null);
+    if(textUnchanged&&metadataUnchanged){if(prepare)navigate("/studio?draft="+draftId+"&design=1");else toast.success("Draft already saved.");return;}
+    if(detail.data?.hasPdf&&!textUnchanged&&!window.confirm("Updating the document regenerates the PDF and clears existing signing fields and custom artwork. Continue?"))return;
     try{const result=await save.mutateAsync({id:draftId,title,body,templateFill:fill,prepare,suggestedSigners:!draftId?suggestedSigners:undefined});void utils.documents.list.invalidate();void utils.documents.detail.invalidate({id:result.id});void utils.studio.detail.invalidate({id:result.id});toast.success("Draft and PDF saved.");navigate(prepare?"/studio?draft="+result.id+"&design=1":"/studio?draft="+result.id)}catch{}
   };
   const busy=save.isPending||importing;
@@ -134,12 +148,13 @@ function Editor({search}:{search:string}){
   return <div className="fd-studio fd-studio-focused" ref={stageTop}>
     <StudioHeading title={stage==="create"?"Create a document":"Complete your document"} description={stage==="create"?"Start with Kai, choose a template or write your own.":"Complete the details and review the preview before placing signing fields."} active={stage==="create"?1:2}/>
     <input ref={file} type="file" hidden accept=".docx,.txt" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f)}}/>
+    {!locked&&!loading&&<StudioStateReview state={jurisdictionState} category={stage==="details"&&fill?categoryForTemplate(fill.templateId):reviewCategory} onState={chooseJurisdiction} onCategory={stage==="details"&&fill?undefined:setReviewCategory} allowTerms={stage==="details"} currentTerms={fill?.mode==="guided"?fill.jurisdictionTerms:readJurisdictionTerms(body)} onApply={applyJurisdictionTerms} disabled={busy}/>}
     {locked?<section className="fd-studio-card"><h2>This draft cannot be edited in Studio</h2><p>Uploaded PDFs remain untouched. Start a new Studio document or prepare the existing PDF.</p><Link href="/studio">New Studio document</Link>{draftId&&<Link href={"/prepare/"+draftId}>Prepare existing PDF</Link>}</section>:loading?<section className="fd-studio-card">Loading document…</section>:<>
       {stage==="create"&&<div className="fd-studio-start-options">
         <div className="fd-studio-source-tabs" role="group" aria-label="Choose how to create your document"><button aria-pressed={startMethod==="kai"} onClick={()=>setStartMethod("kai")}><Sparkles size={18}/><span>Create with Kai<small>Describe what you need</small></span></button><button aria-pressed={startMethod==="templates"} onClick={()=>setStartMethod("templates")}><BookOpen size={18}/><span>Browse templates<small>Choose a starting point</small></span></button><button disabled={busy} onClick={()=>applyTemplate(STUDIO_TEMPLATES[0])}><FilePenLine size={18}/><span>Blank document<small>Write your own</small></span></button><button disabled={busy} onClick={()=>file.current?.click()}><Upload size={18}/><span>Import Word / text<small>{importing?"Importing…":"Use an existing file"}</small></span></button></div>
         {hasEnteredEditor&&<button className="fd-studio-back-details" onClick={enterDetails}><ArrowLeft size={16}/> Back to current document</button>}
       </div>}
-      <div className="fd-studio-create-panel" hidden={stage!=="create"||startMethod!=="kai"}><KaiStudioComposer draftId={draftId} disabled={busy} onApply={applyKaiPlan}/></div>
+      <div className="fd-studio-create-panel" hidden={stage!=="create"||startMethod!=="kai"}><KaiStudioComposer draftId={draftId} disabled={busy} jurisdictionState={jurisdictionState} onApply={applyKaiPlan}/></div>
       {stage==="create"&&startMethod==="templates"&&<section className="fd-studio-card fd-studio-template-picker"><div className="fd-studio-picker-header"><div><h2><BookOpen size={19}/> Choose a template</h2><p>Select a starting point for your agreement.</p></div><label><Search size={16}/><input aria-label="Search starter templates" placeholder="Search templates…" value={templateSearch} onChange={e=>setTemplateSearch(e.target.value)}/></label></div><div className="fd-studio-template-grid">{templateOptions.map(t=><button key={t.id} className={fill?.templateId===t.id?"is-selected":""} disabled={busy} onClick={e=>{templateButton.current=e.currentTarget;applyTemplate(t)}}><span>{t.category}</span><strong>{t.title}</strong><small>{t.description}</small><ArrowRight size={15}/></button>)}</div>{!templateOptions.length&&<p>No templates match your search. Try Create with Kai or start from scratch.</p>}<Link href="/templates" className="fd-studio-saved-templates">My saved templates <ArrowRight size={15}/></Link></section>}
       {stage==="details"&&<>
       <div className="fd-studio-workbar"><div className="fd-studio-workbar-title"><FileText size={20}/><div><strong>{title||"Untitled document"}</strong><span>{fill?STUDIO_TEMPLATES.find(t=>t.id===fill.templateId)?.title||"Guided template":draftId?"Saved draft":"Custom document"}</span></div></div>

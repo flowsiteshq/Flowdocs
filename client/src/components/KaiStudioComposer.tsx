@@ -4,12 +4,13 @@ import {trpc} from "@/lib/trpc";
 import {STUDIO_TEMPLATES} from "../../../shared/studioTemplates";
 import {templateQuestions} from "../../../shared/studioTemplateFill";
 import {kaiStudioResultSchema,type KaiStudioResult,type KaiStudioTemplate,type KaiStudioDocument} from "../../../shared/kaiStudio";
+import {type StateCode} from "../../../shared/jurisdictionReview";
 import {useAuth} from "@/_core/hooks/useAuth";
 import {toast} from "sonner";
 import "./kai-studio-composer.css";
 
 type Message={role:"user"|"assistant";content:string};
-type Job={id:string;prompt:string;intent:"smart"|"custom";messages:Message[];result:KaiStudioResult|null;started:number};
+type Job={id:string;prompt:string;intent:"smart"|"custom";messages:Message[];result:KaiStudioResult|null;started:number;state?:StateCode};
 const emptyJob=():Job=>({id:"",prompt:"",intent:"smart",messages:[],result:null,started:0});
 function readJob(key:string):Job{
  try{
@@ -20,7 +21,7 @@ function readJob(key:string):Job{
  }catch{}
  return emptyJob();
 }
-export default function KaiStudioComposer({draftId,disabled,onApply}:{draftId?:number;disabled:boolean;onApply:(plan:KaiStudioTemplate|KaiStudioDocument)=>void}){
+export default function KaiStudioComposer({draftId,disabled,jurisdictionState,onApply}:{draftId?:number;disabled:boolean;jurisdictionState?:StateCode;onApply:(plan:KaiStudioTemplate|KaiStudioDocument)=>void}){
  const {user}=useAuth();
  const storageKey="flowdocs_studio_kai_v1:"+String(user?.id??"none")+":"+(draftId??"new");
  const [job,setJob]=useState<Job>(()=>readJob(storageKey));
@@ -33,6 +34,7 @@ export default function KaiStudioComposer({draftId,disabled,onApply}:{draftId?:n
  const chat=trpc.kai.chat.useMutation();
  const utils=trpc.useUtils();
  const remaining=available.data?Math.max(0,available.data.limit-available.data.used):0;
+ const sameState=job.state===jurisdictionState;
  const cooldown=Math.max(0,Math.ceil((job.started+15000-now)/1000));
  const canRequest=!!available.data?.configured&&available.data.limit>0&&!disabled&&!chat.isPending;
  const ready=canRequest&&remaining>0;
@@ -41,13 +43,14 @@ export default function KaiStudioComposer({draftId,disabled,onApply}:{draftId?:n
   if(!(retry?canRequest:ready)||cooldown||!(retry||followup?job.prompt:prompt).trim())return;
   setError("");setNow(Date.now());
   const message=followup&&job.result?.kind==="clarification"?job.result.questions.map((q,i)=>q+"\nAnswer: "+(answers[i]||"Not provided")).join("\n\n"):prompt.trim();
-  const keep=followup||retry||intent==="custom"&&job.result?.kind==="template"&&job.prompt===prompt.trim();
+  if((followup||retry)&&!sameState)return;
+  const keep=sameState&&(followup||retry||intent==="custom"&&job.result?.kind==="template"&&job.prompt===prompt.trim());
   const messages:Message[]=retry?job.messages:followup?[...job.messages,{role:"assistant",content:job.result?.kind==="clarification"?job.result.reply+"\n"+job.result.questions.join("\n"):""},{role:"user",content:message}]:[{role:"user",content:prompt.trim()}];
   while(messages.length>12||messages.reduce((s,m)=>s+m.content.length,0)>48000)messages.shift();
-  const next:Job={id:keep&&job.id?job.id:crypto.randomUUID(),prompt:(retry||followup?job.prompt:prompt.trim()),intent,messages,result:null,started:Date.now()};
+  const next:Job={id:keep&&job.id?job.id:crypto.randomUUID(),prompt:(retry||followup?job.prompt:prompt.trim()),intent,messages,result:null,started:Date.now(),state:jurisdictionState};
   persist(next);setAnswers([]);
   try{
-   const result=await chat.mutateAsync({mode:"draft",workflowId:next.id,action:"generate",studioIntent:intent,messages});
+   const result=await chat.mutateAsync({mode:"draft",workflowId:next.id,action:"generate",studioIntent:intent,jurisdictionState,messages});
    const plan=result.studioResult??(result.completed?{kind:"document" as const,title:"Custom agreement",reason:"Recovered the completed Kai draft.",reply:result.reply,signers:[{role:"Signer",fields:["signature" as const]}]}:null);
    if(!plan)throw Error("Kai did not return a document recommendation.");
    persist({...next,result:plan});setNow(Date.now());
@@ -55,14 +58,14 @@ export default function KaiStudioComposer({draftId,disabled,onApply}:{draftId?:n
   }catch(e){setError(e instanceof Error?e.message:"Kai could not complete this request.");}
   finally{void utils.kai.available.invalidate();void utils.kai.workflow.invalidate({workflowId:next.id});setNow(Date.now());}
  };
- const result=job.result;
+ const result=sameState?job.result:null;
  const template=result?.kind==="template"?STUDIO_TEMPLATES.find(t=>t.id===result.templateId):undefined;
  return <section className="fd-studio-card fd-kai-create">
   <div className="fd-kai-create-top"><div className="fd-kai-create-icon"><Sparkles size={23}/></div><div><span>SMART DOCUMENT CREATION</span><h2>Create with Kai AI</h2><p>Describe your situation. Kai recommends a full guided agreement and fills known terms, or drafts a custom agreement tailored to your needs.</p></div><div className="fd-kai-create-credits">{available.isLoading?"Checking credits…":available.isError?"Credits unavailable":available.data?.configured?`${remaining} AI credits left`:"Kai unavailable"}</div></div>
   <div className="fd-kai-create-entry"><label htmlFor="fd-kai-studio-prompt">What agreement do you need?</label><textarea id="fd-kai-studio-prompt" value={prompt} disabled={disabled||chat.isPending} onChange={e=>{setPrompt(e.target.value);setError("");}} maxLength={12000} rows={3} placeholder="e.g. I'm building a website for a customer for $499 and $49/month hosting. Delivery is in 14 business days."/>
    <div className="fd-kai-create-actions"><p>Matching a template or asking a question uses no document credit. A completed custom draft uses one. Your prompt is processed by OpenAI; avoid unnecessary confidential data.</p><button className="fd-kai-create-button" disabled={!ready||!prompt.trim()||!!cooldown} onClick={()=>void request("smart")}><Sparkles size={17}/>{chat.isPending?"Kai is preparing…":cooldown?`Try again in ${cooldown}s`:"Create with Kai"}</button></div>
-   {error&&<div className="fd-kai-create-error" role="alert">{error} {job.id&&!result&&<button disabled={!canRequest||!!cooldown} onClick={()=>void request(job.intent,false,true)}>Retry same request</button>}</div>}
-   {!chat.isPending&&job.id&&!result&&!error&&<button className="fd-kai-create-recover" disabled={!canRequest||!!cooldown} onClick={()=>void request(job.intent,false,true)}>Resume last request</button>}
+   {error&&<div className="fd-kai-create-error" role="alert">{error} {sameState&&job.id&&!result&&<button disabled={!canRequest||!!cooldown} onClick={()=>void request(job.intent,false,true)}>Retry same request</button>}</div>}
+   {!chat.isPending&&sameState&&job.id&&!result&&!error&&<button className="fd-kai-create-recover" disabled={!canRequest||!!cooldown} onClick={()=>void request(job.intent,false,true)}>Resume last request</button>}
   </div>
   {result?.kind==="clarification"&&<div className="fd-kai-create-result"><div className="fd-kai-result-title"><MessageCircle size={20}/><div><h3>A few details first</h3><p>{result.reply}</p></div></div><div className="fd-kai-question-list">{result.questions.map((q,i)=><label key={i}>{q}<input value={answers[i]??""} maxLength={1000} onChange={e=>setAnswers(a=>{const n=[...a];n[i]=e.target.value;return n})} placeholder="Enter the details"/></label>)}</div><button className="fd-kai-create-button" disabled={!ready||!!cooldown||!answers.some(a=>a?.trim())} onClick={()=>void request(job.intent,true)}>{cooldown?`Continue in ${cooldown}s`:"Continue with answers"} <ArrowRight size={16}/></button></div>}
   {(result?.kind==="template"||result?.kind==="document")&&<div className="fd-kai-create-result"><div className="fd-kai-result-title"><FileText size={23}/><div><span className="fd-kai-result-badge">{result.kind==="template"?"MATCHING GUIDED AGREEMENT":"CUSTOM AGREEMENT DRAFT"}</span><h3>{result.title}</h3><p>{result.reason}</p></div></div>
