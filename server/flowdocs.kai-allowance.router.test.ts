@@ -129,6 +129,16 @@ describe("Kai document-credit ledger",()=>{
   expect(r).toMatchObject({charged:false,completed:false,fillResult:{answers:{duration:"Three years"}}});
   expect(ledger.used).toBe(0);expect(ledger.lockId).toBeNull();expect(job.output).toBeNull();
  });
+ it("carries the original prompt into a later clarification without recharging or changing confirmed fields",async()=>{
+  const fn=vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{finish_reason:"stop",message:{content:JSON.stringify({answers:{parties:"Example A and Example B exchange confidential information to evaluate a partnership."},questions:[]})}}]})});vi.stubGlobal("fetch",fn);
+  const original="Example A and Example B are evaluating a partnership.";
+  const followup="Both will disclose.";
+  const r=await caller().chat({mode:"draft",action:"discuss",studioFill:{templateId:"nda",keys:["parties"]},messages:[{role:"user",content:original},{role:"user",content:followup}]});
+  expect(r).toMatchObject({charged:false,completed:false,fillResult:{answers:{parties:expect.stringContaining("Example A and Example B")}}});
+  const sent=JSON.parse(fn.mock.calls[0][1].body).messages;
+  expect(sent.slice(1)).toEqual([{role:"user",content:original},{role:"user",content:followup}]);
+  expect(ledger.used).toBe(0);
+ });
  it("does not expose AI access to unauthenticated visitors",async()=>{
   await expect(caller(false).chat(prompt)).rejects.toThrow();
   expect(mocks.execute).not.toHaveBeenCalled();

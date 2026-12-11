@@ -71,13 +71,19 @@ const configs:Record<string,QuestionConfig[]>={
  q("acknowledgment","Acknowledgment","Review or revise the acknowledgment.",{multiline:true,defaultValue:"I acknowledge receipt of the item described above."})],
 };
 export const guidedTemplateIds=Object.keys(configs);
+export const kaiNotesSchema=z.array(z.string().trim().min(1).max(12000)).max(4);
+export const partialAnswerSchema=z.object({text:z.string().trim().min(1).max(6000),question:z.string().trim().min(1).max(400)});
+export type PartialAnswer=z.infer<typeof partialAnswerSchema>;
+export const partialAnswersSchema=z.record(z.string(),partialAnswerSchema).refine(v=>Object.keys(v).length<=40);
 export const templateFillSchema=z.object({
  templateId:z.string().refine(id=>guidedTemplateIds.includes(id),"Unknown starter template"),
  source:z.string().max(60000),
  values:z.record(z.string(),z.string().max(6000)).superRefine((v,ctx)=>{if(Object.keys(v).length>40)ctx.addIssue({code:"custom",message:"Too many template answers"});}),
  mode:z.enum(["guided","manual"]),
  jurisdictionState:stateCodeSchema.optional(),
- jurisdictionTerms:jurisdictionTermsSchema.optional()
+ jurisdictionTerms:jurisdictionTermsSchema.optional(),
+ kaiNotes:kaiNotesSchema.optional(),
+ pendingDetails:z.record(z.string(),z.string().trim().min(1).max(400)).refine(v=>Object.keys(v).length<=40).optional()
 });
 export type TemplateFill=z.infer<typeof templateFillSchema>;
 export function templateQuestions(templateId:string):TemplateQuestion[]{
@@ -102,12 +108,12 @@ export function expandedTemplateFill(form:TemplateFill):TemplateFill|null{
  if(!old||!current||form.source!==old.body||old.body===current.body)return null;
  const expanded=createTemplateFill(form.templateId);
  if(!expanded)return null;
- return {...expanded,values:{...expanded.values,...form.values},jurisdictionState:form.jurisdictionState,jurisdictionTerms:form.jurisdictionTerms};
+ return {...expanded,values:{...expanded.values,...form.values},jurisdictionState:form.jurisdictionState,jurisdictionTerms:form.jurisdictionTerms,kaiNotes:form.kaiNotes,pendingDetails:form.pendingDetails};
 }
 export function renderTemplateFill(form:TemplateFill){
  const questions=fillQuestions(form);const byMarker=new Map(questions.map(q=>[q.marker,q]));
  // Single pass: answers are literal and cannot accidentally replace another marker.
- const body=form.source.replace(/\[[^\]\n]+\]/g,m=>{const q=byMarker.get(m);return q&&form.values[q.key]?.trim()?form.values[q.key].trim():m});
+ const body=form.source.replace(/\[[^\]\n]+\]/g,m=>{const q=byMarker.get(m);return q&&form.values[q.key]?.trim()?form.values[q.key].trim()+(form.pendingDetails?.[q.key]?"\n"+m:""):m});
  return form.jurisdictionTerms?addJurisdictionTerms(body,form.jurisdictionTerms):body;
 }
 // An extraction note is not an agreed fact. Do not mark an ambiguous party
@@ -117,7 +123,7 @@ export function isUncertainKaiAnswer(text:string){
 }
 export function answerComplete(form:TemplateFill,key:string){
  const value=form.values[key]?.trim();
- return !!value&&!(key==="parties"&&isUncertainKaiAnswer(value));
+ return !!value&&!form.pendingDetails?.[key]&&!(key==="parties"&&isUncertainKaiAnswer(value));
 }
 export function missingTemplateAnswers(form:TemplateFill){return fillQuestions(form).filter(q=>!answerComplete(form,q.key))}
 export function missingSuggestedTerms(form:TemplateFill){
@@ -129,15 +135,34 @@ export function applySuggestedTerms(form:TemplateFill,keys:string[]){
  return {...form,values};
 }
 export function choicesForQuestion(form:TemplateFill,key:string){return templateChoices(form.templateId,key);}
-export function mergeKaiFill(form:TemplateFill,answers:Record<string,string>,replaceExisting=false){
- const values={...form.values};let filled=0;
+export function appendKaiNotes(existing:string[]|undefined,incoming:string[]){
+ // Preserve the original description, then the most recent user clarifications.
+ const unique=Array.from(new Set([...(existing??[]),...incoming].map(x=>x.trim().slice(0,12000)).filter(Boolean)));
+ return unique.length<=4?unique:[unique[0],...unique.slice(-3)];
+}
+export function confirmTemplateAnswer(form:TemplateFill,key:string,value?:string){
+ const answer=(value??form.values[key]??"").trim();
+ if(!answer||isUncertainKaiAnswer(answer)||!fillQuestions(form).some(q=>q.key===key))return form;
+ const pendingDetails={...form.pendingDetails}; delete pendingDetails[key];
+ return {...form,values:{...form.values,[key]:answer},pendingDetails};
+}
+export function mergeKaiFill(form:TemplateFill,answers:Record<string,string>,replaceExisting=false,partials:Record<string,PartialAnswer>={}){
+ const values={...form.values},pendingDetails={...form.pendingDetails};let filled=0,partialCount=0;
  for(const q of fillQuestions(form)){
   const answer=answers[q.key]?.trim();
-  if(!answer||answer.length>6000||isUncertainKaiAnswer(answer)||q.key==="billingDisclosure")continue;
-  if(answerComplete(form,q.key)&&!replaceExisting)continue;
-  if(values[q.key]!==answer){values[q.key]=answer;filled++;}
+  if(q.key==="billingDisclosure"||answerComplete(form,q.key)&&!replaceExisting)continue;
+  if(answer&&answer.length<=6000&&!isUncertainKaiAnswer(answer)){
+   if(values[q.key]!==answer||pendingDetails[q.key])filled++;
+   values[q.key]=answer;delete pendingDetails[q.key];continue;
+  }
+  const partial=partials[q.key];
+  if(partial&&partial.text.trim()&&!isUncertainKaiAnswer(partial.text)&&partial.text.length<=6000&&partial.question.trim()&&partial.question.length<=400){
+   // Don't replace an existing user-entered partial fact with a possibly less complete model answer.
+   if(!values[q.key]?.trim()||isUncertainKaiAnswer(values[q.key]))values[q.key]=partial.text.trim();
+   pendingDetails[q.key]=partial.question;partialCount++;
+  }
  }
- return {form:{...form,values},filled};
+ return {form:{...form,values,pendingDetails},filled,partialCount};
 }
 export function remainingTemplateMarkers(body:string,templateId?:string){
  const questions=templateId?templateQuestions(templateId):guidedTemplateIds.flatMap(templateQuestions);
@@ -162,12 +187,12 @@ const normalize=(key:string)=>key.toLowerCase().replace(/[^a-z0-9]/g,"");
 export function quickFillTemplate(form:TemplateFill,text:string,replaceExisting=false){
  const questions=fillQuestions(form),lookup=new Map<string,TemplateQuestion>();
  for(const q of questions)for(const name of [q.key,q.label,...(q.aliases??[])])lookup.set(normalize(name),q);
- const values={...form.values};const filled=new Set<string>();let unrecognized=0,skipped=0;let current:TemplateQuestion|undefined;
+ const values={...form.values},pendingDetails={...form.pendingDetails};const filled=new Set<string>();let unrecognized=0,skipped=0;let current:TemplateQuestion|undefined;
  for(const line of text.split(/\r?\n/)){
   const match=line.match(/^\s*([^:：]{1,80})\s*[:：]\s*(.*)$/);
-  if(match){current=lookup.get(normalize(match[1]));if(!current){unrecognized++;continue;}const value=match[2].trim();if(!value){current=undefined;continue;}if(values[current.key]?.trim()&&!replaceExisting&&!filled.has(current.key)){skipped++;current=undefined;continue;}values[current.key]=value.slice(0,6000);filled.add(current.key);}
+  if(match){current=lookup.get(normalize(match[1]));if(!current){unrecognized++;continue;}const value=match[2].trim();if(!value){current=undefined;continue;}if(answerComplete(form,current.key)&&!replaceExisting&&!filled.has(current.key)){skipped++;current=undefined;continue;}values[current.key]=value.slice(0,6000);delete pendingDetails[current.key];filled.add(current.key);}
   else if(line.trim()&&current&&filled.has(current.key)){values[current.key]=(values[current.key]+"\n"+line.trim()).slice(0,6000);}
   else if(line.trim())unrecognized++;
  }
- return {form:{...form,values},filled:filled.size,unrecognized,skipped};
+ return {form:{...form,values,pendingDetails},filled:filled.size,unrecognized,skipped};
 }

@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {ArrowRight,FileText,Sparkles,UsersRound,MessageCircle,CheckCircle2} from "lucide-react";
 import {trpc} from "@/lib/trpc";
 import {STUDIO_TEMPLATES} from "../../../shared/studioTemplates";
-import {templateQuestions} from "../../../shared/studioTemplateFill";
+import {appendKaiNotes,templateQuestions} from "../../../shared/studioTemplateFill";
 import {kaiStudioResultSchema,type KaiStudioResult,type KaiStudioTemplate,type KaiStudioDocument} from "../../../shared/kaiStudio";
 import {type StateCode} from "../../../shared/jurisdictionReview";
 import {useAuth} from "@/_core/hooks/useAuth";
@@ -21,7 +21,18 @@ function readJob(key:string):Job{
  }catch{}
  return emptyJob();
 }
-export default function KaiStudioComposer({draftId,disabled,jurisdictionState,onApply}:{draftId?:number;disabled:boolean;jurisdictionState?:StateCode;onApply:(plan:KaiStudioTemplate|KaiStudioDocument)=>void}){
+export function recoverKaiNotes(userId:number,draftId:number|undefined,title:string,templateId:string):string[]{
+ // Match the account, title AND template, and expose the notes for explicit review;
+ // never silently attach a previous prompt to another agreement.
+ for(const id of [draftId??"new","new"]){
+  const job=readJob("flowdocs_studio_kai_v1:"+String(userId)+":"+id);
+  if(job.result?.kind==="template"&&job.result.templateId===templateId&&job.result.title.trim()===title.trim()){
+   return appendKaiNotes(undefined,[job.prompt,...job.messages.filter(m=>m.role==="user").map(m=>m.content)]);
+  }
+ }
+ return [];
+}
+export default function KaiStudioComposer({draftId,disabled,jurisdictionState,onApply}:{draftId?:number;disabled:boolean;jurisdictionState?:StateCode;onApply:(plan:KaiStudioTemplate|KaiStudioDocument,notes:string[])=>void}){
  const {user}=useAuth();
  const storageKey="flowdocs_studio_kai_v1:"+String(user?.id??"none")+":"+(draftId??"new");
  const [job,setJob]=useState<Job>(()=>readJob(storageKey));
@@ -69,10 +80,10 @@ export default function KaiStudioComposer({draftId,disabled,jurisdictionState,on
   </div>
   {result?.kind==="clarification"&&<div className="fd-kai-create-result"><div className="fd-kai-result-title"><MessageCircle size={20}/><div><h3>A few details first</h3><p>{result.reply}</p></div></div><div className="fd-kai-question-list">{result.questions.map((q,i)=><label key={i}>{q}<input value={answers[i]??""} maxLength={1000} onChange={e=>setAnswers(a=>{const n=[...a];n[i]=e.target.value;return n})} placeholder="Enter the details"/></label>)}</div><button className="fd-kai-create-button" disabled={!ready||!!cooldown||!answers.some(a=>a?.trim())} onClick={()=>void request(job.intent,true)}>{cooldown?`Continue in ${cooldown}s`:"Continue with answers"} <ArrowRight size={16}/></button></div>}
   {(result?.kind==="template"||result?.kind==="document")&&<div className="fd-kai-create-result"><div className="fd-kai-result-title"><FileText size={23}/><div><span className="fd-kai-result-badge">{result.kind==="template"?"MATCHING GUIDED AGREEMENT":"CUSTOM AGREEMENT DRAFT"}</span><h3>{result.title}</h3><p>{result.reason}</p></div></div>
-    {result.kind==="template"&&template&&<><div className="fd-kai-template-summary"><strong>{template.title}</strong><span>{Object.keys(result.answers).length} extracted section(s)</span></div><div className="fd-kai-result-answers">{templateQuestions(template.id).filter(q=>result.answers[q.key]).map(q=><div key={q.key}><strong>{q.label}</strong><p>{result.answers[q.key]}</p></div>)}</div>{result.questions.length>0&&<div className="fd-kai-missing"><strong>Details to review or provide</strong><ul>{result.questions.map((q,i)=><li key={i}>{q}</li>)}</ul></div>}</>}
+    {result.kind==="template"&&template&&<><div className="fd-kai-template-summary"><strong>{template.title}</strong><span>{Object.keys(result.answers).length} extracted section(s)</span></div><div className="fd-kai-result-answers">{templateQuestions(template.id).filter(q=>result.answers[q.key]).map(q=><div key={q.key}><strong>{q.label}</strong><p>{result.answers[q.key]}</p></div>)}</div>{result.partialAnswers&&Object.entries(result.partialAnswers).map(([key,entry])=><div key={key} className="fd-kai-missing"><strong>{templateQuestions(template.id).find(q=>q.key===key)?.label??"Known detail"}</strong><p>{entry.text}</p><small>{entry.question}</small></div>)}{result.questions.length>0&&<div className="fd-kai-missing"><strong>Details to review or provide</strong><ul>{result.questions.map((q,i)=><li key={i}>{q}</li>)}</ul></div>}</>}
     {job.prompt!==prompt.trim()&&<p>Result from your previous prompt. Generate again to analyze your new description.</p>}{result.kind==="document"&&<div className="fd-kai-custom-preview"><p>{result.reply}</p></div>}
     <div className="fd-kai-suggested"><strong><UsersRound size={17}/> Suggested signers ({result.signers.length})</strong><div>{result.signers.map((s,i)=><span key={i}><b>{i+1}. {s.role}</b><small>{s.fields.join(" · ")||"Review fields in design"}</small></span>)}</div></div>
-    <div className="fd-kai-result-actions"><button className="fd-kai-create-button" disabled={disabled||chat.isPending} onClick={()=>onApply(result)}>{result.kind==="template"?"Use full template & populate":"Use custom draft"} <ArrowRight size={16}/></button>{result.kind==="template"&&<button className="fd-kai-custom-button" disabled={!ready||!!cooldown} onClick={()=>void request("custom")}>Create custom instead · 1 credit</button>}</div><p className="fd-kai-review-note"><CheckCircle2 size={15}/> Review the extracted facts, wording and signer suggestions before designing or sending. Kai does not provide legal advice.</p>
+    <div className="fd-kai-result-actions"><button className="fd-kai-create-button" disabled={disabled||chat.isPending} onClick={()=>onApply(result,appendKaiNotes(undefined,[job.prompt,...job.messages.filter(m=>m.role==="user").map(m=>m.content)]))}>{result.kind==="template"?"Use full template & populate":"Use custom draft"} <ArrowRight size={16}/></button>{result.kind==="template"&&<button className="fd-kai-custom-button" disabled={!ready||!!cooldown} onClick={()=>void request("custom")}>Create custom instead · 1 credit</button>}</div><p className="fd-kai-review-note"><CheckCircle2 size={15}/> Review the extracted facts, wording and signer suggestions before designing or sending. Kai does not provide legal advice.</p>
   </div>}
  </section>;
 }

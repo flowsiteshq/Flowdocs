@@ -5,7 +5,8 @@ import { trpc } from "@/lib/trpc";
 import { STUDIO_TEMPLATES } from "../../../shared/studioTemplates";
 import { createTemplateFill,renderTemplateFill,inferTemplateFill,autofillTemplate,remainingTemplateMarkers,missingTemplateAnswers,expandedTemplateFill,type TemplateFill } from "../../../shared/studioTemplateFill";
 import TemplateFillForm from "@/components/TemplateFillForm";
-import KaiStudioComposer from "@/components/KaiStudioComposer";
+import KaiStudioComposer,{recoverKaiNotes} from "@/components/KaiStudioComposer";
+import {useAuth} from "@/_core/hooks/useAuth";
 import StudioStateReview from "@/components/StudioStateReview";
 import {addJurisdictionTerms,readJurisdictionTerms,categoryForTemplate,type StateCode,type ReviewCategory,type JurisdictionTerms} from "../../../shared/jurisdictionReview";
 import {applyKaiTemplate,kaiSuggestedRoles,type KaiStudioTemplate,type KaiStudioDocument} from "../../../shared/kaiStudio";
@@ -36,6 +37,7 @@ function Editor({search}:{search:string}){
   const workflow=params.get("kai")??"", validWorkflow=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(workflow);
   const selected=STUDIO_TEMPLATES.find(t=>t.id===params.get("template"))??STUDIO_TEMPLATES[0];
   const [,navigate]=useLocation();
+  const {user}=useAuth();
   const [stage,setStage]=useState<"create"|"details">(()=>draftId||validWorkflow||params.has("template")?"details":"create");
   const stageTop=useRef<HTMLDivElement>(null);
   useEffect(()=>{stageTop.current?.scrollIntoView({block:"start",behavior:"instant"});},[stage]);
@@ -56,7 +58,7 @@ function Editor({search}:{search:string}){
   const [title,setTitle]=useState(selected.id==="blank"?"":selected.title),[body,setBody]=useState<string>(()=>fill?renderTemplateFill(fill):selected.body);
   const [templateBaseline,setTemplateBaseline]=useState(()=>({title:selected.id==="blank"?"":selected.title,body:fill?renderTemplateFill(fill):selected.body}));
   const [suggestedSigners,setSuggestedSigners]=useState<DraftSigner[]|undefined>();
-  const [pendingKai,setPendingKai]=useState<KaiStudioTemplate|KaiStudioDocument|null>(null);
+  const [pendingKai,setPendingKai]=useState<{plan:KaiStudioTemplate|KaiStudioDocument;notes:string[]}|null>(null);
   const [pendingTemplate,setPendingTemplate]=useState<StudioTemplate|null>(null);
   const templateButton=useRef<HTMLButtonElement|null>(null);
   const [initialized,setInitialized]=useState(false),[importing,setImporting]=useState(false);
@@ -118,19 +120,19 @@ function Editor({search}:{search:string}){
     }
     loadTemplate(template);
   };
-  const kaiPlanFields=(plan:KaiStudioTemplate|KaiStudioDocument)=>{
-    const nextFill=plan.kind==="template"?{...applyKaiTemplate(plan,company),jurisdictionState}:null;
+  const kaiPlanFields=(plan:KaiStudioTemplate|KaiStudioDocument,notes:string[])=>{
+    const nextFill=plan.kind==="template"?{...applyKaiTemplate(plan,company,notes),jurisdictionState}:null;
     return {title:plan.title,body:nextFill?renderTemplateFill(nextFill):plan.kind==="document"?plan.reply:"",fill:nextFill};
   };
-  const loadKaiPlan=(plan:KaiStudioTemplate|KaiStudioDocument)=>{
-    const next=kaiPlanFields(plan);
+  const loadKaiPlan=(plan:KaiStudioTemplate|KaiStudioDocument,notes:string[])=>{
+    const next=kaiPlanFields(plan,notes);
     setFill(next.fill);setTitle(next.title);setBody(next.body);setSuggestedSigners(kaiSuggestedRoles(plan));enterDetails();
     toast.success(plan.kind==="template"?"Template populated. Review the details before designing.":"Custom draft loaded. Review all wording before designing.");
   };
-  const applyKaiPlan=(plan:KaiStudioTemplate|KaiStudioDocument)=>{
-    const next=kaiPlanFields(plan);
-    if(templateReplacementNeedsConfirmation({title,body},templateBaseline,next)){setPendingKai(plan);return;}
-    loadKaiPlan(plan);
+  const applyKaiPlan=(plan:KaiStudioTemplate|KaiStudioDocument,notes:string[])=>{
+    const next=kaiPlanFields(plan,notes);
+    if(templateReplacementNeedsConfirmation({title,body},templateBaseline,next)){setPendingKai({plan,notes});return;}
+    loadKaiPlan(plan,notes);
   };
   const insert=(prefix:string)=>{const el=input.current;if(!el)return;const at=el.selectionStart;const start=body.lastIndexOf("\n",at-1)+1;setBody(body.slice(0,start)+prefix+body.slice(start));el.focus()};
   const importFile=async(selectedFile:File)=>{if(body.trim()&&!window.confirm("Replace the current editor text with the imported text?"))return;setImporting(true);try{const text=selectedFile.name.toLowerCase().endsWith(".txt")?(await (selectedFile.size<=240000?selectedFile.text():Promise.reject(new Error("Text file too large.")))):await importWordText(selectedFile);if(typeof text!=="string"||!text.trim()||text.length>60000)throw new Error("Import requires text under 60,000 characters.");setSuggestedSigners(undefined);setFill(null);setBody(text);enterDetails();if(!title)setTitle(selectedFile.name.replace(/\.[^.]+$/,"").slice(0,255));toast.success("Text imported. Review formatting before preparing.")}catch(e){toast.error(e instanceof Error?e.message:"Unable to import file")}finally{setImporting(false);if(file.current)file.current.value=""}};
@@ -138,7 +140,7 @@ function Editor({search}:{search:string}){
     if(!title.trim()||!body.trim())return;
     if(prepare&&incomplete){toast.error("Complete the remaining template information before placing signing fields.");return;}
     const textUnchanged=!!(draftId&&detail.data?.hasPdf&&title.trim()===detail.data.title&&body.trim()===detail.data.body);
-    const metadataUnchanged=(detail.data?.templateFill?.jurisdictionState??null)===(fill?.jurisdictionState??null);
+    const metadataUnchanged=JSON.stringify(detail.data?.templateFill??null)===JSON.stringify(fill??null);
     if(textUnchanged&&metadataUnchanged){if(prepare)navigate("/studio?draft="+draftId+"&design=1");else toast.success("Draft already saved.");return;}
     if(detail.data?.hasPdf&&!textUnchanged&&!window.confirm("Updating the document regenerates the PDF and clears existing signing fields and custom artwork. Continue?"))return;
     try{const result=await save.mutateAsync({id:draftId,title,body,templateFill:fill,prepare,suggestedSigners:!draftId?suggestedSigners:undefined});void utils.documents.list.invalidate();void utils.documents.detail.invalidate({id:result.id});void utils.studio.detail.invalidate({id:result.id});toast.success("Draft and PDF saved.");navigate(prepare?"/studio?draft="+result.id+"&design=1":"/studio?draft="+result.id)}catch{}
@@ -167,7 +169,7 @@ function Editor({search}:{search:string}){
       <label>Document title<input value={title} maxLength={255} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Service agreement" disabled={save.isPending}/></label>
       {suggestedSigners&&<div className="fd-studio-signer-summary"><span><Check size={14}/> Kai suggested {suggestedSigners.length} signer{suggestedSigners.length===1?"":"s"}</span><small>{suggestedSigners.map(s=>s.role).join(" · ")}. {draftId?"Existing routing preserved.":"Review in the next step."}</small></div>}
       {expandedFill&&<div className="fd-fill-manual-note"><span>A fuller agreement is available. Keep your existing answers and review the additional terms before designing.</span><button type="button" disabled={busy} onClick={()=>{updateFill(expandedFill);toast.info("Expanded wording loaded. Review all terms and complete any new sections.")}}>Upgrade to full agreement</button></div>}
-      {fill?.mode==="guided"?<TemplateFillForm key={fill.templateId+":"+fill.source} form={fill} onChange={updateFill} onManual={openManual} company={company} contacts={contacts.data??[]} disabled={busy}/>:<>
+      {fill?.mode==="guided"?<TemplateFillForm key={fill.templateId+":"+fill.source} form={fill} onChange={updateFill} onManual={openManual} company={company} contacts={contacts.data??[]} recoveredNotes={user?.id&&!fill.kaiNotes?.length?recoverKaiNotes(user.id,draftId,title,fill.templateId):[]} disabled={busy}/>:<>
       {fill&&<div className="fd-fill-manual-note"><span>Manual editing mode. Your existing text is preserved.</span><button type="button" onClick={resumeFill}>Resume guided fill</button></div>}
       <div className="fd-studio-format"><button title="Format line as heading" onClick={()=>insert("## ")}><Heading2 size={18}/> Heading</button><button title="Format line as a bullet" onClick={()=>insert("- ")}><List size={18}/> Bullet</button><button onClick={()=>chooseSource("kai")}><Sparkles size={16}/> Draft with Kai</button></div>
       <label>Document text<textarea ref={input} value={body} maxLength={60000} onChange={e=>setBody(e.target.value)} disabled={save.isPending} placeholder="Enter the agreement text. Start a line with ## for a section heading."/></label>
@@ -182,7 +184,7 @@ function Editor({search}:{search:string}){
     </>}
     <Dialog.Root open={!!pendingKai} onOpenChange={open=>{if(!open)setPendingKai(null)}}>
       {pendingKai&&<Dialog.Portal><Dialog.Overlay className="fd-studio-switch-overlay"/><Dialog.Content className="fd-studio-switch-dialog">
-        <Dialog.Title>Replace your unsaved changes?</Dialog.Title><Dialog.Description>Loading Kai's suggested document replaces your current unsaved text. Your previously saved documents stay unchanged until you save.</Dialog.Description><div className="fd-studio-switch-actions"><Dialog.Close>Keep editing</Dialog.Close><button className="primary" onClick={()=>{loadKaiPlan(pendingKai);setPendingKai(null)}}>Use Kai's document</button></div>
+        <Dialog.Title>Replace your unsaved changes?</Dialog.Title><Dialog.Description>Loading Kai's suggested document replaces your current unsaved text. Your previously saved documents stay unchanged until you save.</Dialog.Description><div className="fd-studio-switch-actions"><Dialog.Close>Keep editing</Dialog.Close><button className="primary" onClick={()=>{loadKaiPlan(pendingKai.plan,pendingKai.notes);setPendingKai(null)}}>Use Kai's document</button></div>
       </Dialog.Content></Dialog.Portal>}
     </Dialog.Root>
     <Dialog.Root open={!!pendingTemplate} onOpenChange={open=>{if(!open)setPendingTemplate(null)}}>
