@@ -1,6 +1,6 @@
 import { afterEach,describe,expect,it,vi } from "vitest";
 import { voiceAction,voiceAnnouncement } from "../shared/kaiVoice";
-import { transcribeKaiRecording,voiceRecordingInput,kaiVoiceRouter } from "./kaiVoice";
+import { transcribeKaiRecording,voiceRecordingInput,kaiVoiceRouter,naturalSpeechInput,synthesizeKaiSpeech } from "./kaiVoice";
 import type {TrpcContext} from "./_core/context";
 afterEach(()=>vi.unstubAllGlobals());
 describe("Kai voice intent and safety",()=>{
@@ -40,5 +40,31 @@ describe("Kai voice intent and safety",()=>{
  it("returns a safe error when the provider rejects the recording",async()=>{
   vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:false}));
   await expect(transcribeKaiRecording({audio:Buffer.alloc(100).toString("base64"),mime:"audio/mp4"},"test-key")).rejects.toMatchObject({code:"BAD_GATEWAY"});
+ });
+});
+
+describe("ElevenLabs natural voice",()=>{
+ it("requires authentication and bounds reply length",async()=>{
+  expect(naturalSpeechInput.safeParse({text:"x".repeat(1501)}).success).toBe(false);
+  expect(naturalSpeechInput.safeParse({text:"  "}).success).toBe(false);
+  const caller=kaiVoiceRouter.createCaller({user:null,req:{} as TrpcContext["req"],res:{} as TrpcContext["res"]});
+  await expect(caller.speak({text:"Hello"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
+  await expect(caller.naturalStatus()).rejects.toMatchObject({code:"UNAUTHORIZED"});
+ });
+ it("routes bounded speech to ElevenLabs and returns MP3 without exposing the key",async()=>{
+  const bytes=Uint8Array.from([1,2,3,4]);
+  const fetcher=vi.fn().mockResolvedValue(new Response(bytes,{headers:{"content-type":"audio/mpeg"}}));
+  vi.stubGlobal("fetch",fetcher);
+  expect(await synthesizeKaiSpeech("Hello, I'm Kai.","test-key","voice_123")).toEqual({audio:"AQIDBA==",mime:"audio/mpeg"});
+  const [url,init]=fetcher.mock.calls[0];
+  expect(url).toBe("https://api.elevenlabs.io/v1/text-to-speech/voice_123?output_format=mp3_44100_128");
+  expect(init.headers["xi-api-key"]).toBe("test-key");
+  expect(JSON.parse(init.body)).toMatchObject({text:"Hello, I'm Kai.",model_id:process.env.KAI_ELEVENLABS_MODEL||"eleven_flash_v2_5"});
+ });
+ it("does not leak upstream errors or accept a non-audio response",async()=>{
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response("secret",{status:401})));
+  await expect(synthesizeKaiSpeech("Hello","fake","voice_123")).rejects.toMatchObject({code:"BAD_GATEWAY",message:"ElevenLabs voice is temporarily unavailable. You can read Kai's reply."});
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response("not audio",{status:200})));
+  await expect(synthesizeKaiSpeech("Hello","fake","voice_123")).rejects.toMatchObject({code:"BAD_GATEWAY"});
  });
 });

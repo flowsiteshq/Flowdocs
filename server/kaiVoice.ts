@@ -31,7 +31,45 @@ export async function transcribeKaiRecording(input:z.infer<typeof voiceRecording
  if(!text)throw new TRPCError({code:"BAD_REQUEST",message:"No speech was detected. Try again."});
  return {text};
 }
+
+// Keep the speech provider separate from drafting and transcription. No API keys
+// or provider voice IDs are exposed to the browser.
+export const naturalSpeechInput=z.object({text:z.string().trim().min(1).max(1500)});
+const speechLimits=new Map<number,{start:number;count:number;last:number}>();
+let speechBudget={start:Date.now(),characters:0};
+function claimSpeech(userId:number,characters:number){
+ const now=Date.now();
+ if(now-speechBudget.start>=86400000)speechBudget={start:now,characters:0};
+ if(speechLimits.size>=10000)speechLimits.forEach((v,k)=>{if(now-v.start>=86400000)speechLimits.delete(k)});
+ const old=speechLimits.get(userId);
+ const current=old&&now-old.start<86400000?old:{start:now,count:0,last:0};
+ if(now-current.last<1500||current.count>=30||speechBudget.characters+characters>100000||(!old&&speechLimits.size>=10000))
+  throw new TRPCError({code:"TOO_MANY_REQUESTS",message:"Natural voice limit reached. You can still read Kai's responses."});
+ current.count++;current.last=now;speechLimits.set(userId,current);speechBudget.characters+=characters;
+}
+export async function synthesizeKaiSpeech(text:string,key:string,voiceId:string){
+ if(!/^[A-Za-z0-9_-]{1,100}$/.test(voiceId))throw new TRPCError({code:"PRECONDITION_FAILED",message:"Natural voice configuration is invalid."});
+ const response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(voiceId)+"?output_format=mp3_44100_128",{
+  method:"POST",headers:{"xi-api-key":key,"Content-Type":"application/json",Accept:"audio/mpeg"},
+  body:JSON.stringify({text:naturalSpeechInput.parse({text}).text,model_id:process.env.KAI_ELEVENLABS_MODEL||"eleven_flash_v2_5",voice_settings:{stability:0.45,similarity_boost:0.75,style:0,use_speaker_boost:true,speed:1.0}}),
+  signal:AbortSignal.timeout(25000)
+ });
+ if(!response.ok||!response.headers.get("content-type")?.toLowerCase().startsWith("audio/"))throw new TRPCError({code:"BAD_GATEWAY",message:"ElevenLabs voice is temporarily unavailable. You can read Kai's reply."});
+ const bytes=Buffer.from(await response.arrayBuffer());
+ if(!bytes.length||bytes.length>2_000_000)throw new TRPCError({code:"BAD_GATEWAY",message:"Natural voice audio is unavailable."});
+ return {audio:bytes.toString("base64"),mime:"audio/mpeg" as const};
+}
 export const kaiVoiceRouter=router({
+ naturalStatus:protectedProcedure.query(()=>({available:!!process.env.ELEVENLABS_API_KEY})),
+ speak:protectedProcedure.input(naturalSpeechInput).mutation(async({ctx,input})=>{
+  const key=process.env.ELEVENLABS_API_KEY;
+  if(!key)throw new TRPCError({code:"PRECONDITION_FAILED",message:"ElevenLabs voice is not configured yet."});
+  if(!(await kaiAllowance(ctx.user)).limit)throw new TRPCError({code:"FORBIDDEN",message:"Kai access is required."});
+  claimSpeech(ctx.user.id,input.text.length);
+  try{return await synthesizeKaiSpeech(input.text,key,process.env.KAI_ELEVENLABS_VOICE_ID||"JBFqnCBsd6RMkjVDRZzb")}
+  catch(e){if(e instanceof TRPCError)throw e;throw new TRPCError({code:"BAD_GATEWAY",message:"Natural voice playback is temporarily unavailable."})}
+ }),
+
  transcribe:protectedProcedure.input(voiceRecordingInput).mutation(async({ctx,input})=>{
   if(!process.env.OPENAI_API_KEY)throw new TRPCError({code:"PRECONDITION_FAILED",message:"Voice transcription is not configured."});
   if(!(await kaiAllowance(ctx.user)).limit)throw new TRPCError({code:"FORBIDDEN",message:"Kai access is required."});
