@@ -1,7 +1,7 @@
 import { draftAssignmentError, draftSignersSchema, resolveFieldSigner, missingSignerFields, type DraftSigner } from "../shared/draftSigners";
 import { brandKitSchema } from "../shared/brandKit";
 import { sealPlacementsSchema, type SealPlacement } from "../shared/sealPlacement";
-import { applyCompanySeals } from "./sealPdf";
+import { renderDraftLayoutPreview } from "./draftLayoutPreview";
 import { normalizePayerEmail } from "../shared/pay";
 import { trialSendError } from "../shared/trial";
 import { isFieldGeometryInBounds } from "../shared/fieldGeometry";
@@ -231,11 +231,9 @@ export async function saveDocumentFields(ownerId: number, documentId: number, fi
         const baseKey=prior?.baseKey??document.fileKey,baseUrl=prior?.baseUrl??document.fileUrl;
         const [savedBrand]=prior?[]:await tx.select().from(workspaceBrandKits).where(eq(workspaceBrandKits.userId,ownerId)).limit(1);
         const brand=brandKitSchema.parse(prior?.brand??savedBrand);
-        if(placements.some(p=>p.kind!=="logo")&&(!brand.companyName||(brand.sealCenter==="logo"?!brand.logo:!brand.monogram)))throw Error("Save a company seal in your Brand Center first");
-        if(placements.some(p=>p.kind==="logo")&&!brand.logo)throw Error("Upload a company logo in your Brand Center first");
-        const bytes=await applyCompanySeals(await storageRead(baseKey),brand,placements);
+        const bytes=await renderDraftLayoutPreview(await storageRead(baseKey),brand,placements);
         const prefix=baseKey.includes("/studio-")?"studio-sealed":"sealed";
-        const file=await storagePut(`${ownerId}/documents/${documentId}/${prefix}.pdf`,bytes,"application/pdf");
+        const file=await storagePut(`${ownerId}/documents/${documentId}/${prefix}.pdf`,Buffer.from(bytes),"application/pdf");
         const values={documentId,ownerId,baseKey,baseUrl,brand,placements};
         await tx.insert(documentSealLayouts).values(values).onDuplicateKeyUpdate({set:{brand,placements}});
         await tx.update(documents).set({fileKey:file.key,fileUrl:file.url}).where(eq(documents.id,documentId));

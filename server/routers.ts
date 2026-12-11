@@ -1,7 +1,8 @@
 import { draftSignersSchema, draftSignerOrderSchema } from "../shared/draftSigners";
 import { sealPlacementsSchema } from "../shared/sealPlacement";
 import { sealPageSupported } from "./sealPdf";
-import { brandKitRouter } from "./brandKit";
+import { renderDraftLayoutPreview } from "./draftLayoutPreview";
+import { brandKitRouter, getBrandKit } from "./brandKit";
 import { payRouter,assertPaymentReadyForSend } from "./pay";
 import { remindersRouter } from "./reminders";
 import { studioRouter } from "./studio";
@@ -96,6 +97,16 @@ export const appRouter = router({
       if(!detail||detail.document.status!=="draft")return null;
       const layout=await getDocumentSealLayout(ctx.user.id,input.id);
       return layout?{brand:layout.brand,placements:layout.placements}:null;
+    }),
+    previewLayout: protectedProcedure.input(documentId.extend({expectedFileKey:z.string().min(1).max(512),sealPlacements:sealPlacementsSchema})).mutation(async({ctx,input})=>{
+      const detail=await getDocumentDetail(ctx.user.id,input.id);
+      if(!detail||detail.document.status!=="draft"||!detail.document.fileKey)throw new Error("Only your saved drafts can be previewed.");
+      if(detail.document.fileKey!==input.expectedFileKey)throw new Error("The PDF changed. Reload the design canvas before previewing.");
+      const layout=await getDocumentSealLayout(ctx.user.id,input.id);
+      const source=await storageRead(layout?.baseKey??detail.document.fileKey);
+      const brand=layout?.brand??await getBrandKit(ctx.user.id);
+      const bytes=await renderDraftLayoutPreview(source,brand,input.sealPlacements);
+      return {base64:Buffer.from(bytes).toString("base64"),pageCount:detail.document.pageCount};
     }),
     fields: protectedProcedure.input(documentId.extend({ fields: z.array(preparedField), sealPlacements:sealPlacementsSchema.optional(),expectedFileKey:z.string().max(512).optional(),draftSigners:draftSignersSchema.optional(),signingMode:z.enum(["parallel","sequential"]).optional() })).mutation(({ ctx, input }) => saveDocumentFields(ctx.user.id, input.id, input.fields,input.sealPlacements,input.expectedFileKey,input.draftSigners,input.signingMode)),
     recipients: protectedProcedure.input(documentId.extend({ recipients: z.array(recipientInput).min(1) })).mutation(({ ctx, input }) => addRecipients(ctx.user.id, input.id, input.recipients)),
