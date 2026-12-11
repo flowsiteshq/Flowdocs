@@ -5,7 +5,7 @@ import { trpc } from "@/lib/trpc";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { documentFilterPath, type DocumentFilter } from "../../../shared/documentFilters";
-import { ArrowRight, ArrowUpRight, BarChart3, CheckCircle2, Clock3, Crown, FileText, FilePenLine, LayoutGrid, PenLine, Send, Sparkles, UploadCloud, Zap } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BarChart3, CheckCircle2, Clock3, Crown, FileText, FilePenLine, LayoutGrid, PenLine, Send, Mic, Sparkles, UploadCloud, Zap } from "lucide-react";
 import { FLOWDOCS_PLANS } from "../../../shared/plans";
 import { dashboardStats } from "../../../shared/dashboardStats";
 import { statusLabel } from "../../../shared/flowdocs";
@@ -50,7 +50,7 @@ export default function DashboardOverview(){
     <div className="fd-kai-robot" aria-hidden="true"><img src="/kai-dashboard.webp" alt="" /></div>
     <div className="fd-kai-main"><div className="fd-kai-title"><Sparkles size={25}/><div><h2>Meet <em>Kai</em>,</h2><strong>your AI document assistant.</strong></div></div><p>From a simple idea to a professional draft, ready for your review.</p>
       <form className="fd-kai-prompt" onSubmit={e=>{e.preventDefault();openKai("draft",prompt.trim());}}><label htmlFor="dash-kai-input" className="sr-only">What would you like to create today?</label><input id="dash-kai-input" value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={12000} placeholder="What would you like to create today?"/><button type="submit" aria-label="Open prompt in Kai"><Send size={20}/></button></form>
-      <div className="fd-kai-chips">{[{label:"Draft a contract",mode:"draft",text:"Help me draft a contract."},{label:"Review an agreement",mode:"review",text:""},{label:"Create an NDA",mode:"draft",text:"Help me draft a non-disclosure agreement."},{label:"Summarize a document",mode:"review",text:"Please summarize the following document:\n"}].map(a=><button key={a.label} type="button" onClick={()=>openKai(a.mode as KaiMode,a.text)}><FileText size={14}/>{a.label}</button>)}</div>
+      <div className="fd-kai-chips"><button type="button" onClick={()=>navigate("/kai?voice=1")}><Mic size={15}/> Talk to Kai</button>{[{label:"Draft a contract",mode:"draft",text:"Help me draft a contract."},{label:"Review an agreement",mode:"review",text:""},{label:"Create an NDA",mode:"draft",text:"Help me draft a non-disclosure agreement."},{label:"Summarize a document",mode:"review",text:"Please summarize the following document:\n"}].map(a=><button key={a.label} type="button" onClick={()=>openKai(a.mode as KaiMode,a.text)}><FileText size={14}/>{a.label}</button>)}</div>
     </div>
     <div className="fd-kai-doc" aria-hidden="true"><div className="fd-kai-paper"><span className="fd-doc-brand"><i/><i/><i/> FlowDocs</span><strong>Service<br/>Agreement</strong><div className="fd-paper-rules"><i/><i/><i/><i/></div><div className="fd-paper-sign"><svg viewBox="0 0 110 40"><path d="M3 26Q25 33 31 7T24 25Q13 43 49 20T58 23Q72 9 76 23T104 20M28 34L104 30" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg><CheckCircle2 size={26}/></div><small>Illustrative agreement</small></div></div>
    </div>

@@ -1,3 +1,4 @@
+import { kaiVoiceRouter } from "./kaiVoice";
 import { waiversRouter } from "./waivers";
 import { adminRouter, feedbackRouter } from "./admin";
 import { completionEmailStatus, queueExistingCompletion } from "./completionEmails";
@@ -63,6 +64,7 @@ export const appRouter = router({
   admin: adminRouter,
   feedback: feedbackRouter,
   kai: kaiRouter,
+  kaiVoice: kaiVoiceRouter,
   studio: studioRouter,
   pay: payRouter,
   reminders: remindersRouter,

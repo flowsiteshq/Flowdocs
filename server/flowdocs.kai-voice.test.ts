@@ -1,0 +1,44 @@
+import { afterEach,describe,expect,it,vi } from "vitest";
+import { voiceAction,voiceAnnouncement } from "../shared/kaiVoice";
+import { transcribeKaiRecording,voiceRecordingInput,kaiVoiceRouter } from "./kaiVoice";
+import type {TrpcContext} from "./_core/context";
+afterEach(()=>vi.unstubAllGlobals());
+describe("Kai voice intent and safety",()=>{
+ it("handles the requested spoken NDA command as generation",()=>{
+  expect(voiceAction("Create a contract between Joe Blow and Jane Doe. I want it to be an NDA for Xmen Staffing.","draft",false,false)).toBe("generate");
+ });
+ it("continues a draft after a clarification and supports revisions",()=>{
+  expect(voiceAction("Mutual confidentiality for a year","draft",false,true)).toBe("generate");
+  expect(voiceAction("Change the date","draft",true,false)).toBe("revise");
+  expect(voiceAction("Create another agreement","draft",true,false)).toBe("new-task");
+ });
+ it("never sends or signs an agreement in response to speech",()=>{
+  expect(voiceAction("Yes, send it","draft",true,false)).toBe("prepare");
+  expect(voiceAnnouncement("",true,"draft","prepare")).toContain("Nothing has been sent.");
+  expect(voiceAnnouncement("draft text",true,"draft","generate")).toContain("Would you like to prepare it for signatures?");
+ });
+ it("limits the spoken reply and cleans markup",()=>{
+  expect(voiceAnnouncement("## What is the date?",false,"draft","generate")).toBe(" What is the date?");
+  expect(voiceAnnouncement("a".repeat(2000),false,"draft","discuss").length).toBe(1500);
+ });
+ it("rejects unsupported audio and unauthenticated transcription",async()=>{
+  const audio=Buffer.alloc(100).toString("base64");
+  expect(voiceRecordingInput.safeParse({audio,mime:"text/html"}).success).toBe(false);
+  expect(voiceRecordingInput.safeParse({audio,mime:"audio/mp4"}).success).toBe(true);
+  const caller=kaiVoiceRouter.createCaller({user:null,req:{} as TrpcContext["req"],res:{} as TrpcContext["res"]});
+  await expect(caller.transcribe({audio,mime:"audio/webm"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
+ });
+ it("submits bounded audio to the configured transcription provider and returns text",async()=>{
+  const audio=Buffer.alloc(100).toString("base64");
+  const fetcher=vi.fn().mockResolvedValue({ok:true,json:async()=>({text:"Create an NDA."})});vi.stubGlobal("fetch",fetcher);
+  expect(await transcribeKaiRecording({audio,mime:"audio/webm;codecs=opus"},"test-key")).toEqual({text:"Create an NDA."});
+  const [url,init]=fetcher.mock.calls[0];
+  expect(url).toBe("https://api.openai.com/v1/audio/transcriptions");
+  expect(init.body.get("model")).toBe(process.env.KAI_TRANSCRIPTION_MODEL||"gpt-transcribe");
+  expect(init.body.get("file").name).toBe("kai-voice.webm");
+ });
+ it("returns a safe error when the provider rejects the recording",async()=>{
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:false}));
+  await expect(transcribeKaiRecording({audio:Buffer.alloc(100).toString("base64"),mime:"audio/mp4"},"test-key")).rejects.toMatchObject({code:"BAD_GATEWAY"});
+ });
+});
