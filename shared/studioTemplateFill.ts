@@ -1,5 +1,6 @@
 import {z} from "zod";
 import {STUDIO_TEMPLATES,LEGACY_STUDIO_TEMPLATES} from "./studioTemplates";
+import {suggestedTemplateTerm,templateChoices} from "./studioSuggestedTerms";
 import {addJurisdictionTerms,jurisdictionTermsSchema,stateCodeSchema} from "./jurisdictionReview";
 type Autofill="company"|"contact"|"contactDetails";
 export type TemplateQuestion={key:string;label:string;hint:string;marker:string;multiline:boolean;autofill?:Autofill;aliases?:string[];defaultValue?:string};
@@ -24,10 +25,10 @@ const configs:Record<string,QuestionConfig[]>={
  q("timeline","Timeline","Describe the proposed schedule.",{multiline:true,aliases:["schedule","start date"]}),
  q("nextSteps","Next steps","How can the client accept or ask questions?",{multiline:true,aliases:["acceptance"]})],
  nda:[
- q("parties","Parties and purpose","Identify the disclosing and receiving parties and purpose.",{multiline:true,aliases:["parties","purpose"]}),
+ q("parties","Parties and purpose","Who are the legal parties, who is sharing information (one or both), and why?",{multiline:true,aliases:["parties","purpose"]}),
  q("confidential","Confidential information","Identify the information covered and exclusions.",{multiline:true,aliases:["confidentiality"]}),
  q("permitted","Permitted use and disclosure","Describe permitted use and disclosure.",{multiline:true,aliases:["use","disclosure"]}),
- q("duration","Duration","State the agreed confidentiality period.",{aliases:["term","period"]}),
+ q("duration","Duration","Choose a confidentiality period from the last signature, or enter your own term and start date.",{aliases:["term","period"]}),
  q("return","Return or deletion","Describe the agreed handling of materials.",{multiline:true,aliases:["return","deletion"]}),
  q("other","Other terms","Enter reviewed terms or explicitly state not applicable.",{multiline:true})],
  work:[
@@ -109,7 +110,35 @@ export function renderTemplateFill(form:TemplateFill){
  const body=form.source.replace(/\[[^\]\n]+\]/g,m=>{const q=byMarker.get(m);return q&&form.values[q.key]?.trim()?form.values[q.key].trim():m});
  return form.jurisdictionTerms?addJurisdictionTerms(body,form.jurisdictionTerms):body;
 }
-export function missingTemplateAnswers(form:TemplateFill){return fillQuestions(form).filter(q=>!form.values[q.key]?.trim())}
+// An extraction note is not an agreed fact. Do not mark an ambiguous party
+// relationship or purpose as complete, even for previously saved guided drafts.
+export function isUncertainKaiAnswer(text:string){
+ return /\b(?:not specified|not provided|not confirmed|to be determined|to be confirmed|unknown|unclear|unspecified|needs clarification)\b/i.test(text)||/^\s*(?:TBD|TBC)\s*$/i.test(text);
+}
+export function answerComplete(form:TemplateFill,key:string){
+ const value=form.values[key]?.trim();
+ return !!value&&!(key==="parties"&&isUncertainKaiAnswer(value));
+}
+export function missingTemplateAnswers(form:TemplateFill){return fillQuestions(form).filter(q=>!answerComplete(form,q.key))}
+export function missingSuggestedTerms(form:TemplateFill){
+ return missingTemplateAnswers(form).flatMap(q=>{const suggestion=suggestedTemplateTerm(form.templateId,q.key);return suggestion&&!form.values[q.key]?.trim()?[{key:q.key,question:q.label,...suggestion}]:[]});
+}
+export function applySuggestedTerms(form:TemplateFill,keys:string[]){
+ const values={...form.values};
+ for(const s of missingSuggestedTerms(form))if(keys.includes(s.key))values[s.key]=s.text;
+ return {...form,values};
+}
+export function choicesForQuestion(form:TemplateFill,key:string){return templateChoices(form.templateId,key);}
+export function mergeKaiFill(form:TemplateFill,answers:Record<string,string>,replaceExisting=false){
+ const values={...form.values};let filled=0;
+ for(const q of fillQuestions(form)){
+  const answer=answers[q.key]?.trim();
+  if(!answer||answer.length>6000||isUncertainKaiAnswer(answer)||q.key==="billingDisclosure")continue;
+  if(answerComplete(form,q.key)&&!replaceExisting)continue;
+  if(values[q.key]!==answer){values[q.key]=answer;filled++;}
+ }
+ return {form:{...form,values},filled};
+}
 export function remainingTemplateMarkers(body:string,templateId?:string){
  const questions=templateId?templateQuestions(templateId):guidedTemplateIds.flatMap(templateQuestions);
  return Array.from(new Set(questions.map(q=>q.marker).filter(marker=>body.includes(marker))));

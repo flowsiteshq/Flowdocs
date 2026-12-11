@@ -3,7 +3,7 @@ import { Link, useLocation, useSearch } from "wouter";
 import { ArrowRight, ArrowLeft, BookOpen, FilePenLine, FileText, Heading2, List, Save, Upload, Sparkles, Eye, Download, X, Check, Search, ChevronRight } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { STUDIO_TEMPLATES } from "../../../shared/studioTemplates";
-import { createTemplateFill,renderTemplateFill,inferTemplateFill,autofillTemplate,remainingTemplateMarkers,expandedTemplateFill,type TemplateFill } from "../../../shared/studioTemplateFill";
+import { createTemplateFill,renderTemplateFill,inferTemplateFill,autofillTemplate,remainingTemplateMarkers,missingTemplateAnswers,expandedTemplateFill,type TemplateFill } from "../../../shared/studioTemplateFill";
 import TemplateFillForm from "@/components/TemplateFillForm";
 import KaiStudioComposer from "@/components/KaiStudioComposer";
 import StudioStateReview from "@/components/StudioStateReview";
@@ -88,7 +88,8 @@ function Editor({search}:{search:string}){
     if(rendered!==body){setFill(next);setBody(rendered);setTemplateBaseline({title,body:rendered});}
   },[company,initialized,draftId,validWorkflow,fill,body,title,templateBaseline]);
   const missingMarkers=remainingTemplateMarkers(body,fill?.templateId);
-  const incomplete=missingMarkers.length>0;
+  const missingCount=new Set([...missingMarkers,...(fill?.mode==="guided"?missingTemplateAnswers(fill).map(q=>q.marker):[])]).size;
+  const incomplete=missingCount>0;
   const expandedFill=fill?expandedTemplateFill(fill):null;
   const updateFill=(next:TemplateFill)=>{setFill(next);setBody(renderTemplateFill(next));};
   const chooseJurisdiction=(state?:StateCode)=>{
@@ -162,7 +163,7 @@ function Editor({search}:{search:string}){
         <div className="fd-studio-workbar-actions"><button className="fd-studio-save-secondary" disabled={!title.trim()||!body.trim()||busy} onClick={()=>void submit(false)}><Save size={16}/> Save draft</button><button className="fd-studio-design-button" disabled={!canDesign} onClick={()=>void submit(true)}>{save.isPending?"Saving…":"Continue to design"}<ArrowRight size={17}/></button></div>
       </div>
       <div className="fd-studio-details-grid">
-      <section className="fd-studio-card fd-studio-editor fd-studio-details-editor"><div className="fd-studio-editor-top"><h2>Document details</h2>{incomplete&&<span className="fd-studio-missing-pill">{missingMarkers.length} remaining</span>}</div>
+      <section className="fd-studio-card fd-studio-editor fd-studio-details-editor"><div className="fd-studio-editor-top"><h2>Document details</h2>{incomplete&&<span className="fd-studio-missing-pill">{missingCount} remaining</span>}</div>
       <label>Document title<input value={title} maxLength={255} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Service agreement" disabled={save.isPending}/></label>
       {suggestedSigners&&<div className="fd-studio-signer-summary"><span><Check size={14}/> Kai suggested {suggestedSigners.length} signer{suggestedSigners.length===1?"":"s"}</span><small>{suggestedSigners.map(s=>s.role).join(" · ")}. {draftId?"Existing routing preserved.":"Review in the next step."}</small></div>}
       {expandedFill&&<div className="fd-fill-manual-note"><span>A fuller agreement is available. Keep your existing answers and review the additional terms before designing.</span><button type="button" disabled={busy} onClick={()=>{updateFill(expandedFill);toast.info("Expanded wording loaded. Review all terms and complete any new sections.")}}>Upgrade to full agreement</button></div>}

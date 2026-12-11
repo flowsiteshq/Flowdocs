@@ -123,6 +123,12 @@ describe("Kai document-credit ledger",()=>{
   expect(JSON.stringify(fn.mock.calls[0][1])).not.toContain("PRIVATE TEST RECORD");
   expect(ledger.used).toBe(0);expect(ledger.lockId).toBeNull();
  });
+ it("extracts notes into allowed existing template fields without consuming a document credit",async()=>{
+  const fn=vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{finish_reason:"stop",message:{content:JSON.stringify({answers:{duration:"Three years",other:"Not requested"},questions:[]})}}]})});vi.stubGlobal("fetch",fn);
+  const r=await caller().chat({mode:"draft",action:"discuss",studioFill:{templateId:"nda",keys:["duration"]},messages:[{role:"user",content:"Confidentiality should last three years."}]});
+  expect(r).toMatchObject({charged:false,completed:false,fillResult:{answers:{duration:"Three years"}}});
+  expect(ledger.used).toBe(0);expect(ledger.lockId).toBeNull();expect(job.output).toBeNull();
+ });
  it("does not expose AI access to unauthenticated visitors",async()=>{
   await expect(caller(false).chat(prompt)).rejects.toThrow();
   expect(mocks.execute).not.toHaveBeenCalled();
