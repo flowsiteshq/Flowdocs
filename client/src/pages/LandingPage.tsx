@@ -7,7 +7,7 @@ import PricingPlans from "@/components/PricingPlans";
 import {
   ArrowRight, Bell, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3,
   Download, FileText, FolderOpen, Home, Layers3, LockKeyhole, Menu,
-  Pause, PenLine, Play, Plus, RotateCcw, Send, ShieldCheck, Sparkles, Users,
+  Pause, PenLine, Play, Plus, RotateCcw, Send, ShieldCheck, Sparkles, Users, Stamp, Signature, Tablet, Search, CalendarCheck,
 } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { useLocation } from "wouter";
@@ -95,10 +95,10 @@ export function MarketingHeader() {
   return <header className="fd-home-nav">
       <a className="fd-home-logo" href="/" aria-label="FlowDocs homepage"><HomeBrand/></a>
       <nav className="fd-home-nav-links" aria-label="Main navigation">
-        <a href="/platform">Platform <ChevronDown size={13}/></a><a href="/#how-it-works">How it works</a><a href="/solutions/industries">Industries</a><a href="/#pricing">Pricing</a><a href="/security">Security</a>
+        <a href="/platform">Platform <ChevronDown size={13}/></a><a href="/#how-it-works">How it works</a><a href="/solutions/industries">Industries</a><a href="/#waivers">Waivers</a><a href="/#pricing">Pricing</a><a href="/security">Security</a>
       </nav>
       <div className="fd-home-nav-actions"><button type="button" className="fd-home-signin" onClick={()=>startLogin("/dashboard")}>Sign in</button><button className="fd-cta fd-cta-primary fd-cta-nav" onClick={()=>setLocation("/start")}>Get started <ArrowRight size={15}/></button>
-        <details className="fd-mobile-menu"><summary aria-label="Open navigation"><Menu size={23}/></summary><nav aria-label="Mobile navigation"><a href="/platform">Platform</a><a href="/#how-it-works">How it works</a><a href="/solutions/industries">Industries</a><a href="/#pricing">Pricing</a><a href="/security">Security</a><a href="/resources">Resources</a><a href="/login">Sign in</a></nav></details>
+        <details className="fd-mobile-menu"><summary aria-label="Open navigation"><Menu size={23}/></summary><nav aria-label="Mobile navigation"><a href="/platform">Platform</a><a href="/#how-it-works">How it works</a><a href="/solutions/industries">Industries</a><a href="/#waivers">Waivers</a><a href="/#pricing">Pricing</a><a href="/security">Security</a><a href="/resources">Resources</a><a href="/login">Sign in</a></nav></details>
       </div>
     </header>;
 }
@@ -132,6 +132,16 @@ export default function LandingPage() {
         <SampleSigningPreview/>
       </section>
       <section className="fd-feature-strip" aria-label="Core FlowDocs features">{features.map(({Icon,title,description})=><article key={title} className="fd-feature"><span className="fd-feature-icon"><Icon size={29}/></span><div><h2>{title}</h2><p>{description}</p></div></article>)}</section>
+      <section className="fd-waivers" id="waivers" aria-labelledby="fd-waiver-title">
+        <div className="fd-waiver-header"><div><div className="fd-waiver-eyebrow"><span>COMING SOON</span> FLOWDOCS WAIVERS</div><h2 id="fd-waiver-title">More play.<br/>Less paperwork.</h2><p>Designed for businesses where the fun starts with a signed waiver. We're building a simpler way to get guests checked in and keep participation records organized.</p></div><a className="fd-waiver-cta" href="/support">Contact us about waivers <ArrowRight size={17}/></a></div>
+        <div className="fd-waiver-grid">
+          {[{title:"Trampoline parks",caption:"Jump into the fun",description:"A faster check-in experience for busy jump sessions and birthday parties.",position:"left"},{title:"Roller skating rinks",caption:"Keep the good times rolling",description:"Help families and returning guests complete participation paperwork.",position:"center"},{title:"Adventure & climbing centers",caption:"Make every adventure count",description:"Organize activity acknowledgments and participant records in one place.",position:"right"}].map(v=><article className="fd-waiver-card" key={v.title}><div className={"fd-waiver-photo fd-waiver-photo-"+v.position} role="img" aria-label={"Illustrative scene at "+v.title}><span>{v.caption}</span></div><div className="fd-waiver-card-copy"><h3>{v.title}</h3><p>{v.description}</p></div></article>)}
+        </div>
+        <div className="fd-waiver-features" aria-label="Planned waiver features">
+          {[{Icon:Tablet,title:"Tablet & online signing",desc:"Planned self-service iPad kiosks, QR codes and online forms."},{Icon:Search,title:"Instant waiver lookup",desc:"Find signed participation records at check-in."},{Icon:CalendarCheck,title:"Expiration & renewals",desc:"Set validity periods, including a one-year option, and track renewals."},{Icon:FileText,title:"Waiver design tools",desc:"Create and customize forms using the familiar Design Studio."}].map(({Icon,title,desc})=><article key={title}><Icon size={27}/><div><h3>{title}</h3><p>{desc}</p></div></article>)}
+        </div>
+        <p className="fd-waiver-note">Product preview: dedicated waiver workflows are in development and not yet available. Images are illustrative. Waiver requirements and retention needs vary by business and jurisdiction.</p>
+      </section>
       <section className="fd-industry-showcase" id="industries" aria-labelledby="fd-industry-title">
         <div className="fd-industry-heading"><div><span className="fd-kicker"><span/> MADE FOR PEOPLE. BUILT FOR BUSINESS.</span><h2 id="fd-industry-title">Good agreements bring<br/>people together.</h2><p>From the first conversation to the final signature, give every relationship a clearer way forward.</p></div><a href="/solutions/industries" className="fd-cta fd-cta-outline">Explore all industries <ArrowRight size={16}/></a></div>
         <div className="fd-industry-grid">{industryVisuals.map(v=><a className={"fd-industry-card"+(v.id==="fitness-wellness"?" fd-industry-card-featured":"")} key={v.id} href={v.href}><div className="fd-industry-photo"><img src={v.image} alt={v.alt} width={1200} height={800} loading="lazy" decoding="async"/><span>{v.useCase}</span></div><div className="fd-industry-content"><h3>{v.title}</h3><p>{v.description}</p><span className="fd-industry-link">Explore workflows <ArrowRight size={16}/></span></div></a>)}</div>
@@ -145,11 +155,12 @@ export default function LandingPage() {
         <form className="fd-prompt" onSubmit={startFromPrompt}><div className="fd-prompt-copy"><Sparkles size={21}/><div><strong>Start with your idea.</strong><span>Try it now — describe the document you need.</span></div></div><div className="fd-prompt-input"><input value={prompt} onChange={e=>setPrompt(e.target.value)} aria-label="Describe the document you want to create" placeholder="A consulting agreement for a new client…"/><button type="submit" className="fd-cta fd-cta-primary">Start <ArrowRight size={16}/></button></div></form>
       </section>
       <section className="fd-product-suite" id="document-studio">
-        <div className="fd-section-intro"><span className="fd-kicker"><span/> FROM CONVERSATION TO CONTRACT</span><h2>One workspace. Every step.</h2><p>Spend less time switching tools and more time moving agreements forward.</p></div>
+        <div className="fd-section-intro"><span className="fd-kicker"><span/> FROM CONVERSATION TO CONTRACT</span><h2>One workspace. Every step.</h2><p>Create, personalize and prepare your documents in the new Design Studio, then manage the entire signing workflow.</p></div>
         <div className="fd-product-suite-grid">
           <article><Sparkles size={30}/><h3>Meet Kai AI</h3><p>Describe what you need, ask questions, generate and review drafts, and refine the same deliverable without a new document credit.</p><a href="/kai">Try Kai <ArrowRight size={16}/></a></article>
           <article><FileText size={30}/><h3>Document Studio</h3><p>Write your own agreements, import Word text, start from editable outlines and create a PDF ready for signature.</p><a href="/studio">Open Studio <ArrowRight size={16}/></a></article>
-          <article><PenLine size={30}/><h3>Signature Suite</h3><p>Place and resize signature fields, send in order or together, and choose typed, drawn or uploaded signatures.</p><a href="/start">Prepare a signature request <ArrowRight size={16}/></a></article>
+          <article><Signature size={30}/><h3>Signature Studio</h3><p>Create a personalized signature with typed styles or natural drawing tools and download your design.</p><a href="/signature-studio">Explore Signature Studio <ArrowRight size={16}/></a></article>
+          <article><Stamp size={30}/><h3>Brand &amp; Seal Studio</h3><p>Personalize your brand identity and create company seals to use on your documents.</p><a href="/settings/branding">Explore Brand &amp; Seal Studio <ArrowRight size={16}/></a></article>
           <article><Clock3 size={30}/><h3>Keep agreements moving</h3><p>Track pending requests, opt in to scheduled reminders and download completed PDFs with signing activity.</p><a href="/documents">Explore your documents <ArrowRight size={16}/></a></article>
         </div>
       </section>
