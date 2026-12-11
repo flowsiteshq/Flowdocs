@@ -24,3 +24,13 @@ export function completionAudience(recipients: {name:string;email:string;id:numb
   }
   return Array.from(unique.values());
 }
+
+/** Queue timestamps may be the transaction start, before signedAt. Use the
+ * completion instant as the lower bound; the server PDF endpoint still
+ * enforces the exact 72-hour cutoff from completion on every request. */
+export function completionEmailLinkAvailable(completedAt:Date|string|null|undefined,queuedAt:Date|string){
+  if(!completedAt)return false;
+  const completionMs=new Date(completedAt).getTime(), queueMs=new Date(queuedAt).getTime();
+  if(!Number.isFinite(completionMs)||!Number.isFinite(queueMs))return false;
+  return completionDownloadAvailable(completedAt,Math.max(completionMs,queueMs));
+}

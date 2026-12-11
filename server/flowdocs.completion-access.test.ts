@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { completionAudience, completionDownloadAvailable, COMPLETION_LINK_MS, verifiedAccountEmail } from "../shared/completionAccess";
+import { completionAudience, completionDownloadAvailable, completionEmailLinkAvailable, COMPLETION_LINK_MS, verifiedAccountEmail } from "../shared/completionAccess";
 import { completionEmailCopy, sendTransactionalEmail } from "./completionEmails";
 
 describe("completion link and recipient identity rules",()=>{
@@ -10,6 +10,14 @@ describe("completion link and recipient identity rules",()=>{
     expect(completionDownloadAvailable(null)).toBe(false);
     expect(completionDownloadAvailable(completed,completed.getTime()-1)).toBe(false);
     expect(completionDownloadAvailable("invalid")).toBe(false);
+  });
+  it("includes the download in an automatic receipt even when the queue timestamp precedes completion",()=>{
+    const completed=new Date("2026-12-10T00:00:02Z");
+    const txStart=new Date("2026-12-10T00:00:00Z");
+    expect(completionEmailLinkAvailable(completed,txStart)).toBe(true);
+    expect(completionEmailLinkAvailable(completed,new Date(completed.getTime()+COMPLETION_LINK_MS-1))).toBe(true);
+    expect(completionEmailLinkAvailable(completed,new Date(completed.getTime()+COMPLETION_LINK_MS))).toBe(false);
+    expect(completionEmailLinkAvailable(null,txStart)).toBe(false);
   });
   it("includes every distinct signed recipient and the sender, but never unsigned recipients",()=>{
     const recipients=[{id:1,name:"First",email:" FIRST@example.com ",status:"signed"},{id:2,name:"Second",email:"second@example.com",status:"signed"},{id:3,name:"Pending",email:"pending@example.com",status:"pending"},{id:4,name:"Duplicate",email:"first@example.com",status:"signed"}];

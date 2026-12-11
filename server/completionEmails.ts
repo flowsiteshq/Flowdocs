@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq, lte } from "drizzle-orm";
 import { completionEmails, documents, documentRecipients, documentEvents, users } from "../drizzle/schema";
-import { completionAudience, completionDownloadAvailable } from "../shared/completionAccess";
+import { completionAudience, completionEmailLinkAvailable } from "../shared/completionAccess";
 import { getDb } from "./db";
 
 export function transactionalEmailConfigured(){
@@ -83,7 +83,7 @@ export async function processCompletionEmails(){
       // Use a fixed payload across retries (including the same expiring link).
       const [recipient]=row.recipientId?await db.select().from(documentRecipients).where(and(eq(documentRecipients.id,row.recipientId),eq(documentRecipients.documentId,doc.id),eq(documentRecipients.status,"signed"))).limit(1):[];
       if(row.recipientId&&!recipient){await db.update(completionEmails).set({state:"failed"}).where(where);continue;}
-      const download=recipient&&completionDownloadAvailable(doc.completedAt,row.createdAt.getTime())?new URL("/completed/"+encodeURIComponent(recipient.signingToken),base).href:null;
+      const download=recipient&&completionEmailLinkAvailable(doc.completedAt,row.createdAt)?new URL("/completed/"+encodeURIComponent(recipient.signingToken),base).href:null;
       const copy=completionEmailCopy(doc.title,row.name,download,new URL("/received",base).href,row.recipientId===null?new URL("/documents/"+doc.id,base).href:undefined);
       const key="completion-"+row.documentId+"-"+createHash("sha256").update(row.email).digest("hex");
       const result=await sendTransactionalEmail(row.email,copy.subject,copy.text,key,copy.html);
