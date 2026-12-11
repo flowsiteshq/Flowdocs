@@ -43,3 +43,7 @@
   .fd-workspace.fd-sidebar-collapsed .fd-studio-group > svg:last-child { display: none; }
   .fd-workspace.fd-sidebar-collapsed .fd-studio-submenu { margin: 0; padding: 0; border: 0; }
 }
+.fd-workspace .fd-workspace-signout{margin-top:8px;color:#d5e4ff;min-height:40px}
+.fd-workspace .fd-workspace-signout:hover,.fd-workspace .fd-workspace-signout:focus-visible{background:#293e60;color:#fff}
+.fd-workspace .fd-top-signout{flex-shrink:0}
+@media(max-width:480px){.fd-workspace .fd-top-signout{min-width:36px}}

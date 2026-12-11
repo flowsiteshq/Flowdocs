@@ -24,7 +24,7 @@ import {
   Plus,
   UsersRound,
   Settings2, ShieldCheck, MessageSquare, ClipboardCheck,
-  X,
+  X, LogOut,
 } from "lucide-react";
 import { Fragment, useState } from "react";
 import "./workspace-sidebar.css";
@@ -63,7 +63,7 @@ export function FlowMark({ inverse = false }: { inverse?: boolean }) {
 }
 
 export default function FlowdocsShell({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, logout } = useAuth();
   const [location, setLocation] = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(() => studioItems.some(item => location === item.path || location.startsWith(item.path + "/")));
@@ -124,6 +124,15 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
   const activePath = navItems.filter(item=>location===item.path||location.startsWith(item.path+"/")).sort((a,b)=>b.path.length-a.path.length)[0]?.path;
   const activeLabel = navItems.find(item=>item.path===activePath)?.label ?? utilityLabels[location] ?? "Workspace";
   const navigate = (path: string) => { setLocation(path); setMenuOpen(false); setSearch(""); };
+  const signOut = async () => {
+    try {
+      await logout();
+      // A full navigation clears the previous account's in-memory query cache.
+      window.location.replace("/login");
+    } catch {
+      toast.error("Unable to sign out. Please retry.");
+    }
+  };
 
   return (
     <div className={`app-frame fd-workspace ${sidebarCollapsed?"fd-sidebar-collapsed":""} ${dark?"fd-workspace-dark":""} ${location==="/dashboard"?"fd-workspace-overview":""}`}>
@@ -157,6 +166,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
             <Avatar className="sidebar-profile-avatar"><AvatarFallback>{user.name?.trim().split(/\s+/).slice(0, 2).map(n => n[0]).join("").toUpperCase() || "FD"}</AvatarFallback></Avatar>
             <span className="sidebar-profile-details"><strong>{user.name ?? "Flowdocs user"}</strong><small>{owner.data?"Workspace owner":"Workspace member"}</small></span><ChevronDown size={14} className="sidebar-profile-chevron" />
           </button>
+          <button type="button" className="nav-item fd-workspace-signout" title="Sign out" aria-label="Sign out" onClick={()=>void signOut()}><LogOut size={18}/><span>Sign out</span></button>
         </div>
       </aside>
       {menuOpen && <button className="sidebar-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
@@ -168,6 +178,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
             <button className="icon-button" aria-label="Notifications" onClick={() => navigate("/notifications")}><Bell size={19} />{notifications.data?.some(n=>!n.isRead)&&<span className="notification-dot" />}</button>
             <button className="icon-button" aria-label="Help and resources" onClick={()=>navigate("/help")}><CircleHelp size={19}/></button>
             <button className="icon-button fd-theme-button" aria-label={dark?"Switch to light mode":"Switch to dark mode"} onClick={()=>{setDark(!dark);localStorage.setItem("flowdocs_workspace_theme",!dark?"dark":"light");}}>{dark?<Sun size={19}/>:<Moon size={19}/>}</button>
+            <button type="button" className="icon-button fd-top-signout" title="Sign out" aria-label="Sign out of FlowDocs" onClick={()=>void signOut()}><LogOut size={19}/></button>
             <button aria-label="Account settings" onClick={()=>navigate("/settings")}><Avatar className="top-avatar"><AvatarFallback>{user.name?.split(/\s+/).slice(0,2).map(n=>n[0]).join("").toUpperCase() ?? "FD"}</AvatarFallback></Avatar></button>
           </div>
         </header>
