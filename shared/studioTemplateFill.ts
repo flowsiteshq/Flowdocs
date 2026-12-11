@@ -1,5 +1,5 @@
 import {z} from "zod";
-import {STUDIO_TEMPLATES} from "./studioTemplates";
+import {STUDIO_TEMPLATES,LEGACY_STUDIO_TEMPLATES} from "./studioTemplates";
 type Autofill="company"|"contact"|"contactDetails";
 export type TemplateQuestion={key:string;label:string;hint:string;marker:string;multiline:boolean;autofill?:Autofill;aliases?:string[];defaultValue?:string};
 type QuestionConfig={key:string;label:string;hint?:string;multiline?:boolean;autofill?:Autofill;aliases?:string[];defaultValue?:string};
@@ -7,13 +7,13 @@ const q=(key:string,label:string,hint:string,options:Omit<QuestionConfig,"key"|"
 const acceptance="By signing below, the parties acknowledge the terms described in this document.";
 const configs:Record<string,QuestionConfig[]>={
  service:[
- q("provider","Service provider","Name and address; add any missing information.",{autofill:"company",multiline:true,aliases:["provider","company","company name","business name"]}),
+ q("provider","Service provider","Legal name, address and contact details; add any missing information.",{autofill:"company",multiline:true,aliases:["provider","company","company name","business name"]}),
  q("client","Client","Name, company, email and address as applicable.",{autofill:"contactDetails",multiline:true,aliases:["customer","client name","customer name"]}),
  q("services","Scope of services","What will be provided? Include deliverables.",{multiline:true,aliases:["scope","deliverables","service"]}),
  q("schedule","Schedule","Start date, milestones and completion date.",{multiline:true,aliases:["start date","timeline","dates"]}),
  q("fees","Fees and payment","Amount, payment schedule and expenses.",{multiline:true,aliases:["fee","price","amount","payment terms","service fee"]}),
- q("responsibilities","Responsibilities","What is each party responsible for?",{multiline:true}),
- q("termination","Changes and termination","How will changes or termination be handled?",{multiline:true,aliases:["cancellation","termination"]}),
+ q("responsibilities","Responsibilities","Responsibilities, approvals, acceptance criteria, confidentiality and ownership or licenses, if applicable.",{multiline:true}),
+ q("termination","Changes and termination","Change approvals, notice, termination, outstanding fees and work.",{multiline:true,aliases:["cancellation","termination"]}),
  q("acceptance","Acceptance","Review or revise the acknowledgment.",{defaultValue:acceptance,multiline:true})],
  proposal:[
  q("client","Client name","Who is the proposal for?",{autofill:"contact",aliases:["client","customer"]}),
@@ -43,14 +43,18 @@ const configs:Record<string,QuestionConfig[]>={
  q("validity","Validity and payment terms","Expiration date and payment arrangements.",{multiline:true,aliases:["expiration","due date","payment terms"]}),
  q("acceptance","Acceptance","Review or revise the acknowledgment.",{multiline:true,defaultValue:"By signing below, the recipient acknowledges the offer described in this quote."})],
  membership:[
- q("business","Business / studio","Business name and contact details; add missing details.",{autofill:"company",multiline:true,aliases:["company","studio","business name"]}),
- q("member","Member / client","Member name and contact details.",{autofill:"contactDetails",multiline:true,aliases:["client","member name","customer","client name"]}),
- q("service","Membership or training service","Selected membership, classes, services and limitations.",{multiline:true,aliases:["membership","subscription","training","package"]}),
- q("access","Start date and access","Start date, schedule, booking and attendance policies.",{multiline:true,aliases:["start date","schedule"]}),
- q("billing","Fees and billing terms","Enrollment fee, membership fee, frequency, first due date, taxes and charges.",{multiline:true,aliases:["fee","fees","price","billing","payment terms","monthly fee"]}),
+ q("business","Business / studio","Legal business name, location, address and contact details.",{autofill:"company",multiline:true,aliases:["company","studio","business name"]}),
+ q("member","Member / client","Member name and contact details; identify the guardian if applicable.",{autofill:"contactDetails",multiline:true,aliases:["client","member name","customer","client name"]}),
+ q("service","Membership or training service","Membership level, class frequency, location, included services and any exclusions.",{multiline:true,aliases:["membership","subscription","training","package"]}),
+ q("access","Start date and access","Effective date, access locations, timetable, booking and attendance policy.",{multiline:true,aliases:["start date","schedule"]}),
+ q("billing","Fees and billing terms","Enrollment fee, dues, billing frequency, first due date and any disclosed additional charges.",{multiline:true,aliases:["fee","fees","price","billing","payment terms","monthly fee"]}),
  q("billingDisclosure","Recurring payment disclosure","Review this statement; separate payment authorization is required.",{multiline:true,defaultValue:"This agreement does not itself authorize or create automatic charges. Any recurring payment requires separate payment authorization, with the amount, interval, renewal terms and cancellation instructions disclosed."}),
- q("renewal","Changes, renewal and cancellation","Describe the agreed term, renewal, freeze and cancellation policy.",{multiline:true,aliases:["cancellation","renewal","termination"]}),
+ q("term","Membership term and renewal","Initial term or month-to-month; expiration or expressly agreed renewal. Do not assume renewal.",{multiline:true,aliases:["term","duration","membership term","renewal term"]}),
+ q("renewal","Changes, renewal and cancellation","Exact cancellation notice, membership changes and freeze options; review against the term above.",{multiline:true,aliases:["cancellation","renewal","termination"]}),
+ q("cancellationProcedure","Cancellation method and notices","Where and how should a member cancel? Explain the effective date and final charges, subject to applicable rights.",{multiline:true,aliases:["cancellation method","notice","cancellation contact","cancellation procedure"]}),
+ q("refunds","Refunds, pauses and interruptions","Refund terms, missed classes, pauses and closures; make inapplicable items explicit.",{multiline:true,aliases:["refund","refund policy","pauses","interruptions"]}),
  q("responsibilities","Client and studio responsibilities","Describe attendance, facility rules and applicable policies.",{multiline:true,aliases:["responsibilities","rules"]}),
+ q("safety","Participation safety and consent","Applicable participation rules, age restrictions, guardian consent and any separate safety or consent form. Enter not applicable where appropriate.",{multiline:true,aliases:["safety","guardian","minor","consent"]}),
  q("acceptance","Review and acceptance","Review or revise the acknowledgment.",{multiline:true,defaultValue:acceptance+" Any payment authorization must be processed separately."})],
  onboarding:[
  q("member","Team member","Name, role and start date.",{autofill:"contact",multiline:true,aliases:["employee","employee name","team member name","name"]}),
@@ -86,6 +90,15 @@ export function createTemplateFill(templateId:string,source?:string):TemplateFil
  const form:TemplateFill={templateId,source:base,values:{},mode:"guided"};
  for(const q of fillQuestions(form))if(q.defaultValue)form.values[q.key]=q.defaultValue;
  return fillQuestions(form).length?form:null;
+}
+export function expandedTemplateFill(form:TemplateFill):TemplateFill|null{
+ if(form.mode!=="guided")return null;
+ const old=LEGACY_STUDIO_TEMPLATES.find(t=>t.id===form.templateId);
+ const current=STUDIO_TEMPLATES.find(t=>t.id===form.templateId);
+ if(!old||!current||form.source!==old.body||old.body===current.body)return null;
+ const expanded=createTemplateFill(form.templateId);
+ if(!expanded)return null;
+ return {...expanded,values:{...expanded.values,...form.values}};
 }
 export function renderTemplateFill(form:TemplateFill){
  const questions=fillQuestions(form);const byMarker=new Map(questions.map(q=>[q.marker,q]));

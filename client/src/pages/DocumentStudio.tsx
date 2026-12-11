@@ -3,7 +3,7 @@ import { Link, useLocation, useSearch } from "wouter";
 import { ArrowRight, ArrowLeft, BookOpen, FilePenLine, FileText, Heading2, List, Save, Upload, Sparkles, Eye, Download, X, Check, Search, ChevronRight } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { STUDIO_TEMPLATES } from "../../../shared/studioTemplates";
-import { createTemplateFill,renderTemplateFill,inferTemplateFill,autofillTemplate,remainingTemplateMarkers,type TemplateFill } from "../../../shared/studioTemplateFill";
+import { createTemplateFill,renderTemplateFill,inferTemplateFill,autofillTemplate,remainingTemplateMarkers,expandedTemplateFill,type TemplateFill } from "../../../shared/studioTemplateFill";
 import TemplateFillForm from "@/components/TemplateFillForm";
 import KaiStudioComposer from "@/components/KaiStudioComposer";
 import {applyKaiTemplate,kaiSuggestedRoles,type KaiStudioTemplate,type KaiStudioDocument} from "../../../shared/kaiStudio";
@@ -85,6 +85,7 @@ function Editor({search}:{search:string}){
   },[company,initialized,draftId,validWorkflow,fill,body,title,templateBaseline]);
   const missingMarkers=remainingTemplateMarkers(body,fill?.templateId);
   const incomplete=missingMarkers.length>0;
+  const expandedFill=fill?expandedTemplateFill(fill):null;
   const updateFill=(next:TemplateFill)=>{setFill(next);setBody(renderTemplateFill(next));};
   const openManual=()=>{if(fill)setFill({...fill,mode:"manual"});};
   const resumeFill=()=>{if(!fill)return;const next=body===renderTemplateFill(fill)?{...fill,mode:"guided" as const}:createTemplateFill(fill.templateId,body);if(next)updateFill(next);else toast.info("This document has no remaining template placeholders.");};
@@ -149,6 +150,7 @@ function Editor({search}:{search:string}){
       <section className="fd-studio-card fd-studio-editor fd-studio-details-editor"><div className="fd-studio-editor-top"><h2>Document details</h2>{incomplete&&<span className="fd-studio-missing-pill">{missingMarkers.length} remaining</span>}</div>
       <label>Document title<input value={title} maxLength={255} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Service agreement" disabled={save.isPending}/></label>
       {suggestedSigners&&<div className="fd-studio-signer-summary"><span><Check size={14}/> Kai suggested {suggestedSigners.length} signer{suggestedSigners.length===1?"":"s"}</span><small>{suggestedSigners.map(s=>s.role).join(" · ")}. {draftId?"Existing routing preserved.":"Review in the next step."}</small></div>}
+      {expandedFill&&<div className="fd-fill-manual-note"><span>A fuller agreement is available. Keep your existing answers and review the additional terms before designing.</span><button type="button" disabled={busy} onClick={()=>{updateFill(expandedFill);toast.info("Expanded wording loaded. Review all terms and complete any new sections.")}}>Upgrade to full agreement</button></div>}
       {fill?.mode==="guided"?<TemplateFillForm key={fill.templateId+":"+fill.source} form={fill} onChange={updateFill} onManual={openManual} company={company} contacts={contacts.data??[]} disabled={busy}/>:<>
       {fill&&<div className="fd-fill-manual-note"><span>Manual editing mode. Your existing text is preserved.</span><button type="button" onClick={resumeFill}>Resume guided fill</button></div>}
       <div className="fd-studio-format"><button title="Format line as heading" onClick={()=>insert("## ")}><Heading2 size={18}/> Heading</button><button title="Format line as a bullet" onClick={()=>insert("- ")}><List size={18}/> Bullet</button><button onClick={()=>chooseSource("kai")}><Sparkles size={16}/> Draft with Kai</button></div>

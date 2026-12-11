@@ -15,7 +15,7 @@ export default function TemplateFillForm({form,onChange,onManual,company,contact
  const applyContact=(id:string)=>{const contact=contacts.find(c=>c.id===Number(id));if(!contact)return;const next=autofillTemplate(form,{contact});onChange(next);collapseCompleted(next);if(JSON.stringify(next.values)===JSON.stringify(form.values))toast.info("Contact fields are already filled. Clear a field to use a different contact.");else toast.success("Contact details filled. Add any missing details.");};
  const applyNotes=()=>{const result=quickFillTemplate(form,notes,replace);onChange(result.form);collapseCompleted(result.form);setQuick(false);toast.message(`${result.filled} field${result.filled===1?"":"s"} filled · ${result.skipped} existing field${result.skipped===1?"":"s"} kept${result.unrecognized?` · ${result.unrecognized} unmatched line(s)`:""}`);};
  return <div className="fd-template-fill">
-  <div className="fd-fill-head"><div><h2>Complete the sections</h2><p>Fill missing details first, then review completed answers.</p></div><span className="fd-fill-progress-label">{filled}/{questions.length} complete</span></div>
+  <div className="fd-fill-head"><div><h2>Complete the sections</h2><p>Fill missing details, then review the full agreement wording and any applicable local requirements.</p></div><span className="fd-fill-progress-label">{filled}/{questions.length} complete</span></div>
   <div className="fd-fill-progress" aria-label={`${filled} of ${questions.length} sections complete`}><span style={{width:`${questions.length?filled/questions.length*100:100}%`}}/></div>
   <div className="fd-fill-fast fd-fill-fast-compact"><strong><Sparkles size={15}/> Quick fill</strong>
   <div className="fd-fill-shortcuts">
