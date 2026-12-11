@@ -1,7 +1,8 @@
 import { PDFDocument } from "pdf-lib";
 import { beforeEach,describe,expect,it,vi } from "vitest";
-const mocked=vi.hoisted(()=>({getDb:vi.fn()}));
+const mocked=vi.hoisted(()=>({getDb:vi.fn(),getBrandKit:vi.fn()}));
 vi.mock("./db",()=>({getDb:mocked.getDb}));
+vi.mock("./brandKit",()=>({getBrandKit:mocked.getBrandKit}));
 import { waiversRouter,waiverRecordDigest } from "./waivers";
 import { waiverForms,waiverRecords } from "../drizzle/schema";
 import { WAIVER_CONSENT,waiverDates,waiverStatus,publicWaiverSigningInput,waiverFormInput } from "../shared/waivers";
@@ -10,7 +11,7 @@ import { MySqlDialect } from "drizzle-orm/mysql-core";
 const token="a".repeat(48);
 const identity={id:10,openId:"test",name:"Owner",email:"owner@example.com",role:"user" as const,loginMethod:"google",createdAt:new Date(),updatedAt:new Date(),lastSignedIn:new Date()};
 const ctx=(user:TrpcContext["user"]=identity):TrpcContext=>({user,req:{ip:"local-test"} as TrpcContext["req"],res:{setHeader:vi.fn()} as unknown as TrpcContext["res"]});
-const form={id:4,ownerId:10,publicToken:token,title:"QA waiver",body:"Nonbinding test text",organization:"Test venue",active:true,revision:2,validityDays:365,retentionDays:365,createdAt:new Date(),updatedAt:new Date()};
+const form={id:4,ownerId:10,publicToken:token,title:"QA waiver",body:"Nonbinding test text",organization:"Test venue",businessLogo:null,active:true,revision:2,validityDays:365,retentionDays:365,createdAt:new Date(),updatedAt:new Date()};
 const signing={token,revision:2,submissionId:"f4d8f71b-8170-4d33-b541-f33712560ea0",participant:"QA Participant",signer:"QA Guardian",email:"qa@example.com",signerType:"guardian" as const,signature:"QA Guardian",consent:true as const,signatureDrawing:[[[0,0],[1,1]]] as [number,number][][]};
 beforeEach(()=>vi.resetAllMocks());
 describe("waiver lifecycle and evidence",()=>{
@@ -52,7 +53,7 @@ describe("waiver lifecycle and evidence",()=>{
  it("returns only public form contents, not owner identifiers or records",async()=>{
   mocked.getDb.mockResolvedValue({select:()=>({from:()=>({where:async()=>[form]})})});
   const result=await waiversRouter.createCaller(ctx(null)).publicForm({token});
-  expect(result).toEqual({title:form.title,body:form.body,organization:form.organization,revision:2,validityDays:365});
+  expect(result).toEqual({title:form.title,body:form.body,organization:form.organization,revision:2,validityDays:365,businessLogo:null});
  });
  it("signs a public form and stores immutable version, signature, expiration and hash",async()=>{
   const values=vi.fn().mockResolvedValue([{insertId:9}]);
@@ -119,5 +120,45 @@ describe("waiver receipt",()=>{
   mocked.getDb.mockResolvedValue({select:()=>({from:()=>({where:async()=>[expired]})})});
   await expect(waiversRouter.createCaller(ctx(null)).receipt({receipt})).rejects.toMatchObject({code:"NOT_FOUND"});
   await expect(waiversRouter.createCaller(ctx()).record({id:9})).resolves.toMatchObject({id:9});
+ });
+});
+
+describe("public business branding",()=>{
+ const logo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAC0lEQVR4nGNgwAUAABoAAbw84EEAAAAASUVORK5CYII=";
+ it("stores only the authenticated workspace's chosen logo",async()=>{
+  mocked.getBrandKit.mockResolvedValue({logo});
+  const values=vi.fn().mockResolvedValue([{insertId:4}]);
+  mocked.getDb.mockResolvedValue({insert:()=>({values})});
+  await waiversRouter.createCaller(ctx()).save({title:form.title,body:form.body,organization:form.organization,validityDays:365,retentionDays:365,useBusinessLogo:true});
+  expect(mocked.getBrandKit).toHaveBeenCalledWith(10);
+  expect(values).toHaveBeenCalledWith(expect.objectContaining({businessLogo:logo,ownerId:10}));
+ });
+ it("does not fetch or publish a brand kit unless requested",async()=>{
+  const values=vi.fn().mockResolvedValue([{insertId:4}]);
+  mocked.getDb.mockResolvedValue({insert:()=>({values})});
+  await waiversRouter.createCaller(ctx()).save({title:form.title,body:form.body,organization:form.organization,validityDays:365,retentionDays:365});
+  expect(mocked.getBrandKit).not.toHaveBeenCalled();
+  expect(values).toHaveBeenCalledWith(expect.objectContaining({businessLogo:null}));
+ });
+ it("rejects choosing an unavailable logo",async()=>{
+  mocked.getBrandKit.mockResolvedValue({logo:null});
+  const insert=vi.fn();mocked.getDb.mockResolvedValue({insert});
+  await expect(waiversRouter.createCaller(ctx()).save({title:form.title,body:form.body,organization:form.organization,validityDays:365,retentionDays:365,useBusinessLogo:true})).rejects.toMatchObject({code:"BAD_REQUEST"});
+  expect(insert).not.toHaveBeenCalled();
+ });
+ it("exposes only the selected logo in the public view and preserves it with the signature",async()=>{
+  const branded={...form,businessLogo:logo};
+  mocked.getDb.mockResolvedValue({select:()=>({from:()=>({where:async()=>[branded]})})});
+  const result=await waiversRouter.createCaller(ctx(null)).publicForm({token});
+  expect(result.businessLogo).toBe(logo);expect(result).not.toHaveProperty("ownerId");
+  const values=vi.fn().mockResolvedValue([{insertId:9}]);
+  const tx={select:vi.fn().mockReturnValueOnce({from:()=>({where:()=>({for:async()=>[branded]})})}).mockReturnValueOnce({from:()=>({where:async()=>[]})}),insert:vi.fn(()=>({values}))};
+  mocked.getDb.mockResolvedValue({transaction:async(fn:any)=>fn(tx)});
+  await waiversRouter.createCaller(ctx(null)).sign(signing);
+  const record=values.mock.calls[0][0];expect(record.businessLogo).toBe(logo);
+  expect(record.digest).not.toBe(waiverRecordDigest({...record,businessLogo:null}));
+  mocked.getDb.mockResolvedValue({select:()=>({from:()=>({where:async()=>[{...record,id:9,voidedAt:null}]})})});
+  const pdf=await waiversRouter.createCaller(ctx()).pdf({id:9});
+  expect((await PDFDocument.load(Buffer.from(pdf.base64,"base64"))).getPageCount()).toBeGreaterThanOrEqual(2);
  });
 });

@@ -14,8 +14,8 @@ async function run() {
     const db = drizzle(connection);
     await migrate(db, { migrationsFolder: path.resolve(process.cwd(), "drizzle") });
     await connection.query("SELECT id FROM users LIMIT 1");
-    await connection.query("SELECT id, revision FROM waiverForms LIMIT 1");
-    await connection.query("SELECT id, signatureDrawing FROM waiverRecords LIMIT 1");
+    await connection.query("SELECT id, revision, businessLogo FROM waiverForms LIMIT 1");
+    await connection.query("SELECT id, signatureDrawing, businessLogo FROM waiverRecords LIMIT 1");
     console.log("FlowDocs database migrations verified");
   } finally { await connection.end(); }
   await verifyPrivateStorage();

@@ -183,6 +183,13 @@
       "when": 1797004800000,
       "tag": "0025_waiver_suite",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "5",
+      "when": 1797006000000,
+      "tag": "0026_waiver_branding",
+      "breakpoints": true
     }
   ]
 }

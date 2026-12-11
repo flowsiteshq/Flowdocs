@@ -35,3 +35,8 @@
 @media print{.wv-public>header,.wv-public>footer,.wv-public button,.wv-public .wv-muted,.wv-modal button,.wv-modal a{display:none!important}.wv-public,.wv-panel{background:white!important;padding:0!important;border:0!important}.wv-terms{max-height:none;overflow:visible;white-space:pre-wrap}.wv-overlay{position:static;background:white}.wv-modal{max-height:none;overflow:visible}}
 .wv-drawing{width:100%;height:150px;background:white;border:1px solid #cbd9ea;border-radius:9px;display:block}
 @media print{body:has(.wv-overlay) *{visibility:hidden!important}body:has(.wv-overlay) .wv-modal,body:has(.wv-overlay) .wv-modal *{visibility:visible!important}body:has(.wv-overlay) .wv-overlay{position:absolute;inset:0;display:block}body:has(.wv-overlay) .wv-modal{width:100%;max-height:none;overflow:visible;border:0}.wv-receipt .wv-drawing{max-width:320px}}
+.wv-business-logo{display:block;max-width:min(260px,55vw);max-height:80px;width:auto;height:auto;object-fit:contain;object-position:left center}
+.wv-business-name{font-size:clamp(17px,2.5vw,22px);font-weight:800;color:#182d49;overflow-wrap:anywhere;max-width:65%}
+.wv-public>header{align-items:center;min-height:40px}.wv-public>header>strong.wv-business-name{color:#182d49}.wv-public>header>span{font-size:13px;text-align:right}
+.wv-brand-setting{padding:14px;border:1px solid var(--wv-border);border-radius:10px;margin:16px 0}.wv-preview-brand{margin:12px 0 18px;padding:12px;border-bottom:1px solid var(--wv-border)}
+.fd-workspace-dark .wv-suite .wv-business-name{color:var(--wv-ink)}

@@ -7,6 +7,8 @@ import { getDb } from "./db";
 import { protectedProcedure,publicProcedure,router } from "./_core/trpc";
 import { waiverFormInput, publicWaiverSigningInput, waiverDates, waiverStatus, WAIVER_CONSENT } from "../shared/waivers";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { getBrandKit } from "./brandKit";
+import { defaultBrandKit } from "../shared/brandKit";
 import { buildStudioPdf } from "./studioPdf";
 const idInput=z.object({id:z.number().int().positive()});
 const publicToken=z.string().regex(/^[a-f0-9]{48}$/);
@@ -24,14 +26,14 @@ function limitSigning(ip:string){
  else if(limits.size<10000)limits.set(ip,{count:1,until:now+60000});
  else throw new TRPCError({code:"TOO_MANY_REQUESTS",message:"Please try again shortly."});
 }
-export function waiverRecordDigest(row:{formId:number;revision:number;title:string;body:string;organization:string;participant:string;signer:string;email:string;signerType:string;signature:string;signatureDrawing?:number[][][]|null;consent:string;signedAt:Date;expiresAt:Date;retainUntil:Date}){
- return hash(JSON.stringify([row.formId,row.revision,row.title,row.body,row.organization,row.participant,row.signer,row.email,row.signerType,row.signature,row.signatureDrawing??null,row.consent,row.signedAt.toISOString(),row.expiresAt.toISOString(),row.retainUntil.toISOString()]));
+export function waiverRecordDigest(row:{formId:number;revision:number;title:string;body:string;organization:string;businessLogo?:string|null;participant:string;signer:string;email:string;signerType:string;signature:string;signatureDrawing?:number[][][]|null;consent:string;signedAt:Date;expiresAt:Date;retainUntil:Date}){
+ return hash(JSON.stringify([row.formId,row.revision,row.title,row.body,row.organization,row.participant,row.signer,row.email,row.signerType,row.signature,row.signatureDrawing??null,row.consent,row.signedAt.toISOString(),row.expiresAt.toISOString(),row.retainUntil.toISOString(),...(row.businessLogo?[hash(row.businessLogo)]:[])]));
 }
-const publicView=(form:typeof waiverForms.$inferSelect)=>({title:form.title,organization:form.organization,body:form.body,revision:form.revision,validityDays:form.validityDays});
+const publicView=(form:typeof waiverForms.$inferSelect)=>({title:form.title,organization:form.organization,body:form.body,revision:form.revision,validityDays:form.validityDays,businessLogo:form.businessLogo??null});
 const recordView=(row:typeof waiverRecords.$inferSelect)=>{const {receiptHash,ownerId,...data}=row;return {...data,status:waiverStatus(row)}};
 async function receiptPdf(row:typeof waiverRecords.$inferSelect){
  const body=row.body+"\n\n## Electronic signature record\nOrganization: "+row.organization+"\nParticipant: "+row.participant+"\nSigner: "+row.signer+" ("+row.signerType+")\nEmail: "+row.email+"\nSignature: "+row.signature+"\nSigned (UTC): "+row.signedAt.toISOString()+"\nValid until (UTC): "+row.expiresAt.toISOString()+"\nRetain at least until (UTC): "+row.retainUntil.toISOString()+"\n"+(row.voidedAt?"VOIDED on "+row.voidedAt.toISOString()+"\n":"")+"Record ID: "+row.id+" · Form revision: "+row.revision+"\nConsent: "+row.consent+"\nRecord SHA-256: "+row.digest;
- const result=await buildStudioPdf(row.title,body);
+ const result=await buildStudioPdf(row.title,body,row.businessLogo?{...defaultBrandKit,logo:row.businessLogo,showLogo:true}:undefined);
  if(!row.signatureDrawing?.length)return {base64:Buffer.from(result.bytes).toString("base64")};
  const pdf=await PDFDocument.load(result.bytes);const page=pdf.addPage([612,792]);const font=await pdf.embedFont(StandardFonts.HelveticaBold);
  page.drawText("Handwritten signature mark",{x:45,y:730,font,size:19});
@@ -48,13 +50,17 @@ export const waiversRouter=router({
   return db.select({id:waiverForms.id,title:waiverForms.title,organization:waiverForms.organization,active:waiverForms.active,publicToken:waiverForms.publicToken,revision:waiverForms.revision,validityDays:waiverForms.validityDays,retentionDays:waiverForms.retentionDays,updatedAt:waiverForms.updatedAt}).from(waiverForms).where(eq(waiverForms.ownerId,ctx.user.id)).orderBy(desc(waiverForms.updatedAt));
  }),
  form:protectedProcedure.input(idInput).query(async({ctx,input})=>{const db=await database();const [form]=await db.select().from(waiverForms).where(formOwner(input.id,ctx.user.id));if(!form)throw missing();return form;}),
- save:protectedProcedure.input(waiverFormInput.extend({id:z.number().int().positive().optional(),expectedRevision:z.number().int().positive().optional()})).mutation(async({ctx,input})=>{
-  const db=await database();const {id,expectedRevision,...values}=input;
-  if(!id){const [result]=await db.insert(waiverForms).values({...values,ownerId:ctx.user.id,publicToken:randomBytes(24).toString("hex")});return {id:result.insertId,revision:1};}
+ save:protectedProcedure.input(waiverFormInput.extend({id:z.number().int().positive().optional(),expectedRevision:z.number().int().positive().optional(),useBusinessLogo:z.boolean().optional()})).mutation(async({ctx,input})=>{
+  const db=await database();const {id,expectedRevision,useBusinessLogo,...fields}=input;
+  const currentLogo=useBusinessLogo===true?(await getBrandKit(ctx.user.id)).logo:null;
+  if(!id){if(useBusinessLogo&&!currentLogo)throw new TRPCError({code:"BAD_REQUEST",message:"Upload a business logo in Brand & Seal Studio first."});const [result]=await db.insert(waiverForms).values({...fields,businessLogo:currentLogo,ownerId:ctx.user.id,publicToken:randomBytes(24).toString("hex")});return {id:result.insertId,revision:1};}
   return db.transaction(async tx=>{
    const [old]=await tx.select().from(waiverForms).where(formOwner(id,ctx.user.id)).for("update");
    if(!old)throw missing();
    if(expectedRevision!==old.revision)throw new TRPCError({code:"CONFLICT",message:"This form changed. Open it again before saving."});
+   const logo=useBusinessLogo===undefined?old.businessLogo:useBusinessLogo?(currentLogo??old.businessLogo):null;
+   if(useBusinessLogo&&!logo)throw new TRPCError({code:"BAD_REQUEST",message:"Upload a business logo in Brand & Seal Studio first."});
+   const values={...fields,businessLogo:logo};
    if(Object.entries(values).every(([key,value])=>old[key as keyof typeof values]===value))return {id,revision:old.revision};
    // Changes create a new revision and require the owner to republish. Old signatures remain immutable.
    await tx.update(waiverForms).set({...values,revision:old.revision+1,active:false}).where(formOwner(id,ctx.user.id));
@@ -91,7 +97,7 @@ export const waiversRouter=router({
    if(!form.active)throw missing();
    if(form.revision!==input.revision)throw new TRPCError({code:"CONFLICT",message:"The waiver was updated. Reload and review the latest version before signing."});
    const signedAt=new Date(Math.floor(Date.now()/1000)*1000);
-   const row={formId:form.id,ownerId:form.ownerId,receiptHash,revision:form.revision,title:form.title,body:form.body,organization:form.organization,participant:input.participant,signer:input.signer,email:input.email.toLowerCase(),signerType:input.signerType,signature:input.signature,signatureDrawing:input.signatureDrawing?.length?input.signatureDrawing:null,consent:WAIVER_CONSENT,signedAt,...waiverDates(signedAt,form.validityDays,form.retentionDays)};
+   const row={formId:form.id,ownerId:form.ownerId,receiptHash,revision:form.revision,title:form.title,body:form.body,organization:form.organization,businessLogo:form.businessLogo??null,participant:input.participant,signer:input.signer,email:input.email.toLowerCase(),signerType:input.signerType,signature:input.signature,signatureDrawing:input.signatureDrawing?.length?input.signatureDrawing:null,consent:WAIVER_CONSENT,signedAt,...waiverDates(signedAt,form.validityDays,form.retentionDays)};
    const [created]=await tx.insert(waiverRecords).values({...row,digest:waiverRecordDigest(row)});
    return {id:created.insertId,receipt:input.token+":"+input.submissionId};
   });
