@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import { afterEach,describe,expect,it,vi } from "vitest";
 import { voiceAction,voiceAnnouncement } from "../shared/kaiVoice";
 import { transcribeKaiRecording,voiceRecordingInput,kaiVoiceRouter,naturalSpeechInput,synthesizeKaiSpeech } from "./kaiVoice";
@@ -44,6 +45,13 @@ describe("Kai voice intent and safety",()=>{
 });
 
 describe("ElevenLabs natural voice",()=>{
+ it("uses the natural provider automatically and never silently falls back to browser synthesis",()=>{
+  const panel=readFileSync(new URL("../client/src/components/KaiVoicePanel.tsx",import.meta.url),"utf8");
+  expect(panel).toContain("const canPlay=naturalAvailable");
+  expect(panel).toContain("Natural voice · ElevenLabs active");
+  expect(panel).toContain("text replies only");
+  expect(panel).not.toMatch(/speechSynthesis|SpeechSynthesisUtterance/);
+ });
  it("requires authentication and bounds reply length",async()=>{
   expect(naturalSpeechInput.safeParse({text:"x".repeat(1501)}).success).toBe(false);
   expect(naturalSpeechInput.safeParse({text:"  "}).success).toBe(false);

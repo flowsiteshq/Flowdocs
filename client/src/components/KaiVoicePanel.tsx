@@ -7,11 +7,6 @@ type SpeechEvent={resultIndex:number;results:ArrayLike<{isFinal:boolean;0:{trans
 type Recognition={lang:string;continuous:boolean;interimResults:boolean;onresult:((event:SpeechEvent)=>void)|null;onerror:((event:{error:string})=>void)|null;onend:(()=>void)|null;start():void;stop():void;abort():void};
 type RecognitionConstructor=new()=>Recognition;
 function recognitionConstructor(){const w=window as typeof window & {SpeechRecognition?:RecognitionConstructor;webkitSpeechRecognition?:RecognitionConstructor};return w.SpeechRecognition??w.webkitSpeechRecognition}
-export function canSpeakKai(){return typeof window!=="undefined"&&"speechSynthesis" in window&&typeof SpeechSynthesisUtterance!=="undefined"}
-export function speakKai(text:string,onEnd?:()=>void,onError?:()=>void){
- if(!canSpeakKai()||!text.trim())return false;
- try{window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(text);utterance.lang="en-US";utterance.rate=.98;utterance.onend=()=>onEnd?.();utterance.onerror=()=>onError?.();window.speechSynthesis.speak(utterance);return true}catch{return false}
-}
 type Capture="idle"|"starting"|"listening"|"recording"|"transcribing";
 export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfterReply,speakResponses,onSpeakResponses}:{disabled:boolean;onTranscript:(text:string,autoSubmit:boolean)=>void;reply:string;replyId:number;continueAfterReply:boolean;speakResponses:boolean;onSpeakResponses:(value:boolean)=>void}){
  const [capture,setCapture]=useState<Capture>("idle"),[error,setError]=useState(""),[transcript,setTranscript]=useState(""),[auto,setAuto]=useState(true),[handsFree,setHandsFree]=useState(false),[session,setSession]=useState(false);
@@ -28,14 +23,13 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
  const transcribe=trpc.kaiVoice.transcribe.useMutation();
  const naturalStatus=trpc.kaiVoice.naturalStatus.useQuery(undefined,{retry:false});
  const naturalSpeak=trpc.kaiVoice.speak.useMutation();
- const [natural,setNatural]=useState(false),[playing,setPlaying]=useState(false);
+ const [playing,setPlaying]=useState(false);
  const naturalAvailable=naturalStatus.data?.available===true;
- const canPlay=natural?naturalAvailable:canSpeakKai();
+ const canPlay=naturalAvailable;
  const playbackRun=useRef(0),player=useRef<HTMLAudioElement|null>(null),audioUrl=useRef<string|null>(null);
  const cachedSpeech=useRef<{text:string;audio:string}|null>(null);
  const stopSpeech=(update=true)=>{
   playbackRun.current++;
-  if(canSpeakKai())window.speechSynthesis.cancel();
   if(player.current){player.current.onended=null;player.current.onerror=null;player.current.pause();player.current.removeAttribute("src");player.current=null}
   if(audioUrl.current){URL.revokeObjectURL(audioUrl.current);audioUrl.current=null}
   if(update)setPlaying(false);
@@ -45,10 +39,6 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
   const done=()=>{if(run===playbackRun.current){stopSpeech();onEnd?.()}};
   const fail=(message:string)=>{if(run===playbackRun.current){stopSpeech();endSession();setError(message)}};
   setPlaying(true);setError("");
-  if(!natural){
-   if(!speakKai(text,done,()=>fail("Spoken playback was blocked. Use Replay Kai or read the reply.")))fail("Spoken playback is unavailable.");
-   return;
-  }
   void (async()=>{
    try{
     if(!naturalAvailable)throw new Error("ElevenLabs voice is not configured yet.");
@@ -120,7 +110,7 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
    }catch{/* Stop button and bounded duration remain available. */}
   }catch(e){if(run===generation.current){clean();setCapture("idle");endSession();setError("Unable to access your microphone. Check browser permissions or type your request.")}}
  };
- const start=(followup=false)=>{if(live.current.disabled||live.current.capture!=="idle")return;if(!followup){endSession();stopSpeech();if(handsFree&&auto&&speakResponses){activeSession.current=true;sessionStarted.current=Date.now();turns.current=0;setSession(true);sessionTimer.current=window.setTimeout(()=>{cancel();stopSpeech()},120000)}}else stopSpeech();setError("");setTranscript("");setCapture("starting");const run=++generation.current;if(recordInstead||!native)void beginRecording(run);else beginNative(run)};
+ const start=(followup=false)=>{if(live.current.disabled||live.current.capture!=="idle")return;if(!followup){endSession();stopSpeech();if(handsFree&&auto&&speakResponses&&canPlay){activeSession.current=true;sessionStarted.current=Date.now();turns.current=0;setSession(true);sessionTimer.current=window.setTimeout(()=>{cancel();stopSpeech()},120000)}}else stopSpeech();setError("");setTranscript("");setCapture("starting");const run=++generation.current;if(recordInstead||!native)void beginRecording(run);else beginNative(run)};
  const startRef=useRef(start);startRef.current=start;
  useEffect(()=>{
    if(replyId===lastReplyId.current||!reply)return;
@@ -135,7 +125,7 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
     };
     followTimer.current=window.setTimeout(attempt,Math.max(750,15000-(Date.now()-lastCapture.current)));
    };
-   if(speakResponses&&!document.hidden){playReply(reply,next)}else endSession();
+   if(speakResponses&&canPlay&&!document.hidden){playReply(reply,next)}else endSession();
  },[replyId]);
  const stop=()=>{if(recognition.current){try{recognition.current.stop()}catch{cancel()}}else if(recorder.current?.state==="recording")recorder.current.stop();else cancel()};
  const active=capture!=="idle";const canCapture=native||recording;
@@ -145,9 +135,9 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
     {!active?<button className="fd-kai-voice-primary" type="button" disabled={disabled||!canCapture} onClick={()=>start(false)}><Mic size={19}/> Start voice command</button>:<><button className="fd-kai-voice-primary" type="button" disabled={capture==="transcribing"} onClick={stop}><Square size={16}/> {capture==="starting"?"Cancel microphone":capture==="transcribing"?"Transcribing…":"Finish speaking"}</button><button type="button" className="fd-kai-voice-secondary" onClick={()=>cancel()}><MicOff size={17}/> Cancel</button></>}
     {playing&&<button type="button" className="fd-kai-voice-secondary" onClick={()=>{endSession();stopSpeech()}}><Square size={16}/> Stop speaking</button>}{session&&<button type="button" className="fd-kai-voice-secondary" onClick={()=>{cancel();stopSpeech()}}>End conversation</button>}{reply&&<button type="button" className="fd-kai-voice-secondary" onClick={()=>{endSession();playReply(reply)}} disabled={active||playing||!canPlay}><Volume2 size={17}/> Replay Kai</button>}
    </div>
-   <div className="fd-kai-voice-options"><label><input type="checkbox" checked={auto} onChange={e=>{setAuto(e.target.checked);if(!e.target.checked)endSession()}} disabled={active}/> Automatically submit voice commands</label><label><input type="checkbox" checked={speakResponses} onChange={e=>{onSpeakResponses(e.target.checked);if(!e.target.checked){endSession();stopSpeech()}}} disabled={!canPlay}/> Speak Kai's responses</label><label><input type="checkbox" checked={handsFree} disabled={active||!auto||!speakResponses||!canPlay} onChange={e=>{setHandsFree(e.target.checked);if(!e.target.checked)endSession()}}/> Hands-free follow-ups (up to 5 turns)</label>{native&&recording&&<label><input type="checkbox" checked={recordInstead} disabled={active} onChange={e=>setRecordInstead(e.target.checked)}/> Use audio recording instead</label>}</div>
-   <div className="fd-kai-voice-options" aria-label="Voice style"><label><input type="checkbox" checked={natural} disabled={active||!naturalAvailable} onChange={e=>{endSession();stopSpeech();cachedSpeech.current=null;setNatural(e.target.checked)}}/> Natural voice · ElevenLabs</label>{natural&&<button type="button" className="fd-kai-voice-secondary" disabled={active||playing} onClick={()=>{endSession();playReply("Hi, I'm Kai. Tell me what you'd like to create today, and we'll take it from there.")}}><Volume2 size={16}/> Preview voice</button>}</div>
-   <p className="fd-kai-voice-caption">{naturalAvailable?"Optional natural voice: when enabled, Kai's spoken reply text is sent to ElevenLabs for audio generation. Avoid including unnecessary confidential details.":"ElevenLabs natural voice is awaiting configuration. Your device voice remains available."}</p>
+   <div className="fd-kai-voice-options"><label><input type="checkbox" checked={auto} onChange={e=>{setAuto(e.target.checked);if(!e.target.checked)endSession()}} disabled={active}/> Automatically submit voice commands</label><label><input type="checkbox" checked={speakResponses&&canPlay} onChange={e=>{onSpeakResponses(e.target.checked);if(!e.target.checked){endSession();stopSpeech()}}} disabled={!canPlay}/> Speak Kai's responses with ElevenLabs</label><label><input type="checkbox" checked={handsFree} disabled={active||!auto||!speakResponses||!canPlay} onChange={e=>{setHandsFree(e.target.checked);if(!e.target.checked)endSession()}}/> Hands-free follow-ups (up to 5 turns)</label>{native&&recording&&<label><input type="checkbox" checked={recordInstead} disabled={active} onChange={e=>setRecordInstead(e.target.checked)}/> Use audio recording instead</label>}</div>
+   <div className="fd-kai-voice-options" aria-label="Voice style"><strong>{naturalAvailable?"Natural voice · ElevenLabs active":naturalStatus.isPending?"Checking natural voice…":"Natural voice unavailable · text replies only"}</strong>{naturalAvailable&&<button type="button" className="fd-kai-voice-secondary" disabled={active||playing} onClick={()=>{endSession();playReply("Hi, I'm Kai. Tell me what you'd like to create today, and we'll take it from there.")}}><Volume2 size={16}/> Preview voice</button>}</div>
+   <p className="fd-kai-voice-caption">When you start a voice command with spoken replies enabled, Kai's reply text is sent to ElevenLabs to generate audio. Turn spoken replies off for text only. Avoid unnecessary confidential details. Kai never uses your device's synthetic voice.</p>
    <p role="status" className="fd-kai-voice-status">{capture==="listening"?"Listening… speak naturally.":capture==="recording"?"Recording… pause or press Finish speaking.":capture==="starting"?"Waiting for microphone permission…":capture==="transcribing"?"Turning your recording into text…":playing?"Kai is speaking…":disabled?"Kai is processing your request.":session?"Kai will listen again after speaking. End conversation at any time.":"Microphone is off."}</p>
    {reply&&<div className="fd-kai-voice-transcript"><strong>Kai:</strong> {reply}</div>}{transcript&&<div className="fd-kai-voice-transcript"><strong>Heard:</strong> {transcript}</div>}{error&&<p role="alert" className="fd-kai-voice-error">{error}</p>}
    {!canCapture&&<p role="status">Voice input isn't supported in this browser. You can still type your request.</p>}
