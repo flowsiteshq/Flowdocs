@@ -45,3 +45,23 @@ export async function runKaiDraftSmokeTest(){
   if(!checks.term)console.log("KAI_DRAFT_SMOKE synthetic duration excerpt "+JSON.stringify(result.reply.split(/\n/).filter(line=>/\b(?:term|duration|month|year)\b/i.test(line)).slice(0,4).map(line=>line.slice(0,240))));
  }catch(e){console.log("KAI_DRAFT_SMOKE failure "+(e instanceof Error?e.name:"UnknownError"))}
 }
+
+// Explicitly enabled QA: fictional examples only, no customer data, sends or credits.
+export async function runKaiKnowledgeSmokeTest(){
+ const key=process.env.OPENAI_API_KEY,model=process.env.KAI_MODEL;
+ if(!key||!model){console.log("KAI_KNOWLEDGE_SMOKE missing configuration");return}
+ const {requestKaiCompletion}=await import("./kaiProvider");
+ const {agreementKnowledgeContext}=await import("../shared/kaiAgreementKnowledge");
+ const cases=[
+  {id:"nda",prompt:"Draft a fictional one-way non-disclosure agreement. Example Discloser shares confidential staffing plans with Example Recipient for evaluation only, confidentiality for two years. Use placeholders for unknown details.",checks:[/Example Discloser/i,/Example Recipient/i,/confidential/i]},
+  {id:"commercial",prompt:"Draft a fictional commercial lease agreement. Example Landlord leases Suite 4 to Example Tenant for an office, $1,500 monthly for 12 months. Use labeled placeholders for unconfirmed terms; review only.",checks:[/Example Landlord/i,/Example Tenant/i,/1,?500/,/lease/i]},
+  {id:"softwaredev",prompt:"Draft a fictional website development agreement. Example Web builds a five-page site for Example Client for $900, delivery in 30 days. Use labeled placeholders for unknown details; review only.",checks:[/Example Web/i,/Example Client/i,/900/,/website|site/i]},
+ ];
+ await Promise.all(cases.map(async c=>{
+  try{
+   const result=await requestKaiCompletion({model,store:false,max_completion_tokens:7000,response_format:{type:"json_schema",json_schema:{name:"kai_result",strict:true,schema:{type:"object",properties:{kind:{type:"string",enum:["document","clarification"]},reply:{type:"string"}},required:["kind","reply"],additionalProperties:false}}},messages:[{role:"system",content:"You are Kai, FlowDocs' document assistant. Produce a substantive fictional editable agreement draft (kind document) with confirmed facts, numbered clauses and signature lines. Return exactly a JSON object with keys kind and reply. Use placeholders for unknown terms; never claim legal validity or send. "+agreementKnowledgeContext([c.prompt])},{role:"user",content:c.prompt}]},key,"generate","draft");
+   const passed=result.kind==="document"&&c.checks.every(r=>r.test(result.reply));
+   console.log("KAI_KNOWLEDGE_SMOKE "+c.id+" "+(passed?"success":"incomplete")+" "+JSON.stringify({kind:result.kind,confirmedFacts:c.checks.map(r=>r.test(result.reply))}));
+  }catch(e){console.log("KAI_KNOWLEDGE_SMOKE "+c.id+" failure "+(e instanceof Error?e.name:"UnknownError"))}
+ }));
+}

@@ -40,6 +40,19 @@ describe("Kai document-credit ledger",()=>{
   expect(await caller().available()).toEqual({configured:true,limit:3,used:0,tier:"free"});
   expect(dialect.sqlToQuery(mocks.execute.mock.calls[0][0]).sql).toContain("kaiCreditUsage");
  });
+ it("routes voice and studio agreement requests through the same knowledge library",async()=>{
+  const fetch=provider("clarification","Who are the parties?");
+  const messages=[{role:"user" as const,content:"Create an employment contract."}];
+  await caller().chat({...prompt,messages,voice:true,action:"generate"});
+  const context=JSON.parse(fetch.mock.calls[0][1].body).messages[0].content;
+  expect(context).toContain("Employment agreement / offer letter: confirm");
+  expect(context).toMatch(/classification/i);
+  expect(context).toContain("never claim enforceability or compliance");
+  const studio=vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{finish_reason:"stop",message:{content:JSON.stringify({kind:"clarification",reply:"What kind of property?",questions:["What property is being leased?"]})}}]})});
+  vi.stubGlobal("fetch",studio);
+  await caller().chat({...prompt,messages:[{role:"user",content:"Commercial lease for a shop"}],action:"generate",studioIntent:"custom"});
+  expect(JSON.parse(studio.mock.calls[0][1].body).messages[0].content).toContain("Commercial lease: confirm");
+ });
  it("does not charge for questions",async()=>{
   provider("answer","What is the intended business?");
   expect(await caller().chat({...prompt,action:"discuss"})).toMatchObject({charged:false,completed:false});
