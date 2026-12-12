@@ -1,7 +1,8 @@
+import {createHash,randomUUID} from "node:crypto";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure,router } from "./_core/trpc";
-import { KAI_VOICE_MAX_BYTES,KAI_ACKNOWLEDGMENTS } from "../shared/kaiVoice";
+import { KAI_VOICE_MAX_BYTES,KAI_ACKNOWLEDGMENTS,KAI_VOICE_SESSION_MS } from "../shared/kaiVoice";
 import { kaiAllowance } from "./kai";
 const extensions:Record<string,string>={"audio/webm":"webm","audio/mp4":"mp4","audio/ogg":"ogg","audio/wav":"wav","audio/mpeg":"mp3","audio/x-m4a":"m4a","video/webm":"webm","video/mp4":"mp4"};
 export const voiceRecordingInput=z.object({
@@ -82,7 +83,60 @@ export function kaiAcknowledgmentClips(key:string,voiceId:string){
  }).catch(()=>{entry.retryAfter=Date.now()+300000;return []});
  ackCache=entry;return entry.promise;
 }
+
+// The provider key and session configuration stay server-side. One leased
+// connection per account, bounded daily connection count and duration.
+export const liveOfferInput=z.object({sdp:z.string().min(20).max(64000).refine(v=>v.startsWith("v=0")&&!/\r?\nm=video /i.test(v),"Invalid audio offer")});
+type LiveLease={id:string;callId:string;timer:ReturnType<typeof setTimeout>};
+const liveLeases=new Map<number,LiveLease>();
+const liveClaims=new Map<number,{start:number;count:number;last:number}>();
+const liveConnecting=new Set<number>();
+async function hangupLiveCall(callId:string,key:string){
+ try{await fetch("https://api.openai.com/v1/realtime/calls/"+encodeURIComponent(callId)+"/hangup",{method:"POST",headers:{Authorization:"Bearer "+key},signal:AbortSignal.timeout(8000)})}catch{/* Client also closes its peer connection. */}
+}
+async function closeLiveLease(userId:number,id:string,key:string){
+ const lease=liveLeases.get(userId);
+ if(!lease||lease.id!==id)return;
+ liveLeases.delete(userId);clearTimeout(lease.timer);await hangupLiveCall(lease.callId,key);
+}
+export function liveTranscriptionConfig(){
+ return {type:"transcription",audio:{input:{transcription:{model:"gpt-transcribe",language:"en"},noise_reduction:{type:"near_field"},turn_detection:{type:"server_vad",threshold:0.4,prefix_padding_ms:500,silence_duration_ms:2200}}}};
+}
+export async function createLiveAudioCall(sdp:string,key:string,userId:number){
+ const form=new FormData();form.set("sdp",sdp);form.set("session",JSON.stringify(liveTranscriptionConfig()));
+ const reply=await fetch("https://api.openai.com/v1/realtime/calls",{method:"POST",headers:{Authorization:"Bearer "+key,"OpenAI-Safety-Identifier":createHash("sha256").update("flowdocs:"+userId).digest("hex"),Accept:"application/sdp"},body:form,signal:AbortSignal.timeout(20000)});
+ if(!reply.ok){console.warn("[Kai live voice] Connection refused",reply.status);throw new TRPCError({code:"BAD_GATEWAY",message:"Live voice is temporarily unavailable."})}
+ const location=reply.headers.get("location")||"",callId=location.split("/").filter(Boolean).at(-1)||"";
+ const answer=await reply.text();
+ if(!/^[A-Za-z0-9_-]{8,128}$/.test(callId)||!answer.startsWith("v=0")||answer.length>64000){if(/^[A-Za-z0-9_-]{8,128}$/.test(callId))await hangupLiveCall(callId,key);throw new TRPCError({code:"BAD_GATEWAY",message:"Live voice connection was incomplete."})}
+ return {answer,callId};
+}
+function claimLive(userId:number){
+ const now=Date.now();
+ if(liveClaims.size>=10000)liveClaims.forEach((v,k)=>{if(now-v.start>=86400000)liveClaims.delete(k)});
+ const old=liveClaims.get(userId),current=old&&now-old.start<86400000?old:{start:now,count:0,last:0};
+ if(liveConnecting.has(userId)||current.count>=5||now-current.last<10000||(liveLeases.size+liveConnecting.size>=100&&!liveLeases.has(userId))||(!old&&liveClaims.size>=10000))
+  throw new TRPCError({code:"TOO_MANY_REQUESTS",message:"Live voice connection limit reached. Recording mode remains available."});
+ current.count++;current.last=now;liveClaims.set(userId,current);liveConnecting.add(userId);
+}
 export const kaiVoiceRouter=router({
+ startLive:protectedProcedure.input(liveOfferInput).mutation(async({ctx,input})=>{
+  const key=process.env.OPENAI_API_KEY;
+  if(!key||!(await kaiAllowance(ctx.user)).limit)throw new TRPCError({code:"FORBIDDEN",message:"Live voice access is unavailable."});
+  const userId=ctx.user.id;claimLive(userId);
+  try{
+   const previous=liveLeases.get(userId);if(previous)await closeLiveLease(userId,previous.id,key);
+   const {answer,callId}=await createLiveAudioCall(input.sdp,key,userId);
+   const id=randomUUID();
+   const timer=setTimeout(()=>{void closeLiveLease(userId,id,key)},KAI_VOICE_SESSION_MS+30000);timer.unref();
+   liveLeases.set(userId,{id,callId,timer});return {answer,sessionId:id};
+  }finally{liveConnecting.delete(userId)}
+ }),
+ stopLive:protectedProcedure.input(z.object({sessionId:z.string().uuid()})).mutation(async({ctx,input})=>{
+  if(process.env.OPENAI_API_KEY)await closeLiveLease(ctx.user.id,input.sessionId,process.env.OPENAI_API_KEY);
+  return {closed:true};
+ }),
+
  acknowledgments:protectedProcedure.mutation(async({ctx})=>{
   const key=process.env.ELEVENLABS_API_KEY;
   if(!key||!(await kaiAllowance(ctx.user)).limit)return [];

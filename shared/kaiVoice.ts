@@ -84,3 +84,18 @@ export function voiceAnnouncement(reply:string,completed:boolean,mode:VoiceMode,
  if(completed&&action==="generate")return mode==="review"?"Your contract review is ready. You can read it on screen when it's safe.":"Got it. Your agreement draft is ready. I've saved it in your Kai workspace. Would you like to prepare it for signatures? Review the agreement and recipient details before sending.";
  return reply.replace(/[\x60#*_]/g,"").replace(/\s+/g," ").slice(0,1500);
 }
+
+
+// Only finalized provider transcripts can reach the document workflow.
+export type LiveVoiceEvent={type:string;item_id?:string;transcript?:string;delta?:string};
+export function readLiveVoiceEvent(data:unknown):LiveVoiceEvent|null{
+ if(typeof data!=="string"||data.length>64000)return null;
+ try{
+  const x=JSON.parse(data);
+  if(typeof x.type!=="string")return null;
+  return {type:x.type,item_id:typeof x.item_id==="string"?x.item_id.slice(0,128):undefined,transcript:typeof x.transcript==="string"?x.transcript.slice(0,12000):undefined,delta:typeof x.delta==="string"?x.delta.slice(0,12000):undefined};
+ }catch{return null}
+}
+export function acceptLiveTranscript(event:LiveVoiceEvent,expected:string|undefined,accepting:boolean,seen:Set<string>){
+ return accepting&&event.type==="conversation.item.input_audio_transcription.completed"&&!!event.item_id&&!seen.has(event.item_id)&&(!expected||event.item_id===expected);
+}

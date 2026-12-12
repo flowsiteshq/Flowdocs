@@ -1,10 +1,33 @@
 import {readFileSync} from "node:fs";
 import { afterEach,describe,expect,it,vi } from "vitest";
-import { voiceAction,voiceAnnouncement,mergeVoiceRequest,shouldRetryVoiceCooldown,KAI_VOICE_COOLDOWN_MESSAGE,incompleteVoiceTurn,endVoiceConversation,KAI_VOICE_SILENCE_MS,KAI_VOICE_SESSION_TURNS,KAI_VOICE_SESSION_MS,recoverEmptyVoiceTurn,emptyVoiceError,mergeVoiceFragment,voiceActivity,KAI_VOICE_MAX_EMPTY_WINDOWS,KAI_ACKNOWLEDGMENTS,shouldPlayVoiceAcknowledgment } from "../shared/kaiVoice";
-import { transcribeKaiRecording,voiceRecordingInput,kaiVoiceRouter,naturalSpeechInput,synthesizeKaiSpeech,kaiAcknowledgmentClips } from "./kaiVoice";
+import { voiceAction,voiceAnnouncement,mergeVoiceRequest,shouldRetryVoiceCooldown,KAI_VOICE_COOLDOWN_MESSAGE,incompleteVoiceTurn,endVoiceConversation,KAI_VOICE_SILENCE_MS,KAI_VOICE_SESSION_TURNS,KAI_VOICE_SESSION_MS,recoverEmptyVoiceTurn,emptyVoiceError,mergeVoiceFragment,voiceActivity,KAI_VOICE_MAX_EMPTY_WINDOWS,KAI_ACKNOWLEDGMENTS,shouldPlayVoiceAcknowledgment,readLiveVoiceEvent,acceptLiveTranscript } from "../shared/kaiVoice";
+import { transcribeKaiRecording,voiceRecordingInput,kaiVoiceRouter,naturalSpeechInput,synthesizeKaiSpeech,kaiAcknowledgmentClips,createLiveAudioCall,liveOfferInput,liveTranscriptionConfig } from "./kaiVoice";
 import type {TrpcContext} from "./_core/context";
 afterEach(()=>vi.unstubAllGlobals());
 describe("Kai voice intent and safety",()=>{
+ it("uses persistent live transcription and submits only the final matching turn once",()=>{
+  const delta=readLiveVoiceEvent(JSON.stringify({type:"conversation.item.input_audio_transcription.delta",item_id:"one",delta:"Create a"}))!;
+  const final=readLiveVoiceEvent(JSON.stringify({type:"conversation.item.input_audio_transcription.completed",item_id:"one",transcript:"Create an NDA between Example A and Example B"}))!;
+  const seen=new Set<string>();
+  expect(acceptLiveTranscript(delta,"one",true,seen)).toBe(false);
+  expect(acceptLiveTranscript(final,"two",true,seen)).toBe(false);
+  expect(acceptLiveTranscript(final,"one",false,seen)).toBe(false);
+  expect(acceptLiveTranscript(final,"one",true,seen)).toBe(true);
+  seen.add("one");expect(acceptLiveTranscript(final,"one",true,seen)).toBe(false);
+  expect(readLiveVoiceEvent("bad json")).toBeNull();
+ });
+ it("negotiates audio-only WebRTC on the server without exposing the API key",async()=>{
+  const sdp="v=0\r\no=- 123 456 IN IP4 127.0.0.1\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111";
+  const fn=vi.fn().mockResolvedValue(new Response(sdp,{headers:{location:"/v1/realtime/calls/rtc_mock123"}}));vi.stubGlobal("fetch",fn);
+  expect(liveOfferInput.safeParse(sdp).success).toBe(false);
+  expect(liveOfferInput.safeParse({sdp}).success).toBe(true);
+  expect(liveOfferInput.safeParse({sdp:sdp+"\r\nm=video 9 RTP/AVP 1"}).success).toBe(false);
+  expect(await createLiveAudioCall(sdp,"fake-key",42)).toEqual({answer:sdp,callId:"rtc_mock123"});
+  expect(fn.mock.calls[0][0]).toBe("https://api.openai.com/v1/realtime/calls");
+  expect(JSON.parse(fn.mock.calls[0][1].body.get("session"))).toEqual(liveTranscriptionConfig());
+  expect(liveTranscriptionConfig().type).toBe("transcription");
+  expect(fn.mock.calls[0][1].headers["OpenAI-Safety-Identifier"]).not.toBe("42");
+ });
  it("handles the requested spoken NDA command as generation",()=>{
   expect(voiceAction("Create a contract between Joe Blow and Jane Doe. I want it to be an NDA for Xmen Staffing.","draft",false,false)).toBe("generate");
  });
@@ -164,6 +187,7 @@ describe("ElevenLabs natural voice",()=>{
   await expect(caller.speak({text:"Hello"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
   await expect(caller.naturalStatus()).rejects.toMatchObject({code:"UNAUTHORIZED"});
   await expect(caller.acknowledgments()).rejects.toMatchObject({code:"UNAUTHORIZED"});
+  await expect(caller.startLive({sdp:"v=0\r\no=- 123 456 IN IP4 127.0.0.1"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
  });
  it("routes bounded speech to ElevenLabs and returns MP3 without exposing the key",async()=>{
   const bytes=Uint8Array.from([1,2,3,4]);
