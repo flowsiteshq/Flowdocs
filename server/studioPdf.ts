@@ -5,6 +5,7 @@ import { type BrandKit } from "../shared/brandKit";
 
 import { applyCompanySeals } from "./sealPdf";
 import { normalizeFieldGeometry } from "../shared/fieldGeometry";
+import {quickSigningFields} from "../shared/kaiSigning";
 import type { SealPlacement } from "../shared/sealPlacement";
 
 type PriceRow={description:string;quantity:string;unit:string;amount:string};
@@ -28,7 +29,7 @@ export function parsePricingBlock(lines:string[], start:number) {
   if(lines[i+1]?.trim()&&!/^#{1,3}\s+/.test(lines[i+1]))return null;
   return {rows,total,end:i};
 }
-export async function buildStudioPdf(title:string,body:string,brand?:BrandKit){
+export async function buildStudioPdf(title:string,body:string,brand?:BrandKit,signerNames?:string[]){
   const pdf=await PDFDocument.create(),fonts=await designFonts(pdf);
   const width=paper.right-paper.left;
   let page=pdf.addPage([paper.width,paper.height]), y=paper.top;
@@ -106,10 +107,25 @@ export async function buildStudioPdf(title:string,body:string,brand?:BrandKit){
       const geometry=normalizeFieldGeometry({x:Math.round(paper.left/paper.width*100),y:Math.round((paper.height-y)/paper.height*100),width:Math.round(130/paper.width*600),height:Math.round(130/paper.height*800)});
       sealPlacement={page:pdf.getPageCount(),...geometry};
     }
+    const basePages=pdf.getPageCount();
+    const signingFields=signerNames?.length?quickSigningFields(basePages,signerNames.length):[];
+    if(signerNames?.length){
+      for(let i=0;i<signerNames.length;i++){
+        if(i%4===0){nextPage();print("Electronic signatures",24,fonts.display,32,palette.navy);print("Review the agreement above before signing.",10.5,fonts.regular,16);}
+        const f=signingFields[i*2],top=paper.height*(1-f.y/100);
+        const label="Signer "+(i+1)+" — "+signerNames[i];
+        wrapPdf(label,fonts.bold,11,paper.right-paper.left).slice(0,2).forEach((line,j)=>draw(line,paper.left,11,fonts.bold,palette.navy,top+24-j*13));
+        for(const field of signingFields.slice(i*2,i*2+2)){
+          const x=paper.width*field.x/100,w=paper.width*field.width/600,h=paper.height*field.height/800;
+          page.drawRectangle({x,y:top-h,width:w,height:h,borderWidth:.8,borderColor:palette.line});
+          draw(field.label,x+4,8,fonts.regular,palette.muted,top-h-10);
+        }
+      }
+    }
     const finalPages=pdf.getPages();finalPages.forEach((p,i)=>pageFooter(p,fonts,i+1,finalPages.length,label));
     pdf.setTitle(title);pdf.setCreator("FlowDocs");
     const baseBytes=await pdf.save();
     const bytes=sealPlacement&&brand?await applyCompanySeals(baseBytes,brand,[sealPlacement]):baseBytes;
-    return {bytes,pageCount:finalPages.length,baseBytes:sealPlacement?baseBytes:undefined,sealPlacement};
+    return {bytes,pageCount:finalPages.length,baseBytes:sealPlacement?baseBytes:undefined,sealPlacement,signingFields};
   }catch(e){if(e instanceof Error&&e.message.includes("WinAnsi"))throw new Error("This PDF font does not support some characters in the text. Replace unsupported characters before exporting.");throw e}
 }

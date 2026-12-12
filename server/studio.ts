@@ -1,9 +1,10 @@
+import {kaiSignersSchema} from "../shared/kaiSigning";
 import {draftSignersSchema} from "../shared/draftSigners";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { randomUUID } from "node:crypto";
-import { documents, documentStudioDrafts, documentEvents, documentFields, documentSealLayouts, payRequests } from "../drizzle/schema";
+import { documents, documentStudioDrafts, documentEvents, documentFields, documentRecipients, documentSealLayouts, payRequests } from "../drizzle/schema";
 import { createDocument, getDb, getDocumentDetail } from "./db";
 import { storagePut } from "./storage";
 import { protectedProcedure, router } from "./_core/trpc";
@@ -11,7 +12,7 @@ import { getBrandKit } from "./brandKit";
 import { templateFillSchema, renderTemplateFill, remainingTemplateMarkers, missingTemplateAnswers } from "../shared/studioTemplateFill";
 import { buildStudioPdf } from "./studioPdf";
 
-export const studioInput=z.object({id:z.number().int().positive().optional(),title:z.string().trim().min(1).max(255),body:z.string().trim().min(1).max(60_000),templateFill:templateFillSchema.nullish(),prepare:z.boolean().optional(),suggestedSigners:draftSignersSchema.optional()}).refine(v=>Buffer.byteLength(v.body,"utf8")<=60000,"Document text exceeds 60 KB.");
+export const studioInput=z.object({id:z.number().int().positive().optional(),title:z.string().trim().min(1).max(255),body:z.string().trim().min(1).max(60_000),templateFill:templateFillSchema.nullish(),prepare:z.boolean().optional(),suggestedSigners:draftSignersSchema.optional(),quickSigners:kaiSignersSchema.optional()}).refine(v=>!v.quickSigners||(!v.id&&v.prepare===true),"Quick signing creates a new draft only.").refine(v=>Buffer.byteLength(v.body,"utf8")<=60000,"Document text exceeds 60 KB.");
 export const studioRouter=router({
   preview:protectedProcedure.input(studioInput).mutation(async({ctx,input})=>{
     const pdf=await buildStudioPdf(input.title,input.body,await getBrandKit(ctx.user.id));
@@ -46,7 +47,7 @@ export const studioRouter=router({
       }
     }
     const brand=await getBrandKit(ownerId);
-    const pdf=await buildStudioPdf(input.title,input.body,brand);
+    const pdf=await buildStudioPdf(input.title,input.body,brand,input.quickSigners?.map(r=>r.name));
     const id=input.id??(await createDocument({ownerId,title:input.title,status:"draft"}))?.id;
     if(!id)throw new Error("Unable to create draft");
     const stored=await storagePut(`${ownerId}/documents/${id}/studio-${randomUUID()}.pdf`,Buffer.from(pdf.bytes),"application/pdf");
@@ -64,7 +65,12 @@ export const studioRouter=router({
       await tx.update(payRequests).set({enabled:false,stripeAccountId:null}).where(and(eq(payRequests.documentId,id),eq(payRequests.ownerId,ownerId)));
       await tx.insert(documentStudioDrafts).values({documentId:id,ownerId,body:input.body,templateFill:input.templateFill??null}).onDuplicateKeyUpdate({set:{body:input.body,templateFill:input.templateFill??null}});
       await tx.update(documents).set({title:input.title,fileKey:stored.key,fileUrl:stored.url,pageCount:pdf.pageCount,...(!input.id&&input.suggestedSigners?{draftSigners:input.suggestedSigners}:{})}).where(and(eq(documents.id,id),eq(documents.ownerId,ownerId)));
-      await tx.insert(documentEvents).values({documentId:id,actorName:"You",eventType:"file_uploaded",detail:"Document Studio PDF generated; signing fields need preparation."});
+      if(input.quickSigners){
+        await tx.insert(documentRecipients).values(input.quickSigners.map((r,i)=>({...r,documentId:id,signingOrder:i+1,signingToken:randomUUID().replace(/-/g,"")})));
+        await tx.insert(documentFields).values(pdf.signingFields.map(f=>({...f,documentId:id})));
+        await tx.update(documents).set({draftSigners:input.quickSigners.map(r=>({role:r.name.slice(0,60)})),signingMode:"parallel"}).where(eq(documents.id,id));
+      }
+      await tx.insert(documentEvents).values({documentId:id,actorName:"You",eventType:"file_uploaded",detail:input.quickSigners?"Kai prepared signature and date fields for review; not sent.":"Document Studio PDF generated; signing fields need preparation."});
     });
     return {id,pageCount:pdf.pageCount,url:stored.url};
   }),

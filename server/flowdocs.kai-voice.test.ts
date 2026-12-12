@@ -153,7 +153,7 @@ describe("Kai voice intent and safety",()=>{
   expect(voiceAction("Create another agreement","draft",true,false,true)).toBe("new-task");
   expect(voiceAnnouncement("What is the effective date?",true,"draft","revise","clarification")).toBe("What is the effective date?");
   const page=readFileSync(new URL("../client/src/pages/KaiPage.tsx",import.meta.url),"utf8");
-  expect(page).toContain('void send("discuss",prompt,true)');
+  expect(page).toContain('signingTurn(mergeVoiceRequest(input,text))');
   expect(page).toContain("state.pendingVoiceDraft,state.pendingVoiceRevision");
   const panel=readFileSync(new URL("../client/src/components/KaiVoicePanel.tsx",import.meta.url),"utf8");
   expect(panel).not.toContain("if(!continueAfterReply)endSession()");
