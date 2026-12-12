@@ -29,6 +29,7 @@ describe("Public FlowDocs marketing library",()=>{
      const response=await fetch(base+page.path);
      expect(response.status).toBe(200);
      const html=await response.text();
+     if(page.path==="/solutions/industries"){expect(response.headers.get("cache-control")).toContain("must-revalidate");expect(response.headers.get("cdn-cache-control")).toBe("no-store");expect(html).toContain('id="flowdocs-industries-layout"');}
      expect(html).toContain('<link rel="canonical" href="https://myflowdoc.com'+page.path+'">');
      expect(html).toContain('<meta name="description"');
      expect(html).toContain('<h1>');

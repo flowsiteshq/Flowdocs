@@ -42,6 +42,16 @@ describe("People-first public marketing visuals",()=>{
   expect(hub).toContain("Lease drafts for review");
   expect(hub).toContain("Statements of work");
  });
+ it("ships the Industries layout inline so a stale shared CSS file cannot remove the design",()=>{
+  const hub=renderMarketingPage(marketingPages.find(p=>p.path==="/solutions/industries")!);
+  expect(hub).toContain('href="/marketing-library.css?v=20261212-2"');
+  const style=hub.match(/<style id="flowdocs-industries-layout">([\s\S]*?)<\/style>/)?.[1];
+  expect(style).toContain(".mi-hero{");
+  expect(style).toContain(".mi-mosaic{display:grid");
+  expect(style).toContain(".mi-directory{display:grid");
+  expect(style).toContain("@media(max-width:540px)");
+  expect(style).toContain(".mi-waiver-photo{background:url");
+ });
  it("selects editorial photography, without disrupting the free tools",()=>{
   for(const a of editorialArticles){
    const visual=editorialVisual(a.category,a.related);
