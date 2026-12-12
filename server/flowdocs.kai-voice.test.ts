@@ -1,6 +1,6 @@
 import {readFileSync} from "node:fs";
 import { afterEach,describe,expect,it,vi } from "vitest";
-import { voiceAction,voiceAnnouncement,mergeVoiceRequest,shouldRetryVoiceCooldown,KAI_VOICE_COOLDOWN_MESSAGE,incompleteVoiceTurn,endVoiceConversation,KAI_VOICE_SILENCE_MS,KAI_VOICE_SESSION_TURNS,KAI_VOICE_SESSION_MS } from "../shared/kaiVoice";
+import { voiceAction,voiceAnnouncement,mergeVoiceRequest,shouldRetryVoiceCooldown,KAI_VOICE_COOLDOWN_MESSAGE,incompleteVoiceTurn,endVoiceConversation,KAI_VOICE_SILENCE_MS,KAI_VOICE_SESSION_TURNS,KAI_VOICE_SESSION_MS,recoverEmptyVoiceTurn,emptyVoiceError,mergeVoiceFragment,voiceActivity,KAI_VOICE_MAX_EMPTY_WINDOWS } from "../shared/kaiVoice";
 import { transcribeKaiRecording,voiceRecordingInput,kaiVoiceRouter,naturalSpeechInput,synthesizeKaiSpeech } from "./kaiVoice";
 import type {TrpcContext} from "./_core/context";
 afterEach(()=>vi.unstubAllGlobals());
@@ -15,6 +15,39 @@ describe("Kai voice intent and safety",()=>{
   expect(incompleteVoiceTurn("I'd like to create an NDA between Example A and Example B")).toBe(false);
   expect(incompleteVoiceTurn("Make it mutual")).toBe(false);
   expect(KAI_VOICE_SILENCE_MS).toBeGreaterThanOrEqual(4000);
+ });
+ it("recovers from the reported Between → no speech problem without losing the fragment",()=>{
+  const fragment="Between.";
+  expect(emptyVoiceError(new Error("No speech was detected. Try again."))).toBe(true);
+  expect(emptyVoiceError(new Error("API key not configured"))).toBe(false);
+  expect(recoverEmptyVoiceTurn(true,0,3000)).toBe(true);
+  expect(recoverEmptyVoiceTurn(true,1,28000)).toBe(true);
+  expect(recoverEmptyVoiceTurn(true,KAI_VOICE_MAX_EMPTY_WINDOWS,56000)).toBe(false);
+  expect(recoverEmptyVoiceTurn(false,0,0)).toBe(false);
+  expect(recoverEmptyVoiceTurn(true,0,KAI_VOICE_SESSION_MS)).toBe(false);
+  expect(mergeVoiceFragment(fragment,"")).toBe(fragment);
+  expect(mergeVoiceFragment(fragment,"Example A and Example B")).toBe("Between Example A and Example B");
+  expect(mergeVoiceFragment(fragment,"Between Example A and Example B")).toBe("Between Example A and Example B");
+  expect(mergeVoiceRequest(fragment,"Example A and Example B")).toBe("Between Example A and Example B");
+ });
+ it("detects quiet speech that the prior fixed threshold discarded and ignores short spikes",()=>{
+  const activity=voiceActivity();
+  for(let i=0;i<12;i++)expect(activity.sample(.001,i*20,20).heard).toBe(false);
+  expect(activity.sample(.03,240,20).heard).toBe(false);
+  expect(activity.sample(.001,260,20).heard).toBe(false);
+  for(let i=0;i<3;i++)expect(activity.sample(.006,280+i*20,20).heard).toBe(false);
+  const voiced=activity.sample(.006,340,20);
+  expect(voiced.heard).toBe(true);expect(voiced.lastSpeech).toBe(340);
+  expect(activity.sample(.001,2000,20).lastSpeech).toBe(340);
+ });
+ it("retains a warm mic only during the explicitly started session",()=>{
+  const panel=readFileSync(new URL("../client/src/components/KaiVoicePanel.tsx",import.meta.url),"utf8");
+  expect(panel).toContain("clean(activeSession.current)");
+  expect(panel).toContain("t.enabled=false");
+  expect(panel).toContain("t.enabled=true");
+  expect(panel).toContain("activeSession.current=false;releaseMic()");
+  expect(panel).toContain('if(emptyVoiceError(e)){deliver("",run);return}');
+  expect(panel).toContain("getFloatTimeDomainData");
  });
  it("starts continuous conversation on explicit user initiation and prevents unintended sending",()=>{
   expect(KAI_VOICE_SESSION_TURNS).toBe(12);

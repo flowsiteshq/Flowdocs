@@ -1,11 +1,41 @@
 export type VoiceMode="draft"|"review"|"help";
 export type VoiceAction="discuss"|"generate"|"revise"|"prepare"|"new-task";
 export const KAI_VOICE_MAX_SECONDS=60;
-export const KAI_VOICE_SILENCE_MS=4200;
+export const KAI_VOICE_SILENCE_MS=5000;
 export const KAI_VOICE_IDLE_MS=25000;
 export const KAI_VOICE_SESSION_MS=10*60*1000;
 export const KAI_VOICE_SESSION_TURNS=12;
 export const KAI_VOICE_MAX_FRAGMENTS=3;
+export const KAI_VOICE_MAX_EMPTY_WINDOWS=2;
+/** Keep a fragment through a transient empty recognition, without submitting it. */
+export function recoverEmptyVoiceTurn(active:boolean,emptyWindows:number,elapsedMs:number){
+ return active&&emptyWindows<KAI_VOICE_MAX_EMPTY_WINDOWS&&elapsedMs<KAI_VOICE_SESSION_MS;
+}
+export function emptyVoiceError(error:unknown){
+ const message=error instanceof Error?error.message:typeof error==="object"&&error!==null&&"message" in error?String(error.message):"";
+ return /no speech (?:was )?detected|no-speech|recording is empty/i.test(message);
+}
+export function mergeVoiceFragment(first:string,second:string){
+ const a=first.trim(),b=second.trim();
+ if(!a)return b.slice(0,12000);
+ if(!b)return a.slice(0,12000);
+ const prefix=a.replace(/[.!?,;:…]+$/,"").trim();
+ if(b.toLowerCase()===prefix.toLowerCase()||b.toLowerCase().startsWith(prefix.toLowerCase()+" "))return b.slice(0,12000);
+ return [(incompleteVoiceTurn(a)?prefix:a),b].join(" ").slice(0,12000);
+}
+// Low-level speech energy is common on mobile microphones. Track the local
+// noise floor rather than using a single fixed threshold for all devices.
+export function voiceActivity(){
+ let noise=.002,heard=false,streak=0,lastSpeech=0,peak=0;
+ return {sample(rms:number,now:number,frameMs:number){
+  peak=Math.max(peak,rms);
+  const threshold=Math.max(.003,noise*2.4);
+  if(rms>threshold){streak+=Math.min(100,Math.max(0,frameMs));if(streak>=65){heard=true;lastSpeech=now}}
+  else {streak=0;if(!heard)noise=Math.max(.0004,noise*.94+rms*.06)}
+  return {heard,lastSpeech,peak};
+ }};
+}
+
 /** Avoid committing an obviously unfinished dictation to a billable drafting action. */
 export function incompleteVoiceTurn(text:string){
  const normalized=text.trim().toLowerCase().replace(/[.,!?;:…]+$/,"").trim();
@@ -27,7 +57,7 @@ export function voiceRetryIntent(text:string){
 export function mergeVoiceRequest(unsent:string,text:string){
  const prior=unsent.trim(),next=text.trim();
  if(prior&&(voiceRetryIntent(next)||prior===next))return prior.slice(0,12000);
- return [prior,next].filter(Boolean).join(" ").slice(0,12000);
+ return mergeVoiceFragment(prior,next);
 }
 /** Speech selects drafting intent, never document delivery or signature placement. */
 export function voiceAction(text:string,mode:VoiceMode,completed:boolean,pendingDraft:boolean):VoiceAction {
