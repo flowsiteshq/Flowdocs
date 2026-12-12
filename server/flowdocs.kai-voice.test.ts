@@ -1,7 +1,7 @@
 import {readFileSync} from "node:fs";
 import { afterEach,describe,expect,it,vi } from "vitest";
-import { voiceAction,voiceAnnouncement,mergeVoiceRequest,shouldRetryVoiceCooldown,KAI_VOICE_COOLDOWN_MESSAGE,incompleteVoiceTurn,endVoiceConversation,KAI_VOICE_SILENCE_MS,KAI_VOICE_SESSION_TURNS,KAI_VOICE_SESSION_MS,recoverEmptyVoiceTurn,emptyVoiceError,mergeVoiceFragment,voiceActivity,KAI_VOICE_MAX_EMPTY_WINDOWS } from "../shared/kaiVoice";
-import { transcribeKaiRecording,voiceRecordingInput,kaiVoiceRouter,naturalSpeechInput,synthesizeKaiSpeech } from "./kaiVoice";
+import { voiceAction,voiceAnnouncement,mergeVoiceRequest,shouldRetryVoiceCooldown,KAI_VOICE_COOLDOWN_MESSAGE,incompleteVoiceTurn,endVoiceConversation,KAI_VOICE_SILENCE_MS,KAI_VOICE_SESSION_TURNS,KAI_VOICE_SESSION_MS,recoverEmptyVoiceTurn,emptyVoiceError,mergeVoiceFragment,voiceActivity,KAI_VOICE_MAX_EMPTY_WINDOWS,KAI_ACKNOWLEDGMENTS,shouldPlayVoiceAcknowledgment } from "../shared/kaiVoice";
+import { transcribeKaiRecording,voiceRecordingInput,kaiVoiceRouter,naturalSpeechInput,synthesizeKaiSpeech,kaiAcknowledgmentClips } from "./kaiVoice";
 import type {TrpcContext} from "./_core/context";
 afterEach(()=>vi.unstubAllGlobals());
 describe("Kai voice intent and safety",()=>{
@@ -15,6 +15,24 @@ describe("Kai voice intent and safety",()=>{
   expect(incompleteVoiceTurn("I'd like to create an NDA between Example A and Example B")).toBe(false);
   expect(incompleteVoiceTurn("Make it mutual")).toBe(false);
   expect(KAI_VOICE_SILENCE_MS).toBeGreaterThanOrEqual(4000);
+ });
+ it("acknowledges a captured turn only while processing, never while listening",()=>{
+  const processing={processing:true,capture:"idle",spoken:true,visible:true,hasClip:true};
+  expect(shouldPlayVoiceAcknowledgment(processing)).toBe(true);
+  expect(shouldPlayVoiceAcknowledgment({...processing,capture:"recording"})).toBe(false);
+  expect(shouldPlayVoiceAcknowledgment({...processing,processing:false})).toBe(false);
+  expect(shouldPlayVoiceAcknowledgment({...processing,visible:false})).toBe(false);
+  expect(shouldPlayVoiceAcknowledgment({...processing,spoken:false})).toBe(false);
+  expect(shouldPlayVoiceAcknowledgment({...processing,hasClip:false})).toBe(false);
+  expect(KAI_ACKNOWLEDGMENTS).toContain("Mm-hmm.");
+ });
+ it("reuses only fixed acknowledgment clips across requests",async()=>{
+  const fn=vi.fn().mockImplementation(async()=>new Response(Uint8Array.from([1,2,3]),{headers:{"content-type":"audio/mpeg"}}));
+  vi.stubGlobal("fetch",fn);
+  const first=await kaiAcknowledgmentClips("fake-key","ack-test-voice");
+  const second=await kaiAcknowledgmentClips("fake-key","ack-test-voice");
+  expect(first).toEqual(second);expect(fn).toHaveBeenCalledTimes(KAI_ACKNOWLEDGMENTS.length);
+  expect(fn.mock.calls.map(c=>JSON.parse(c[1].body).text)).toEqual([...KAI_ACKNOWLEDGMENTS]);
  });
  it("recovers from the reported Between → no speech problem without losing the fragment",()=>{
   const fragment="Between.";
@@ -128,6 +146,7 @@ describe("ElevenLabs natural voice",()=>{
   const caller=kaiVoiceRouter.createCaller({user:null,req:{} as TrpcContext["req"],res:{} as TrpcContext["res"]});
   await expect(caller.speak({text:"Hello"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
   await expect(caller.naturalStatus()).rejects.toMatchObject({code:"UNAUTHORIZED"});
+  await expect(caller.acknowledgments()).rejects.toMatchObject({code:"UNAUTHORIZED"});
  });
  it("routes bounded speech to ElevenLabs and returns MP3 without exposing the key",async()=>{
   const bytes=Uint8Array.from([1,2,3,4]);

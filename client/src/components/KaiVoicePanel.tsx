@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import { Mic, MicOff, Volume2, Square, AudioLines, CircleHelp } from "lucide-react";
 import {trpc} from "@/lib/trpc";
-import {KAI_VOICE_MAX_BYTES,KAI_VOICE_MAX_SECONDS,KAI_VOICE_SILENCE_MS,KAI_VOICE_IDLE_MS,KAI_VOICE_SESSION_MS,KAI_VOICE_SESSION_TURNS,KAI_VOICE_MAX_FRAGMENTS,incompleteVoiceTurn,endVoiceConversation,recoverEmptyVoiceTurn,emptyVoiceError,mergeVoiceFragment,voiceActivity} from "../../../shared/kaiVoice";
+import {KAI_VOICE_MAX_BYTES,KAI_VOICE_MAX_SECONDS,KAI_VOICE_SILENCE_MS,KAI_VOICE_IDLE_MS,KAI_VOICE_SESSION_MS,KAI_VOICE_SESSION_TURNS,KAI_VOICE_MAX_FRAGMENTS,incompleteVoiceTurn,endVoiceConversation,recoverEmptyVoiceTurn,emptyVoiceError,mergeVoiceFragment,voiceActivity,KAI_ACKNOWLEDGMENT_DELAY_MS,shouldPlayVoiceAcknowledgment} from "../../../shared/kaiVoice";
 import "./kai-voice.css";
 type SpeechEvent={resultIndex:number;results:ArrayLike<{isFinal:boolean;0:{transcript:string}}>};
 type Recognition={lang:string;continuous:boolean;interimResults:boolean;onresult:((event:SpeechEvent)=>void)|null;onerror:((event:{error:string})=>void)|null;onend:(()=>void)|null;start():void;stop():void;abort():void};
@@ -25,28 +25,38 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
  const transcribe=trpc.kaiVoice.transcribe.useMutation();
  const naturalStatus=trpc.kaiVoice.naturalStatus.useQuery(undefined,{retry:false});
  const naturalSpeak=trpc.kaiVoice.speak.useMutation();
+ const acknowledgmentRequest=trpc.kaiVoice.acknowledgments.useMutation();
+ const acknowledgmentClips=useRef<{text:string;audio:string}[]>([]),ackTimer=useRef<number|undefined>(undefined),ackIndex=useRef(0),ackLoading=useRef(false);
+ const warmAcknowledgments=()=>{
+  if(acknowledgmentClips.current.length||ackLoading.current)return;
+  ackLoading.current=true;
+  void acknowledgmentRequest.mutateAsync().then(clips=>{acknowledgmentClips.current=clips}).catch(()=>{}).finally(()=>{ackLoading.current=false});
+ };
+ const clearAcknowledgment=()=>{if(ackTimer.current!==undefined)window.clearTimeout(ackTimer.current);ackTimer.current=undefined};
  const [playing,setPlaying]=useState(false);
  const naturalAvailable=naturalStatus.data?.available===true;
  const canPlay=naturalAvailable;
  const playbackRun=useRef(0),player=useRef<HTMLAudioElement|null>(null),audioUrl=useRef<string|null>(null);
  const cachedSpeech=useRef<{text:string;audio:string}|null>(null);
+ const acknowledging=useRef(false),queuedReply=useRef<(()=>void)|null>(null),ackDeadline=useRef<number|undefined>(undefined);
  const stopSpeech=(update=true)=>{
-  playbackRun.current++;
+  clearAcknowledgment();if(ackDeadline.current!==undefined)window.clearTimeout(ackDeadline.current);ackDeadline.current=undefined;acknowledging.current=false;queuedReply.current=null;playbackRun.current++;
   if(player.current){player.current.onended=null;player.current.onerror=null;player.current.pause();player.current.removeAttribute("src");player.current=null}
   if(audioUrl.current){URL.revokeObjectURL(audioUrl.current);audioUrl.current=null}
   if(update)setPlaying(false);
  };
- const playReply=(text:string,onEnd?:()=>void)=>{
-  stopSpeech();const run=playbackRun.current;
-  const done=()=>{if(run===playbackRun.current){stopSpeech();onEnd?.()}};
-  const fail=(message:string)=>{if(run===playbackRun.current){stopSpeech();endSession();setError(message)}};
-  setPlaying(true);setError("");
+ const playReply=(text:string,onEnd?:()=>void,ackAudio?:string)=>{
+  stopSpeech();const run=playbackRun.current;acknowledging.current=!!ackAudio;
+  const done=()=>{if(run===playbackRun.current){const next=queuedReply.current;stopSpeech();onEnd?.();next?.()}};
+  const fail=(message:string)=>{if(run===playbackRun.current){const next=queuedReply.current;stopSpeech();if(!ackAudio){endSession();setError(message)}else next?.()}};
+  if(ackAudio)ackDeadline.current=window.setTimeout(done,2500);
+  setPlaying(true);if(!ackAudio)setError("");
   void (async()=>{
    try{
     if(!naturalAvailable)throw new Error("ElevenLabs voice is not configured yet.");
-    const result=cachedSpeech.current?.text===text?cachedSpeech.current:await naturalSpeak.mutateAsync({text:text.trim().slice(0,1500)});
+    const result=ackAudio?{audio:ackAudio}:cachedSpeech.current?.text===text?cachedSpeech.current:await naturalSpeak.mutateAsync({text:text.trim().slice(0,1500)});
     if(run!==playbackRun.current||document.hidden)return;
-    cachedSpeech.current={text,audio:result.audio};
+    if(!ackAudio)cachedSpeech.current={text,audio:result.audio};
     const audio=new Audio();player.current=audio;
     const binary=atob(result.audio),bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
     const url=URL.createObjectURL(new Blob([bytes],{type:"audio/mpeg"}));audioUrl.current=url;
@@ -55,6 +65,15 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
    }catch(e){fail(e instanceof Error?e.message:"Natural voice playback is unavailable. Read Kai's reply or try Replay Kai.")}
   })();
  };
+ const acknowledgeWhileThinking=()=>{
+  clearAcknowledgment();
+  ackTimer.current=window.setTimeout(()=>{
+   ackTimer.current=undefined;
+   const clips=acknowledgmentClips.current;
+   if(!shouldPlayVoiceAcknowledgment({processing:live.current.disabled,capture:live.current.capture,spoken:live.current.speakResponses,visible:!document.hidden,hasClip:clips.length>0}))return;
+   const clip=clips[ackIndex.current++%clips.length];playReply(clip.text,undefined,clip.audio);
+  },KAI_ACKNOWLEDGMENT_DELAY_MS);
+ };
  const clean=(keepMic=false)=>{
   if(timeout.current!==undefined)window.clearTimeout(timeout.current);timeout.current=undefined;
   if(animation.current!==undefined)window.cancelAnimationFrame(animation.current);animation.current=undefined;
@@ -62,7 +81,7 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
   if(keepMic){stream.current?.getAudioTracks().forEach(t=>t.enabled=false)}else releaseMic();
  };
  const cancel=(update=true)=>{
-  generation.current++;fragments.current="";fragmentCount.current=0;emptyWindows.current=0;activeSession.current=false;if(sessionTimer.current!==undefined)window.clearTimeout(sessionTimer.current);sessionTimer.current=undefined;if(followTimer.current!==undefined)window.clearTimeout(followTimer.current);followTimer.current=undefined;
+  clearAcknowledgment();generation.current++;fragments.current="";fragmentCount.current=0;emptyWindows.current=0;activeSession.current=false;if(sessionTimer.current!==undefined)window.clearTimeout(sessionTimer.current);sessionTimer.current=undefined;if(followTimer.current!==undefined)window.clearTimeout(followTimer.current);followTimer.current=undefined;
   if(recognition.current){try{recognition.current.abort()}catch{}recognition.current=null;}
   if(recorder.current?.state==="recording"){try{recorder.current.stop()}catch{}}
   recorder.current=null;clean();if(update){setCapture("idle");setSession(false);setNotice("");}
@@ -95,7 +114,7 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
    if(activeSession.current&&fragmentCount.current<KAI_VOICE_MAX_FRAGMENTS){setNotice("I’m still listening — finish your thought.");scheduleNext(250);return}
    preservePartial();setError("Your unfinished thought is in the message field. Continue or submit it when ready.");return;
   }
-  fragments.current="";fragmentCount.current=0;turns.current++;callback.current(text,auto);
+  fragments.current="";fragmentCount.current=0;turns.current++;callback.current(text,auto);if(auto&&speakResponses&&canPlay)acknowledgeWhileThinking();
  };
  const beginNative=(run:number)=>{
   const Ctor=recognitionConstructor();if(!Ctor){setError("Live recognition is unavailable. Try recording instead.");setCapture("idle");preservePartial();return}
@@ -157,25 +176,25 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
    }catch{/* Stop button and bounded duration remain available. */}
   }catch(e){if(run===generation.current){clean();setCapture("idle");preservePartial();setError("Unable to access your microphone. Check browser permissions or type your request.")}}
  };
- const start=(followup=false)=>{if(live.current.disabled||live.current.capture!=="idle")return;if(!followup){endSession();stopSpeech();fragments.current="";fragmentCount.current=0;emptyWindows.current=0;setNotice("");if(handsFree&&auto&&speakResponses&&canPlay){activeSession.current=true;sessionStarted.current=Date.now();turns.current=0;setSession(true);sessionTimer.current=window.setTimeout(()=>{preservePartial();cancel();stopSpeech()},KAI_VOICE_SESSION_MS)}}else stopSpeech();setError("");if(fragments.current&&emptyWindows.current===0)setNotice("I’m still listening — finish your thought.");setTranscript(fragments.current);setCapture("starting");const run=++generation.current;if(recordInstead||!native)void beginRecording(run);else beginNative(run)};
+ const start=(followup=false)=>{if(live.current.disabled||live.current.capture!=="idle")return;if(!followup){endSession();stopSpeech();if(auto&&speakResponses&&canPlay)warmAcknowledgments();fragments.current="";fragmentCount.current=0;emptyWindows.current=0;setNotice("");if(handsFree&&auto&&speakResponses&&canPlay){activeSession.current=true;sessionStarted.current=Date.now();turns.current=0;setSession(true);sessionTimer.current=window.setTimeout(()=>{preservePartial();cancel();stopSpeech()},KAI_VOICE_SESSION_MS)}}else stopSpeech();setError("");if(fragments.current&&emptyWindows.current===0)setNotice("I’m still listening — finish your thought.");setTranscript(fragments.current);setCapture("starting");const run=++generation.current;if(recordInstead||!native)void beginRecording(run);else beginNative(run)};
  const startRef=useRef(start);startRef.current=start;
  useEffect(()=>{
    if(replyId===lastReplyId.current||!reply)return;
-   lastReplyId.current=replyId;
+   lastReplyId.current=replyId;clearAcknowledgment();
    if(!continueAfterReply)endSession();
    const next=()=>{
     if(!activeSession.current||!live.current.handsFree||!live.current.auto||document.hidden||turns.current>=KAI_VOICE_SESSION_TURNS||Date.now()-sessionStarted.current>=KAI_VOICE_SESSION_MS){endSession();return}
     scheduleNext(150);
    };
-   if(speakResponses&&canPlay&&!document.hidden){playReply(reply,next)}else endSession();
+   if(speakResponses&&canPlay&&!document.hidden){const respond=()=>playReply(reply,next);if(acknowledging.current)queuedReply.current=respond;else respond()}else endSession();
  },[replyId]);
  const stop=()=>{if(recognition.current){try{recognition.current.stop()}catch{cancel()}}else if(recorder.current?.state==="recording")recorder.current.stop();else cancel()};
  const active=capture!=="idle";const canCapture=native||recording;
  return <section className="fd-kai-voice" aria-label="Talk to Kai">
-   <div className="fd-kai-voice-head"><div className={"fd-kai-voice-orb "+(active?"fd-kai-voice-active":"")}><AudioLines size={29}/></div><div><span>VOICE ASSISTANT</span><h3>Talk to Kai</h3><p>Say what you want to create. Kai can draft, clarify and speak back.</p></div></div>
+   <div className="fd-kai-voice-head"><div className={"fd-kai-voice-orb "+(active?"fd-kai-voice-active":"")}><AudioLines size={29}/></div><div><span>VOICE ASSISTANT</span><h3>Talk to Kai</h3><p>Say what you want to create. Kai can draft, clarify, acknowledge and speak back.</p></div></div>
    <div className="fd-kai-voice-actions">
     {!active?<button className="fd-kai-voice-primary" type="button" disabled={disabled||playing||session||!canCapture} onClick={()=>start(false)}><Mic size={19}/> {handsFree&&auto&&speakResponses&&canPlay?"Start conversation":"Start voice command"}</button>:<><button className="fd-kai-voice-primary" type="button" disabled={capture==="transcribing"} onClick={stop}><Square size={16}/> {capture==="starting"?"Cancel microphone":capture==="transcribing"?"Transcribing…":"Finish speaking"}</button><button type="button" className="fd-kai-voice-secondary" onClick={()=>cancel()}><MicOff size={17}/> Cancel</button></>}
-    {playing&&<button type="button" className="fd-kai-voice-secondary" onClick={()=>{endSession();stopSpeech()}}><Square size={16}/> Stop speaking</button>}{session&&<button type="button" className="fd-kai-voice-secondary" onClick={()=>{cancel();stopSpeech()}}>End conversation</button>}{reply&&<button type="button" className="fd-kai-voice-secondary" onClick={()=>{endSession();playReply(reply)}} disabled={active||playing||session||!canPlay}><Volume2 size={17}/> Replay Kai</button>}
+    {playing&&<button type="button" className="fd-kai-voice-secondary" onClick={()=>{endSession();stopSpeech()}}><Square size={16}/> Stop speaking</button>}{playing&&session&&!disabled&&<button type="button" className="fd-kai-voice-secondary" onClick={()=>{stopSpeech();scheduleNext(150)}}><Mic size={16}/> Interrupt Kai</button>}{session&&<button type="button" className="fd-kai-voice-secondary" onClick={()=>{cancel();stopSpeech()}}>End conversation</button>}{reply&&<button type="button" className="fd-kai-voice-secondary" onClick={()=>{endSession();playReply(reply)}} disabled={active||playing||session||!canPlay}><Volume2 size={17}/> Replay Kai</button>}
    </div>
    <div className="fd-kai-voice-options"><label><input type="checkbox" checked={auto} onChange={e=>{setAuto(e.target.checked);if(!e.target.checked)endSession()}} disabled={active||session}/> Automatically submit voice commands</label><label><input type="checkbox" checked={speakResponses&&canPlay} onChange={e=>{onSpeakResponses(e.target.checked);if(!e.target.checked){endSession();stopSpeech()}}} disabled={!canPlay||session}/> Speak Kai's responses with ElevenLabs</label><label><input type="checkbox" checked={handsFree} disabled={active||session||!auto||!speakResponses||!canPlay} onChange={e=>{setHandsFree(e.target.checked);if(!e.target.checked)endSession()}}/> Continuous conversation (up to 12 turns)</label>{native&&recording&&<label><input type="checkbox" checked={recordInstead} disabled={active||session} onChange={e=>setRecordInstead(e.target.checked)}/> Patient listening (recommended)</label>}</div>
    <div className="fd-kai-voice-options" aria-label="Voice style"><strong>{naturalAvailable?"Natural voice · ElevenLabs active":naturalStatus.isPending?"Checking natural voice…":"Natural voice unavailable · text replies only"}</strong>{naturalAvailable&&<button type="button" className="fd-kai-voice-secondary" disabled={active||playing||session} onClick={()=>{endSession();playReply("Hi, I'm Kai. Tell me what you'd like to create today, and we'll take it from there.")}}><Volume2 size={16}/> Preview voice</button>}</div>

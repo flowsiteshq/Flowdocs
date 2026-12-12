@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure,router } from "./_core/trpc";
-import { KAI_VOICE_MAX_BYTES } from "../shared/kaiVoice";
+import { KAI_VOICE_MAX_BYTES,KAI_ACKNOWLEDGMENTS } from "../shared/kaiVoice";
 import { kaiAllowance } from "./kai";
 const extensions:Record<string,string>={"audio/webm":"webm","audio/mp4":"mp4","audio/ogg":"ogg","audio/wav":"wav","audio/mpeg":"mp3","audio/x-m4a":"m4a","video/webm":"webm","video/mp4":"mp4"};
 export const voiceRecordingInput=z.object({
@@ -68,7 +68,26 @@ export async function synthesizeKaiSpeech(text:string,key:string,voiceId:string)
  if(!bytes.length||bytes.length>2_000_000)throw new TRPCError({code:"BAD_GATEWAY",message:"Natural voice audio is unavailable."});
  return {audio:bytes.toString("base64"),mime:"audio/mpeg" as const};
 }
+// Only fixed, generic acknowledgments are cached: never user speech or document text.
+type AckClip={text:string;audio:string;mime:"audio/mpeg"};
+let ackCache:{configuration:string;promise:Promise<AckClip[]>;retryAfter:number}|null=null;
+export function kaiAcknowledgmentClips(key:string,voiceId:string){
+ const configuration=voiceId+":"+(process.env.KAI_ELEVENLABS_MODEL||"eleven_flash_v2_5");
+ if(ackCache?.configuration===configuration&&Date.now()<ackCache.retryAfter)return ackCache.promise;
+ const entry={configuration,promise:Promise.resolve([] as AckClip[]),retryAfter:Infinity};
+ entry.promise=Promise.allSettled(KAI_ACKNOWLEDGMENTS.map(async text=>({text,...await synthesizeKaiSpeech(text,key,voiceId)}))).then(results=>{
+  const clips=results.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
+  if(clips.length!==KAI_ACKNOWLEDGMENTS.length)entry.retryAfter=Date.now()+300000;
+  return clips;
+ }).catch(()=>{entry.retryAfter=Date.now()+300000;return []});
+ ackCache=entry;return entry.promise;
+}
 export const kaiVoiceRouter=router({
+ acknowledgments:protectedProcedure.mutation(async({ctx})=>{
+  const key=process.env.ELEVENLABS_API_KEY;
+  if(!key||!(await kaiAllowance(ctx.user)).limit)return [];
+  return kaiAcknowledgmentClips(key,process.env.KAI_ELEVENLABS_VOICE_ID||"JBFqnCBsd6RMkjVDRZzb");
+ }),
  naturalStatus:protectedProcedure.query(()=>({available:!!process.env.ELEVENLABS_API_KEY})),
  speak:protectedProcedure.input(naturalSpeechInput).mutation(async({ctx,input})=>{
   const key=process.env.ELEVENLABS_API_KEY;
