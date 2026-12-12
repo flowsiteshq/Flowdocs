@@ -51,6 +51,19 @@ describe("People-first public marketing visuals",()=>{
    expect(renderMarketingPage(page)).toContain('/industry-images/'+id+'-v2.webp');
   }
  });
+ it("shares the hero equally among all sixteen industries using lightweight linked tiles",()=>{
+  const hub=renderMarketingPage(marketingPages.find(p=>p.path==="/solutions/industries")!);
+  const mosaic=hub.match(/<div class="mi-mosaic"[^>]*>([\s\S]*?)<\/div>/)?.[1]??"";
+  expect((mosaic.match(/class="mi-mosaic-item"/g)??[]).length).toBe(16);
+  for(const v of industryVisuals){
+   const tile=v.image.replace("-v2.webp","-tile.webp");
+   expect(mosaic).toContain('src="'+tile+'"');
+   expect(mosaic).toContain('href="'+v.href+'"');
+   expect(statSync(new URL("../client/public"+tile,import.meta.url)).size).toBeLessThan(35000);
+  }
+  expect(hub).toContain("grid-template-columns:repeat(4,minmax(0,1fr))");
+  expect(hub).not.toContain(".mi-mosaic-0");
+ });
  it("ships the Industries layout inline so a stale shared CSS file cannot remove the design",()=>{
   const hub=renderMarketingPage(marketingPages.find(p=>p.path==="/solutions/industries")!);
   expect(hub).toContain('href="/marketing-library.css?v=20261212-2"');
