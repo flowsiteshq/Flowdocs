@@ -1,7 +1,8 @@
 import {afterEach,describe,it,expect,vi} from "vitest";
-import {US_STATES,REVIEW_CATEGORIES,jurisdictionProfile,jurisdictionDraftContext,jurisdictionResearchSchema,addJurisdictionTerms,readJurisdictionTerms} from "../shared/jurisdictionReview";
+import {agreementResearchRequest,agreementResearchName,explicitReviewStates,skipJurisdictionAnswer,US_STATES,REVIEW_CATEGORIES,jurisdictionProfile,jurisdictionDraftContext,jurisdictionResearchSchema,addJurisdictionTerms,readJurisdictionTerms} from "../shared/jurisdictionReview";
 import {createTemplateFill,renderTemplateFill,templateFillSchema} from "../shared/studioTemplateFill";
-import {parseJurisdictionResearch,researchJurisdiction} from "./jurisdictionResearch";
+import {stateResearchDomains,parseJurisdictionResearch,researchJurisdiction} from "./jurisdictionResearch";
+import {AGREEMENT_PROFILES} from "../shared/kaiAgreementKnowledge";
 import {kaiInput} from "./kai";
 const researched={status:"completed",output:[
  {type:"web_search_call",status:"completed"},
@@ -22,6 +23,25 @@ describe("jurisdiction-aware drafting",()=>{
   expect(jurisdictionDraftContext("TX")).toContain("not an agreed choice of law");
   expect(jurisdictionResearchSchema.safeParse({state:"INVALID",category:"membership"}).success).toBe(false);
  });
+ it("maps all 72 agreement profiles across every supported state without guessing a location",()=>{
+  for(const [state] of US_STATES){
+   expect(stateResearchDomains(state).length).toBeGreaterThan(10);
+   for(const p of AGREEMENT_PROFILES){
+    const r=agreementResearchRequest(state,[p.aliases[0]]);
+    expect(r.agreementProfileId).toBe(p.id);
+    expect(agreementResearchName(r)).toBe(p.title);
+    expect(jurisdictionResearchSchema.safeParse(r).success).toBe(true);
+   }
+  }
+  expect(explicitReviewStates("The student is in Maryland and the business is in Texas")).toEqual(["MD","TX"]);
+  expect(explicitReviewStates("Texas",true)).toEqual(["TX"]);
+  expect(explicitReviewStates("TX",true)).toEqual(["TX"]);
+  expect(explicitReviewStates("I need a contract in my company",true)).toEqual([]);
+  expect(explicitReviewStates("The business is My Texas Company")).toEqual([]);
+  expect(explicitReviewStates("Washington, DC",true)).toEqual(["DC"]);
+  expect(skipJurisdictionAnswer("Not sure.")).toBe(true);
+  expect(jurisdictionResearchSchema.safeParse({state:"TX",category:"lease",agreementProfileId:"CUSTOMER PRIVATE TEXT"}).success).toBe(false);
+ });
  it("persists only explicitly approved terms; changing review state never overwrites existing text",()=>{
   const form=createTemplateFill("membership")!,original=renderTemplateFill(form);
   expect(renderTemplateFill({...form,jurisdictionState:"TX"})).toBe(original);
@@ -39,6 +59,7 @@ describe("jurisdiction-aware drafting",()=>{
  });
  it("ignores model-created URLs and requires a completed search plus real government citations",()=>{
   expect(parseJurisdictionResearch(researched,{state:"TX",category:"membership"}).sources).toEqual([{title:"Texas Occupations Code",url:"https://tcss.legis.texas.gov/resources/OC/htm/OC.702.htm"}]);
+  expect(()=>parseJurisdictionResearch(researched,{state:"CA",category:"membership"})).toThrow(/non-government/);
   expect(()=>parseJurisdictionResearch({...researched,output:[researched.output[1]]},{state:"TX",category:"membership"})).toThrow("not completed");
   expect(()=>parseJurisdictionResearch({...researched,output:[researched.output[0],{type:"message",content:[{type:"output_text",text:"Unverified conclusion with a made up link.",annotations:[{type:"url_citation",url:"https://gov.example.com/fake"}]}]}]},{state:"TX",category:"membership"})).toThrow(/official-source|non-government/);
  });

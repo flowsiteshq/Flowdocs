@@ -1,6 +1,6 @@
 export type KaiMode = "draft" | "review" | "help";
 export type KaiMessage = {role: "user" | "assistant"; content: string};
-export type KaiResume = {mode: KaiMode; messages: KaiMessage[]; input: string; workflowId?: string; completed?: boolean; pendingVoiceDraft?: boolean; pendingVoiceRevision?: boolean; signingRequested?: boolean; signingRecipients?: import("../../../shared/kaiSigning").KaiSigner[]; signingCollect?: boolean; updatedAt: number};
+export type KaiResume = {mode: KaiMode; messages: KaiMessage[]; input: string; workflowId?: string; completed?: boolean; pendingVoiceDraft?: boolean; pendingVoiceRevision?: boolean; signingRequested?: boolean; signingRecipients?: import("../../../shared/kaiSigning").KaiSigner[]; signingCollect?: boolean; jurisdictionState?: import("../../../shared/jurisdictionReview").StateCode; jurisdictionSkipped?: boolean; jurisdictionPending?: {action:"generate"|"revise";prompt:string}; stateReview?: import("../../../shared/jurisdictionReview").JurisdictionResearchResult | null; stateReviewUnavailable?: boolean; updatedAt: number};
 const PREFIX = "flowdocs_kai_resume_v1:";
 export function kaiResumeKey(userId: number, documentId?: number) {
   return PREFIX + userId + ":" + (documentId ?? "workspace");

@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/mysql2";
 import { migrate } from "drizzle-orm/mysql2/migrator";
 import path from "node:path";
 import { verifyPrivateStorage } from "./storage";
-import { runKaiSmokeTest, runKaiDraftSmokeTest, runKaiKnowledgeSmokeTest } from "./kaiSmoke";
+import { runKaiSmokeTest, runKaiDraftSmokeTest, runKaiKnowledgeSmokeTest, runKaiStateResearchSmokeTest } from "./kaiSmoke";
 
 async function run() {
   const url = process.env.DATABASE_URL;
@@ -23,5 +23,6 @@ async function run() {
   if (process.env.KAI_SMOKE_TEST === "true") await runKaiSmokeTest();
   if (process.env.KAI_DRAFT_SMOKE_TEST === "true") await runKaiDraftSmokeTest();
   if (process.env.KAI_KNOWLEDGE_SMOKE_TEST === "true") await runKaiKnowledgeSmokeTest();
+  if (process.env.KAI_STATE_SMOKE_TEST === "true") await runKaiStateResearchSmokeTest();
 }
 run().catch(error => { console.error("Database migration failed", error instanceof Error ? error.message : "Unknown error"); process.exitCode = 1; });

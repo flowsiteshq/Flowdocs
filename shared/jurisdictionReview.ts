@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {AGREEMENT_PROFILES,selectAgreementProfiles} from "./kaiAgreementKnowledge";
 
 export const US_STATES=[
  ["AL","Alabama"],["AK","Alaska"],["AZ","Arizona"],["AR","Arkansas"],["CA","California"],
@@ -23,13 +24,38 @@ export const REVIEW_CATEGORIES=[
 export type ReviewCategory=typeof REVIEW_CATEGORIES[number][0];
 const categories=new Map<string,string>(REVIEW_CATEGORIES);
 export const reviewCategorySchema=z.custom<ReviewCategory>(v=>typeof v==="string"&&categories.has(v),"Select an agreement type");
-export const jurisdictionResearchSchema=z.object({state:stateCodeSchema,category:reviewCategorySchema});
+export const agreementProfileIdSchema=z.string().refine(id=>AGREEMENT_PROFILES.some(p=>p.id===id),"Select a known agreement profile");
+export const jurisdictionResearchSchema=z.object({state:stateCodeSchema,category:reviewCategorySchema,agreementProfileId:agreementProfileIdSchema.optional()});
 export type JurisdictionResearchRequest=z.infer<typeof jurisdictionResearchSchema>;
 export type ResearchSource={title:string;url:string};
-export type JurisdictionResearchResult={state:StateCode;category:ReviewCategory;summary:string;sources:ResearchSource[];researchedAt:string;suggestedClause?:string};
+export type JurisdictionResearchResult={state:StateCode;category:ReviewCategory;agreementProfileId?:string;summary:string;sources:ResearchSource[];researchedAt:string;suggestedClause?:string};
 export const jurisdictionTermsSchema=z.object({state:stateCodeSchema,text:z.string().trim().min(1).max(6000)});
 export type JurisdictionTerms=z.infer<typeof jurisdictionTermsSchema>;
 export function reviewCategoryName(category:ReviewCategory){return categories.get(category)!;}
+export function agreementResearchName(input:JurisdictionResearchRequest){
+ return AGREEMENT_PROFILES.find(p=>p.id===input.agreementProfileId)?.title??reviewCategoryName(input.category);
+}
+export function agreementResearchRequest(state:StateCode,texts:string[]):JurisdictionResearchRequest{
+ const profile=selectAgreementProfiles(texts,1)[0];
+ if(!profile)return {state,category:"other"};
+ const template=profile.templateId;
+ const category:ReviewCategory=template?categoryForTemplate(template):profile.category==="Real estate"?(profile.id==="realpurchase"?"purchase":"lease"):profile.category==="Employment"?"onboarding":profile.category==="Fitness & recreation"?(profile.id==="waiver"?"release":"membership"):profile.category==="Sales"?"purchase":profile.category==="Technology & IP"?"service":profile.id==="partnership"||["jointventure","operating","shareholder"].includes(profile.id)?"partnership":profile.id==="settlement"||profile.id==="consent"||profile.id==="release"?"release":"other";
+ return {state,category,agreementProfileId:profile.id};
+}
+// Detect only explicitly stated review locations, not addresses, account locale,
+// citizenship, party names, or a two-letter word in ordinary conversation.
+export function explicitReviewStates(text:string,allowStandalone=false):StateCode[]{
+ const clean=text.trim().replace(/[.!?]+$/,"");
+ const found=new Set<StateCode>();
+ for(const [code,name] of US_STATES){
+  if((allowStandalone&&(clean.toLowerCase()===name.toLowerCase()||clean===code))||new RegExp("\\b(?:in|based in|located in|operates in|state of|laws? of|governed by|for the state of|review for)\\s+"+name+"\\b","i").test(clean)||new RegExp("\\b"+name+"\\s+(?:state law|law|laws|jurisdiction)\\b","i").test(clean))found.add(code);
+ }
+ // Washington DC is distinct from Washington state.
+ if(/\bWashington[, ]+D\.?C\.?\b/i.test(clean)){found.delete("WA");found.add("DC")}
+ return Array.from(found);
+}
+export function skipJurisdictionAnswer(text:string){return /^(?:not sure|i don'?t know|unknown|skip(?: state(?: review)?)?|general draft|no state yet|outside (?:the )?us)[.!?]*$/i.test(text.trim())}
+
 export function categoryForTemplate(id?:string):ReviewCategory{return reviewCategorySchema.safeParse(id).success&&id!=="other"?id as ReviewCategory:"general";}
 export const GOVERNMENT_SOURCES:ResearchSource[]=[
  {title:"USAGov — State governments and agencies",url:"https://www.usa.gov/state-governments"},

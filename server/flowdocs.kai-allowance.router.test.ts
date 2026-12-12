@@ -211,6 +211,24 @@ describe("Kai document-credit ledger",()=>{
   expect(await caller().chat({...prompt,action:"generate",studioIntent:"custom"})).toMatchObject({charged:false,completed:true,reply:result.reply});
   expect(fetch).toHaveBeenCalledTimes(1);expect(ledger.used).toBe(1);
  });
+ it("researches the selected state and exact agreement type before generating, without sending private facts to search",async()=>{
+  const research={status:"completed",output:[{type:"web_search_call",status:"completed"},{type:"message",content:[{type:"output_text",text:"Review current official state requirements, applicability and mandatory contract notices.",annotations:[{type:"url_citation",url:"https://maryland.gov/",title:"Official Maryland source"}]}]}]};
+  const fn=vi.fn().mockResolvedValueOnce({ok:true,json:async()=>research}).mockResolvedValueOnce({ok:true,json:async()=>({choices:[{finish_reason:"stop",message:{content:JSON.stringify({kind:"document",reply:"Fictional membership agreement for confidential Example Student."})}}]})});
+  vi.stubGlobal("fetch",fn);
+  const result=await caller().chat({...prompt,action:"generate",voice:true,jurisdictionState:"MD",messages:[{role:"user",content:"Martial arts membership agreement for PRIVATE PERSON, email private@example.test."}]});
+  expect(result).toMatchObject({charged:true,stateReviewUnavailable:false,stateReview:{state:"MD",agreementProfileId:"membership",category:"membership"}});
+  const search=JSON.parse(fn.mock.calls[0][1].body);
+  expect(search.input).toContain("Membership / enrollment agreement");
+  expect(JSON.stringify(search)).not.toContain("PRIVATE PERSON");
+  expect(JSON.stringify(search)).not.toContain("private@example.test");
+  expect(JSON.parse(fn.mock.calls[1][1].body).messages[0].content).toContain("CURRENT OFFICIAL-SOURCE RESEARCH FOR REVIEW");
+ });
+ it("does not charge for a state-specific draft when current official-source research fails",async()=>{
+  const fn=vi.fn().mockResolvedValue({ok:false,status:503,json:async()=>({})});vi.stubGlobal("fetch",fn);
+  const result=await caller().chat({...prompt,action:"generate",jurisdictionState:"AK",messages:[{role:"user",content:"Commercial lease for a fictional property."}]});
+  expect(result).toMatchObject({kind:"clarification",completed:false,charged:false,stateReviewUnavailable:true});
+  expect(ledger.used).toBe(0);expect(fn).toHaveBeenCalledTimes(1);
+ });
  it("runs public state-law research with the existing request cap, without charging a document credit or sending user text",async()=>{
   job.mode="help";
   const fn=vi.fn().mockResolvedValue({ok:true,json:async()=>({status:"completed",output:[{type:"web_search_call",status:"completed"},{type:"message",content:[{type:"output_text",text:"Review applicable Maryland law against the agreement type and mandatory notices.",annotations:[{type:"url_citation",url:"https://oag.maryland.gov/",title:"Maryland Attorney General"}]}]}]})});vi.stubGlobal("fetch",fn);

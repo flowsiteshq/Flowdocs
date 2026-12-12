@@ -65,3 +65,16 @@ export async function runKaiKnowledgeSmokeTest(){
   }catch(e){console.log("KAI_KNOWLEDGE_SMOKE "+c.id+" failure "+(e instanceof Error?e.name:"UnknownError"))}
  }));
 }
+
+// Optional live public-source diagnostic. No user records, prompts or document credits.
+export async function runKaiStateResearchSmokeTest(){
+ const {currentAgreementResearch}=await import("./jurisdictionResearch");
+ const {agreementResearchRequest}=await import("../shared/jurisdictionReview");
+ const cases=[{state:"TX" as const,type:"Martial arts membership agreement"},{state:"CA" as const,type:"Residential lease"}];
+ await Promise.all(cases.map(async c=>{
+  try{
+   const result=await currentAgreementResearch(agreementResearchRequest(c.state,[c.type]));
+   console.log("KAI_STATE_SMOKE "+c.state+" "+(result.sources.length&&result.summary.length>=30?"success":"incomplete")+" "+JSON.stringify({profile:result.agreementProfileId,sourceCount:result.sources.length,sourceHosts:result.sources.map(s=>new URL(s.url).hostname)}));
+  }catch(e){console.log("KAI_STATE_SMOKE "+c.state+" failure "+(e instanceof Error?e.name:"UnknownError"))}
+ }));
+}

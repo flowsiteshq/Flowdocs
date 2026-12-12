@@ -4,13 +4,13 @@ import {trpc} from "@/lib/trpc";
 import {STUDIO_TEMPLATES} from "../../../shared/studioTemplates";
 import {appendKaiNotes,templateQuestions} from "../../../shared/studioTemplateFill";
 import {kaiStudioResultSchema,type KaiStudioResult,type KaiStudioTemplate,type KaiStudioDocument} from "../../../shared/kaiStudio";
-import {type StateCode} from "../../../shared/jurisdictionReview";
+import {stateName,agreementResearchName,type JurisdictionResearchResult,type StateCode} from "../../../shared/jurisdictionReview";
 import {useAuth} from "@/_core/hooks/useAuth";
 import {toast} from "sonner";
 import "./kai-studio-composer.css";
 
 type Message={role:"user"|"assistant";content:string};
-type Job={id:string;prompt:string;intent:"smart"|"custom";messages:Message[];result:KaiStudioResult|null;started:number;state?:StateCode};
+type Job={id:string;prompt:string;intent:"smart"|"custom";messages:Message[];result:KaiStudioResult|null;started:number;state?:StateCode;stateReview?:JurisdictionResearchResult|null;stateReviewUnavailable?:boolean};
 const emptyJob=():Job=>({id:"",prompt:"",intent:"smart",messages:[],result:null,started:0});
 function readJob(key:string):Job{
  try{
@@ -64,7 +64,7 @@ export default function KaiStudioComposer({draftId,disabled,jurisdictionState,on
    const result=await chat.mutateAsync({mode:"draft",workflowId:next.id,action:"generate",studioIntent:intent,jurisdictionState,messages});
    const plan=result.studioResult??(result.completed?{kind:"document" as const,title:"Custom agreement",reason:"Recovered the completed Kai draft.",reply:result.reply,signers:[{role:"Signer",fields:["signature" as const]}]}:null);
    if(!plan)throw Error("Kai did not return a document recommendation.");
-   persist({...next,result:plan});setNow(Date.now());
+   persist({...next,result:plan,stateReview:result.stateReview,stateReviewUnavailable:result.stateReviewUnavailable});setNow(Date.now());
    if(result.charged)toast.success("Custom draft completed · 1 AI document credit used");
   }catch(e){setError(e instanceof Error?e.message:"Kai could not complete this request.");}
   finally{void utils.kai.available.invalidate();void utils.kai.workflow.invalidate({workflowId:next.id});setNow(Date.now());}
@@ -78,6 +78,8 @@ export default function KaiStudioComposer({draftId,disabled,jurisdictionState,on
    {error&&<div className="fd-kai-create-error" role="alert">{error} {sameState&&job.id&&!result&&<button disabled={!canRequest||!!cooldown} onClick={()=>void request(job.intent,false,true)}>Retry same request</button>}</div>}
    {!chat.isPending&&sameState&&job.id&&!result&&!error&&<button className="fd-kai-create-recover" disabled={!canRequest||!!cooldown} onClick={()=>void request(job.intent,false,true)}>Resume last request</button>}
   </div>
+  {sameState&&job.stateReview&&<details className="fd-kai-create-result"><summary>Official-source review · {stateName(job.stateReview.state)} · {agreementResearchName(job.stateReview)}</summary><p style={{whiteSpace:"pre-wrap"}}>{job.stateReview.summary}</p>{job.stateReview.sources.map(s=><p key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title} ↗</a></p>)}<small>Retrieved {new Date(job.stateReview.researchedAt).toLocaleString()}. Confirm applicability before use.</small></details>}
+  {sameState&&job.stateReviewUnavailable&&<p role="alert" className="fd-kai-create-error">Current official-source research was unavailable. Retry with this state or clear the state selector for a general draft.</p>}
   {result?.kind==="clarification"&&<div className="fd-kai-create-result"><div className="fd-kai-result-title"><MessageCircle size={20}/><div><h3>A few details first</h3><p>{result.reply}</p></div></div><div className="fd-kai-question-list">{result.questions.map((q,i)=><label key={i}>{q}<input value={answers[i]??""} maxLength={1000} onChange={e=>setAnswers(a=>{const n=[...a];n[i]=e.target.value;return n})} placeholder="Enter the details"/></label>)}</div><button className="fd-kai-create-button" disabled={!ready||!!cooldown||!answers.some(a=>a?.trim())} onClick={()=>void request(job.intent,true)}>{cooldown?`Continue in ${cooldown}s`:"Continue with answers"} <ArrowRight size={16}/></button></div>}
   {(result?.kind==="template"||result?.kind==="document")&&<div className="fd-kai-create-result"><div className="fd-kai-result-title"><FileText size={23}/><div><span className="fd-kai-result-badge">{result.kind==="template"?"MATCHING GUIDED AGREEMENT":"CUSTOM AGREEMENT DRAFT"}</span><h3>{result.title}</h3><p>{result.reason}</p></div></div>
     {result.kind==="template"&&template&&<><div className="fd-kai-template-summary"><strong>{template.title}</strong><span>{Object.keys(result.answers).length} extracted section(s)</span></div><div className="fd-kai-result-answers">{templateQuestions(template.id).filter(q=>result.answers[q.key]).map(q=><div key={q.key}><strong>{q.label}</strong><p>{result.answers[q.key]}</p></div>)}</div>{result.partialAnswers&&Object.entries(result.partialAnswers).map(([key,entry])=><div key={key} className="fd-kai-missing"><strong>{templateQuestions(template.id).find(q=>q.key===key)?.label??"Known detail"}</strong><p>{entry.text}</p><small>{entry.question}</small></div>)}{result.questions.length>0&&<div className="fd-kai-missing"><strong>Details to review or provide</strong><ul>{result.questions.map((q,i)=><li key={i}>{q}</li>)}</ul></div>}</>}
