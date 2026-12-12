@@ -95,10 +95,10 @@ export function MarketingHeader() {
   return <header className="fd-home-nav">
       <a className="fd-home-logo" href="/" aria-label="FlowDocs homepage"><HomeBrand/></a>
       <nav className="fd-home-nav-links" aria-label="Main navigation">
-        <a href="/platform">Platform <ChevronDown size={13}/></a><a href="/workflow">How it works</a><a href="/solutions/industries">Industries</a><a href="/#waivers">Waivers</a><a href="/#pricing">Pricing</a><a href="/security">Security</a>
+        <a href="/platform">Platform <ChevronDown size={13}/></a><a href="/workflow">How it works</a><a href="/solutions/industries">Industries</a><a href="/#waivers">Waivers</a><a href="/pricing">Pricing</a><a href="/security">Security</a>
       </nav>
       <div className="fd-home-nav-actions"><button type="button" className="fd-home-signin" onClick={()=>startLogin("/dashboard")}>Sign in</button><button className="fd-cta fd-cta-primary fd-cta-nav" onClick={()=>setLocation("/start")}>Get started <ArrowRight size={15}/></button>
-        <details className="fd-mobile-menu"><summary aria-label="Open navigation"><Menu size={23}/></summary><nav aria-label="Mobile navigation"><a href="/platform">Platform</a><a href="/workflow">How it works</a><a href="/solutions/industries">Industries</a><a href="/#waivers">Waivers</a><a href="/#pricing">Pricing</a><a href="/security">Security</a><a href="/resources">Resources</a><a href="/login">Sign in</a></nav></details>
+        <details className="fd-mobile-menu"><summary aria-label="Open navigation"><Menu size={23}/></summary><nav aria-label="Mobile navigation"><a href="/platform">Platform</a><a href="/workflow">How it works</a><a href="/solutions/industries">Industries</a><a href="/#waivers">Waivers</a><a href="/pricing">Pricing</a><a href="/security">Security</a><a href="/resources">Resources</a><a href="/login">Sign in</a></nav></details>
       </div>
     </header>;
 }
@@ -172,6 +172,7 @@ export default function LandingPage() {
       <section className="fd-pricing" id="pricing">
         <div className="fd-section-intro"><span className="fd-kicker"><span/> SIMPLE, FAIR PRICING</span><h2>The right plan for<br/>every kind of business.</h2><p>Three straightforward monthly plans. Choose the volume that fits your business, with no annual contract.</p></div>
         <PricingPlans preview onSelect={planId=>setLocation("/upgrade?plan="+planId)}/>
+        <div style={{marginTop:20}}><a className="fd-cta fd-cta-outline" href="/pricing">Compare all plans and pricing <ArrowRight size={16}/></a></div>
         <p className="fd-pricing-note">One sending account per subscription. A document counts once when first sent; reminders and resends do not use another allowance. Limits reset on the first day of each calendar month (UTC). {!billing.data && "Public paid subscriptions are not yet open."}</p>
       </section>
       <section className="fd-product-suite fd-home-faq"><div className="fd-section-intro"><span className="fd-kicker"><span/> QUESTIONS, ANSWERED</span><h2>Everything you need to get started.</h2></div>{[
