@@ -26,7 +26,7 @@ function SignatureInk({ second = false }: { second?: boolean }) {
   </svg>;
 }
 
-function SampleSigningPreview() {
+export function SampleSigningPreview() {
   const [paused, setPaused] = useState(false);
   const [replay, setReplay] = useState(0);
   const menu = [
@@ -95,10 +95,10 @@ export function MarketingHeader() {
   return <header className="fd-home-nav">
       <a className="fd-home-logo" href="/" aria-label="FlowDocs homepage"><HomeBrand/></a>
       <nav className="fd-home-nav-links" aria-label="Main navigation">
-        <a href="/platform">Platform <ChevronDown size={13}/></a><a href="/#how-it-works">How it works</a><a href="/solutions/industries">Industries</a><a href="/#waivers">Waivers</a><a href="/#pricing">Pricing</a><a href="/security">Security</a>
+        <a href="/platform">Platform <ChevronDown size={13}/></a><a href="/workflow">How it works</a><a href="/solutions/industries">Industries</a><a href="/#waivers">Waivers</a><a href="/#pricing">Pricing</a><a href="/security">Security</a>
       </nav>
       <div className="fd-home-nav-actions"><button type="button" className="fd-home-signin" onClick={()=>startLogin("/dashboard")}>Sign in</button><button className="fd-cta fd-cta-primary fd-cta-nav" onClick={()=>setLocation("/start")}>Get started <ArrowRight size={15}/></button>
-        <details className="fd-mobile-menu"><summary aria-label="Open navigation"><Menu size={23}/></summary><nav aria-label="Mobile navigation"><a href="/platform">Platform</a><a href="/#how-it-works">How it works</a><a href="/solutions/industries">Industries</a><a href="/#waivers">Waivers</a><a href="/#pricing">Pricing</a><a href="/security">Security</a><a href="/resources">Resources</a><a href="/login">Sign in</a></nav></details>
+        <details className="fd-mobile-menu"><summary aria-label="Open navigation"><Menu size={23}/></summary><nav aria-label="Mobile navigation"><a href="/platform">Platform</a><a href="/workflow">How it works</a><a href="/solutions/industries">Industries</a><a href="/#waivers">Waivers</a><a href="/#pricing">Pricing</a><a href="/security">Security</a><a href="/resources">Resources</a><a href="/login">Sign in</a></nav></details>
       </div>
     </header>;
 }
@@ -126,7 +126,7 @@ export default function LandingPage() {
           <span className="fd-kicker"><span/> THE MODERN DOCUMENT WORKSPACE</span>
           <h1 id="fd-hero-title">Less paperwork.<br/>More business.</h1>
           <p>Draft with Kai AI, edit your agreements, collect signatures and stay on top of every document — in one workspace.</p>
-          <div className="fd-hero-actions"><button className="fd-cta fd-cta-primary" onClick={()=>setLocation("/start")}>Get started free <ArrowRight size={17}/></button><a className="fd-cta fd-cta-outline" href="#how-it-works"><span className="fd-play-icon"><Play size={12} fill="currentColor"/></span> See how it works</a></div>
+          <div className="fd-hero-actions"><button className="fd-cta fd-cta-primary" onClick={()=>setLocation("/start")}>Get started free <ArrowRight size={17}/></button><a className="fd-cta fd-cta-outline" href="/workflow"><span className="fd-play-icon"><Play size={12} fill="currentColor"/></span> See how it works</a></div>
           <div className="fd-hero-note"><LockKeyhole size={14}/> Three introductory signature requests for eligible verified Google accounts — no card required.</div>
         </div>
         <SampleSigningPreview/>

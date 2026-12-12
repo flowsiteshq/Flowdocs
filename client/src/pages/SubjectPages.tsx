@@ -1,26 +1,14 @@
-import { FlowBrand } from "@/components/FlowBrand";
 import { MarketingHeader, MarketingFooter } from "./LandingPage";
-import { Button } from "@/components/ui/button";
-import { ArrowRight, CheckCircle2, CircleHelp, FileCheck2, LockKeyhole, ShieldCheck, Workflow } from "lucide-react";
+import { ArrowRight, CircleHelp, FileCheck2, LockKeyhole, ShieldCheck } from "lucide-react";
 import { useLocation } from "wouter";
 import NotificationsInbox from "./NotificationsInbox";
 import "./subject-pages.css";
-
-function PublicNav() {
-  const [, setLocation] = useLocation();
-  return <header className="subject-public-header"><button className="subject-wordmark" onClick={() => setLocation("/")}><FlowBrand/></button><nav aria-label="Platform navigation"><button onClick={() => setLocation("/platform")}>Platform</button><button onClick={() => setLocation("/workflow")}>Workflow</button><button onClick={() => setLocation("/security")}>Security</button><button onClick={() => setLocation("/resources")}>Resources</button></nav><Button className="flow-button flow-button-dark" onClick={() => setLocation("/start")}>Start a document <ArrowRight size={15} /></Button></header>;
-}
-
-function PublicFooter() { return <MarketingFooter/>; }
 
 function WorkspaceNote() { return <div className="workspace-subject-note"><LockKeyhole size={17} /><p>Every Flowdocs workspace subject has a dedicated route, so operational details remain easy to find and return to.</p></div>; }
 
 export { default as PlatformPage } from "./PlatformOverview";
 
-export function WorkflowPage() {
-  const [, setLocation] = useLocation();
-  return <div className="subject-page public-subject-page"><PublicNav /><main className="subject-public-main"><section className="subject-hero"><div><p className="eyebrow">FLOWDOCS WORKFLOW</p><h1>Move from intent to signature without losing the thread.</h1><p>Start with a request, shape the brief, upload a source PDF, prepare fields, route recipients, and send only when you are ready.</p><Button className="flow-button flow-button-dark" onClick={() => setLocation("/start")}>Begin with a document brief <ArrowRight size={15} /></Button></div><div className="subject-hero-stamp"><Workflow size={32} /><span>FLOWDOCS</span><strong>WORKFLOW</strong></div></section><section className="subject-checklist"><p className="eyebrow">WHAT THIS COVERS</p><article><span>01</span><CheckCircle2 size={18} /><strong>Guided document intake</strong></article><article><span>02</span><CheckCircle2 size={18} /><strong>Recipient routing and signing order</strong></article><article><span>03</span><CheckCircle2 size={18} /><strong>Subscription checkpoint before send</strong></article></section></main><PublicFooter /></div>;
-}
+export { default as WorkflowPage } from "./WorkflowOverview";
 
 export function SecurityPage() {
   const [, setLocation] = useLocation();
