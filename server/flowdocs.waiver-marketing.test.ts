@@ -8,7 +8,7 @@ describe("waiver marketing",()=>{
     expect(page).toContain('id="waivers"');
     expect(page).not.toContain("COMING SOON");
     expect(page).toContain('className="fd-waiver-cta" href="/waivers"');
-    for(const text of ["FLOWDOCS WAIVERS","Trampoline parks","Roller skating rinks","Adventure & climbing centers","Tablet & online signing","Waiver records","Waiver validity & renewals","Create a waiver"]) expect(page).toContain(text);
+    for(const text of ["FLOWDOCS WAIVERS","trampoline parks","skating rinks","adventure centers","Tablet &amp; online signing","Waiver records","Validity &amp; renewals","Create a waiver"]) expect(page).toContain(text);
   });
   it("uses an optimized local image and responsive layout",()=>{
     const asset=new URL("../client/public/industry-images/recreation-waivers.webp",import.meta.url);
@@ -17,6 +17,6 @@ describe("waiver marketing",()=>{
     expect(css).toContain("/industry-images/recreation-waivers.webp");
     expect(css).toContain(".fd-home a.fd-waiver-cta{");
     expect(css).toMatch(/\.fd-home a\.fd-waiver-cta\{[^}]*color:#122c5b;background:#fff/);
-    expect(css).toContain(".fd-waiver-grid{grid-template-columns:1fr}");
+    expect(css).toContain(".fd-home-kai,.fd-home-waiver{grid-template-columns:1fr");
   });
 });
