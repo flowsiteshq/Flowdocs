@@ -1,7 +1,7 @@
 import { FlowBrand } from "@/components/FlowBrand";
 import { MarketingHeader, MarketingFooter } from "./LandingPage";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, CheckCircle2, CircleHelp, FileCheck2, Landmark, LockKeyhole, ShieldCheck, Workflow } from "lucide-react";
+import { ArrowRight, CheckCircle2, CircleHelp, FileCheck2, LockKeyhole, ShieldCheck, Workflow } from "lucide-react";
 import { useLocation } from "wouter";
 import NotificationsInbox from "./NotificationsInbox";
 import "./subject-pages.css";
@@ -15,10 +15,7 @@ function PublicFooter() { return <MarketingFooter/>; }
 
 function WorkspaceNote() { return <div className="workspace-subject-note"><LockKeyhole size={17} /><p>Every Flowdocs workspace subject has a dedicated route, so operational details remain easy to find and return to.</p></div>; }
 
-export function PlatformPage() {
-  const [, setLocation] = useLocation();
-  return <div className="subject-page public-subject-page"><PublicNav /><main className="subject-public-main"><section className="subject-hero"><div><p className="eyebrow">FLOWDOCS PLATFORM</p><h1>A controlled workspace for every agreement.</h1><p>Flowdocs keeps documents, recipients, signing fields, and completion records in one clear operating surface.</p><Button className="flow-button flow-button-dark" onClick={() => setLocation("/start")}>Begin with a document brief <ArrowRight size={15} /></Button></div><div className="subject-hero-stamp"><Landmark size={32} /><span>FLOWDOCS</span><strong>PLATFORM</strong></div></section><section className="subject-checklist"><p className="eyebrow">WHAT THIS COVERS</p><article><span>01</span><CheckCircle2 size={18} /><strong>Document lifecycle overview</strong></article><article><span>02</span><CheckCircle2 size={18} /><strong>Reusable workflow controls</strong></article><article><span>03</span><CheckCircle2 size={18} /><strong>Shared workspace context</strong></article></section></main><PublicFooter /></div>;
-}
+export { default as PlatformPage } from "./PlatformOverview";
 
 export function WorkflowPage() {
   const [, setLocation] = useLocation();
