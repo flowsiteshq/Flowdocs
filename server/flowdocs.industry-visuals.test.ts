@@ -5,9 +5,9 @@ import { marketingPages,publicMarketingPaths } from "../shared/marketingLibrary"
 import { editorialArticles } from "../shared/marketingArticles";
 import { renderMarketingPage,renderEditorialArticle } from "./marketingLibrary";
 describe("People-first public marketing visuals",()=>{
- it("uses seven distinct local optimized images with public industry destinations",()=>{
-  expect(industryVisuals).toHaveLength(7);
-  expect(new Set(industryVisuals.map(v=>v.image)).size).toBe(7);
+ it("uses sixteen distinct local optimized images with public industry destinations",()=>{
+  expect(industryVisuals).toHaveLength(16);
+  expect(new Set(industryVisuals.map(v=>v.image)).size).toBe(16);
   for(const v of industryVisuals){
    expect(publicMarketingPaths).toContain(v.href);
    expect(v.alt).toContain("Illustration");
@@ -16,7 +16,7 @@ describe("People-first public marketing visuals",()=>{
    expect(readFileSync(path).subarray(8,12).toString()).toBe("WEBP");
   }
  });
- it("puts a relevant image on each industry page and exposes a seven-card hub",()=>{
+ it("puts a relevant image on each industry page and exposes a sixteen-card hub",()=>{
   for(const v of industryVisuals){
    const p=marketingPages.find(p=>p.path===v.href)!;
    expect(marketingVisual(p.path,p.group)?.id).toBe(v.id);
@@ -36,11 +36,20 @@ describe("People-first public marketing visuals",()=>{
   expect(hub).toContain('href="/workflow">How it works');
   expect(hub).toContain('href="/waivers"');
   expect(hub).toContain('href="/kai?voice=1"');
-  expect((hub.match(/<article class="mi-card mi-card-/g)??[]).length).toBe(7);
+  expect((hub.match(/<article class="mi-card mi-card-/g)??[]).length).toBe(16);
   expect(industryVisuals.every(v=>v.image.endsWith("-v2.webp"))).toBe(true);
   expect(hub).toContain("Membership enrollment");
   expect(hub).toContain("Lease drafts for review");
   expect(hub).toContain("Statements of work");
+  expect(hub).toContain('id="activity-industries"');
+  expect(hub).toContain('id="business-industries"');
+  for(const id of ["martial-arts","gymnastics","dance-studios","cheerleading","swim-schools","summer-camps","trampoline-parks","skating-rinks","climbing-centers"]){
+   const path="/solutions/industries/"+id;
+   const page=marketingPages.find(p=>p.path===path)!;
+   expect(page).toBeDefined();expect(publicMarketingPaths).toContain(path);
+   expect(hub).toContain('href="'+path+'"');
+   expect(renderMarketingPage(page)).toContain('/industry-images/'+id+'-v2.webp');
+  }
  });
  it("ships the Industries layout inline so a stale shared CSS file cannot remove the design",()=>{
   const hub=renderMarketingPage(marketingPages.find(p=>p.path==="/solutions/industries")!);

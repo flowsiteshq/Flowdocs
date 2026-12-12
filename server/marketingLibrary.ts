@@ -1,6 +1,6 @@
 import type { Express } from "express";
 import { industryPageStyles } from "./industryPageStyles";
-import { industryVisuals, marketingVisual, editorialVisual, type IndustryVisual } from "../shared/industryVisuals";
+import { industryVisuals, isActivityIndustry, marketingVisual, editorialVisual, type IndustryVisual } from "../shared/industryVisuals";
 import { editorialArticles, articlePath, ARTICLE_PUBLISHED, articleReadingMinutes, type EditorialArticle } from "../shared/marketingArticles";
 import { allMarketingPages, marketingPages, marketingFooterGroups, publicMarketingPaths, type LibraryPage } from "../shared/marketingLibrary";
 
@@ -51,16 +51,30 @@ const industryExamples:Record<string,string[]> = {
  "professional-services":["Service contracts","Statements of work","Project proposals"],
  "small-business":["Customer agreements","Service estimates","Reusable templates"],
  "public-sector":["Administrative forms","Approved documents","Receipt acknowledgments"],
+ "martial-arts":["Student membership","Parent or guardian consent","Dojo waivers"],
+ "gymnastics":["Gymnast enrollment","Class policies","Participation waivers"],
+ "dance-studios":["Dance class enrollment","Recital agreements","Reviewed media permissions"],
+ "cheerleading":["Team season agreements","Guardian consent","Practice waivers"],
+ "swim-schools":["Lesson enrollment","Guardian acknowledgments","Activity waivers"],
+ "summer-camps":["Camp registration","Parent consent","Activity acknowledgments"],
+ "trampoline-parks":["Guest waivers","Tablet signing","Party bookings"],
+ "skating-rinks":["Skating waivers","Returning guest records","Party agreements"],
+ "climbing-centers":["Activity acknowledgments","Group booking agreements","Climbing waivers"],
 };
 function renderIndustryHub(page:LibraryPage){
  const canonical=origin+page.path;
  const schema=JSON.stringify({"@context":"https://schema.org","@type":"CollectionPage",name:page.title,description:page.description,url:canonical,isPartOf:{"@type":"WebSite",name:"FlowDocs",url:origin}}).replace(/</g,"\\u003c");
  const breadcrumb=JSON.stringify({"@context":"https://schema.org","@type":"BreadcrumbList",itemListElement:[{"@type":"ListItem",position:1,name:"FlowDocs",item:origin},{"@type":"ListItem",position:2,name:"Industries",item:canonical}]}).replace(/</g,"\\u003c");
- const heroVisuals=["fitness-wellness","real-estate","small-business"].map(id=>industryVisuals.find(v=>v.id===id)!);
+ const heroVisuals=["martial-arts","gymnastics","small-business"].map(id=>industryVisuals.find(v=>v.id===id)!);
+ const renderCard=(v:IndustryVisual,i:number)=>`<article class="mi-card mi-card-${esc(v.id)}"><a class="mi-photo" href="${esc(v.href)}" aria-label="Explore ${esc(v.title)}">${photo(v)}<span class="mi-category">${String(i+1).padStart(2,"0")} · ${esc(v.title)}</span></a><div class="mi-card-body"><h3>${esc(v.title)}</h3><p>${esc(v.description)}</p><ul>${industryExamples[v.id].map(item=>`<li>${esc(item)}</li>`).join("")}</ul><a class="mi-card-link" href="${esc(v.href)}">Explore ${esc(v.title)} <span aria-hidden="true">→</span></a></div></article>`;
+ const activityVisuals=[...industryVisuals.filter(v=>isActivityIndustry(v.id)&&v.id!=="fitness-wellness"),...industryVisuals.filter(v=>v.id==="fitness-wellness")];
+ const businessVisuals=industryVisuals.filter(v=>!isActivityIndustry(v.id));
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Industries — Agreements for every business | FlowDocs</title><meta name="description" content="${esc(page.description)}"><link rel="canonical" href="${canonical}"><meta name="theme-color" content="#10244a"><meta property="og:type" content="website"><meta property="og:title" content="FlowDocs for your industry"><meta property="og:description" content="${esc(page.description)}"><meta property="og:url" content="${canonical}"><link rel="icon" href="/flowdocs-icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/marketing-library.css?v=20261212-2"><style id="flowdocs-industries-layout">${industryPageStyles}</style><script type="application/ld+json">${schema}</script><script type="application/ld+json">${breadcrumb}</script></head><body class="ml-industries-page"><a class="ml-skip" href="#main">Skip to content</a><header class="ml-header ml-industries-header">${brand}<nav aria-label="Main navigation">${link("Platform","/platform")}${link("How it works","/workflow")}<a href="/solutions/industries" aria-current="page">Industries</a>${link("Waivers","/#waivers")}${link("Pricing","/#pricing")}${link("Security","/security")}</nav><div class="ml-nav-actions">${link("Sign in","/login")}${link("Get started","/start","ml-button")}</div></header><main id="main" class="ml-container ml-industries-main">
  <section class="mi-hero"><div class="mi-hero-copy"><span class="mi-eyebrow">FLOWDOCS FOR YOUR INDUSTRY</span><h1>Different businesses.<br><em>Better agreements.</em></h1><p>From the gym floor to the closing table, FlowDocs helps you create, review and sign agreements that fit the way you work.</p><div class="ml-actions">${link("Explore industries","#industry-directory","ml-button")}${link("Meet Kai AI","/kai?voice=1","mi-text-link")}</div><div class="mi-hero-sub">AI-assisted documents · Electronic signatures · Digital waivers</div></div><div class="mi-mosaic" aria-label="Illustrative scenes from different industries">${heroVisuals.map((v,i)=>`<figure class="mi-mosaic-item mi-mosaic-${i}">${photo(v,false)}<figcaption>${esc(v.title)}</figcaption></figure>`).join("")}</div></section>
  <section class="mi-intro" id="industry-directory"><span class="ml-kicker">SOLUTIONS FOR THE WAY YOU WORK</span><h2>Find where FlowDocs fits your business.</h2><p>Explore specific agreement workflows, from customer enrollment to professional services and business administration.</p></section>
- <div class="mi-directory">${industryVisuals.map((v,i)=>`<article class="mi-card mi-card-${esc(v.id)}"><a class="mi-photo" href="${esc(v.href)}" aria-label="Explore ${esc(v.title)}">${photo(v)}<span class="mi-category">0${i+1} · ${esc(v.title)}</span></a><div class="mi-card-body"><h3>${esc(v.title)}</h3><p>${esc(v.description)}</p><ul>${industryExamples[v.id].map(item=>`<li>${esc(item)}</li>`).join("")}</ul><a class="mi-card-link" href="${esc(v.href)}">Explore ${esc(v.title)} <span aria-hidden="true">→</span></a></div></article>`).join("")}</div>
+ <nav class="mi-directory-nav" aria-label="Industry groups">${link("Sports, recreation & youth programs","#activity-industries","ml-button ml-button-outline")}${link("Business & professional services","#business-industries","ml-button ml-button-outline")}</nav>
+ <section id="activity-industries" class="mi-group"><div class="mi-group-heading"><span class="ml-kicker">MEMBERSHIPS · PARTICIPATION · WAIVERS</span><h2>Sports, recreation & youth programs</h2><p>Made for businesses where every new class, visit or season starts with the right paperwork.</p></div><div class="mi-directory">${activityVisuals.map(renderCard).join("")}</div></section>
+ <section id="business-industries" class="mi-group"><div class="mi-group-heading"><span class="ml-kicker">DOCUMENTS · AGREEMENTS · SIGNATURES</span><h2>Business & professional services</h2><p>Organize your everyday client documents and keep completed records in one place.</p></div><div class="mi-directory">${businessVisuals.map((v,i)=>renderCard(v,i+activityVisuals.length)).join("")}</div></section>
  <section class="mi-waiver"><div class="mi-waiver-photo" role="img" aria-label="Illustrative guests enjoying recreation and activity venues"></div><div><span class="mi-eyebrow">FOR ACTIVE BUSINESSES</span><h2>Good times start with a signed waiver.</h2><p>Trampoline parks, skating rinks, martial arts studios and adventure centers can collect digital waivers online or at a tablet kiosk, search signed records and manage expiration dates.</p>${link("Explore Waiver Suite","/waivers","ml-button ml-button-light")}</div></section>
  <section class="mi-kai"><div class="mi-kai-mark"><img src="/kai-dashboard.webp" alt="Kai, FlowDocs’ AI document assistant" width="640" height="427" loading="lazy"></div><div><span class="ml-kicker">YOUR AI DOCUMENT ASSISTANT</span><h2>Say what you need. Kai helps build it.</h2><p>Describe your agreement in voice or text. Kai can guide the conversation through more than 70 agreement profiles, research current official state sources when you select a review state, and help prepare your document for signatures.</p>${link("Try Kai AI","/kai?voice=1","ml-button")}<small>AI-assisted research and drafts require human review and do not guarantee compliance.</small></div></section>
  ${articleCollection(page)}<p class="ml-photo-note">Illustrative scenes, not actual FlowDocs customers or endorsements. Confirm specialized industry requirements before adopting a workflow.</p>
@@ -84,7 +98,7 @@ export function registerMarketingLibrary(app:Express){
     const html=renderMarketingPage(page);
     app.get(page.path,(req,res)=>{
       if(req.path.endsWith("/")){res.redirect(301,page.path);return;}
-      if(page.path==="/solutions/industries"){res.set("Cache-Control","no-cache, max-age=0, must-revalidate").set("CDN-Cache-Control","no-store");}
+      if(page.path==="/solutions/industries"||page.group==="Industries"){res.set("Cache-Control","no-cache, max-age=0, must-revalidate").set("CDN-Cache-Control","no-store");}
       else res.set("Cache-Control","public, max-age=300");
       res.type("html").send(html);
     });
