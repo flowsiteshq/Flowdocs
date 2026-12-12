@@ -40,7 +40,8 @@ describe("Kai voice intent and safety",()=>{
   expect(emptyVoiceError(new Error("API key not configured"))).toBe(false);
   expect(recoverEmptyVoiceTurn(true,0,3000)).toBe(true);
   expect(recoverEmptyVoiceTurn(true,1,28000)).toBe(true);
-  expect(recoverEmptyVoiceTurn(true,KAI_VOICE_MAX_EMPTY_WINDOWS,56000)).toBe(false);
+  expect(recoverEmptyVoiceTurn(true,KAI_VOICE_MAX_EMPTY_WINDOWS,56000)).toBe(true);
+  expect(recoverEmptyVoiceTurn(true,20,300000)).toBe(true);
   expect(recoverEmptyVoiceTurn(false,0,0)).toBe(false);
   expect(recoverEmptyVoiceTurn(true,0,KAI_VOICE_SESSION_MS)).toBe(false);
   expect(mergeVoiceFragment(fragment,"")).toBe(fragment);
@@ -68,8 +69,8 @@ describe("Kai voice intent and safety",()=>{
   expect(panel).toContain("getFloatTimeDomainData");
  });
  it("starts continuous conversation on explicit user initiation and prevents unintended sending",()=>{
-  expect(KAI_VOICE_SESSION_TURNS).toBe(12);
-  expect(KAI_VOICE_SESSION_MS).toBe(600000);
+  expect(KAI_VOICE_SESSION_TURNS).toBe(24);
+  expect(KAI_VOICE_SESSION_MS).toBe(1200000);
   expect(endVoiceConversation("Kai, stop listening.")).toBe(true);
   expect(endVoiceConversation("The NDA should stop disclosure")).toBe(false);
   expect(endVoiceConversation("That's all")).toBe(false);
@@ -100,6 +101,22 @@ describe("Kai voice intent and safety",()=>{
   expect(shouldRetryVoiceCooldown({code:"CONFLICT",message:KAI_VOICE_COOLDOWN_MESSAGE})).toBe(false);
   expect(shouldRetryVoiceCooldown({code:"TOO_MANY_REQUESTS",message:"Monthly fair-use limit reached"})).toBe(false);
   expect(shouldRetryVoiceCooldown({code:"INTERNAL_SERVER_ERROR",message:"Provider unavailable"})).toBe(false);
+ });
+ it("continues preparation and spoken revision without clicking any button",()=>{
+  expect(voiceAction("Let's prepare for signatures.","draft",true,false)).toBe("prepare");
+  expect(voiceAction("Prepare the agreement for signing","draft",true,false)).toBe("prepare");
+  expect(voiceAction("Make it one-way","draft",true,false)).toBe("revise");
+  expect(voiceAction("January first, 2027","draft",true,false,true)).toBe("revise");
+  expect(voiceAction("Yes","draft",true,false,true)).toBe("revise");
+  expect(voiceAction("Create another agreement","draft",true,false,true)).toBe("new-task");
+  expect(voiceAnnouncement("What is the effective date?",true,"draft","revise","clarification")).toBe("What is the effective date?");
+  const page=readFileSync(new URL("../client/src/pages/KaiPage.tsx",import.meta.url),"utf8");
+  expect(page).toContain('void send("discuss",prompt,true)');
+  expect(page).toContain("state.pendingVoiceDraft,state.pendingVoiceRevision");
+  const panel=readFileSync(new URL("../client/src/components/KaiVoicePanel.tsx",import.meta.url),"utf8");
+  expect(panel).not.toContain("if(!continueAfterReply)endSession()");
+  expect(panel).toContain("!active&&!session?");
+  expect(panel).toContain("if(!lastVoiceRequest.current)return");
  });
  it("never sends or signs an agreement in response to speech",()=>{
   expect(voiceAction("Yes, send it","draft",true,false)).toBe("prepare");

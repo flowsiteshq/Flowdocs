@@ -79,6 +79,19 @@ describe("Kai document-credit ledger",()=>{
   expect(sent.slice(1)).toEqual(followup);expect(sent[0].content).toContain("do not repeat questions already answered");
   expect(ledger.used).toBe(1);
  });
+ it("discusses preparation against the saved draft and revises from a spoken answer without another credit",async()=>{
+  ledger.used=1;job.output="Existing NDA. Effective date: [Date].";
+  const question=provider("clarification","What effective date should I use?");
+  const prep=[{role:"user" as const,content:"Let's prepare for signatures."}];
+  expect(await caller().chat({...prompt,messages:prep,voice:true,action:"discuss"})).toMatchObject({kind:"clarification",completed:true,charged:false});
+  expect(JSON.parse(question.mock.calls[0][1].body).messages[1].content).toContain("Existing NDA");
+  const revise=provider("revision","Existing NDA. Effective date: January 1, 2027.");
+  const answer=[...prep,{role:"assistant" as const,content:"What effective date should I use?"},{role:"user" as const,content:"January first, 2027."}];
+  expect(await caller().chat({...prompt,messages:answer,voice:true,action:"revise"})).toMatchObject({kind:"revision",completed:true,charged:false});
+  const context=JSON.parse(revise.mock.calls[0][1].body).messages;
+  expect(context.some((m:{role:string;content:string})=>m.role==="assistant"&&m.content==="What effective date should I use?")).toBe(true);
+  expect(ledger.used).toBe(1);expect(job.output).toContain("January 1, 2027");
+ });
  it("charges one credit for a completed contract review",async()=>{
   job.mode="review";provider("review","Review of sample clauses");
   expect(await caller().chat({...prompt,mode:"review",action:"generate"})).toMatchObject({charged:true,completed:true});

@@ -25,7 +25,7 @@ function KaiConversation({userId,documentId,requestedMode,voiceRequested}:{userI
  const initial=()=>{
    const saved=userId?readKaiResume(userId,documentId):null;
    const fallback:Mode=requestedMode==="review"||requestedMode==="help"?requestedMode:"draft";
-   return {mode:saved?.mode??fallback,messages:saved?.messages??[],input:saved?.input??"",workflowId:saved?.workflowId??crypto.randomUUID(),completed:saved?.completed??false,pendingVoiceDraft:saved?.pendingVoiceDraft??(!saved?.completed&&!!saved?.messages.some(m=>m.role==="user"&&voiceAction(m.content,saved?.mode??fallback,false,false)==="generate"))};
+   return {mode:saved?.mode??fallback,messages:saved?.messages??[],input:saved?.input??"",workflowId:saved?.workflowId??crypto.randomUUID(),completed:saved?.completed??false,pendingVoiceRevision:saved?.pendingVoiceRevision??false,pendingVoiceDraft:saved?.pendingVoiceDraft??(!saved?.completed&&!!saved?.messages.some(m=>m.role==="user"&&voiceAction(m.content,saved?.mode??fallback,false,false)==="generate"))};
  };
  const [state,setState]=useState(initial);
  const {mode,messages,input,workflowId,completed}=state;
@@ -72,9 +72,9 @@ function KaiConversation({userId,documentId,requestedMode,voiceRequested}:{userI
  const reset=(nextMode:Mode=mode)=>{
    if((messages.length||input.trim())&&!window.confirm("Start a new Kai task? This replaces the open conversation in this tab."))return;
    if(userId)clearKaiResume(userId,documentId);setVoiceReply("");
-   update({mode:nextMode,messages:[],input:"",workflowId:crypto.randomUUID(),completed:false,pendingVoiceDraft:false});chat.reset();
+   update({mode:nextMode,messages:[],input:"",workflowId:crypto.randomUUID(),completed:false,pendingVoiceDraft:false,pendingVoiceRevision:false});chat.reset();
  };
- const send=async(action:"discuss"|"generate"|"revise",voicePrompt?:string)=>{
+ const send=async(action:"discuss"|"generate"|"revise",voicePrompt?:string,preparing=false)=>{
    if(!ready||inFlight.current||chat.isPending||(action==="generate"&&(!remaining||completed))||(action==="revise"&&!completed))return;
    const prompt=voicePrompt?.trim()||input.trim()||(action==="generate"&&messages.length?"Generate the completed "+(mode==="review"?"contract review":"agreement draft")+" using our conversation.":"");
    if(!prompt)return;
@@ -84,7 +84,7 @@ function KaiConversation({userId,documentId,requestedMode,voiceRequested}:{userI
    // A voice retry is bounded to one confirmed pre-reservation cooldown.
    // Preserve the exact unsent text and workflow, not a duplicate instruction.
    const pending=action==="generate"&&!completed;
-   const saved={...state,input:prompt,pendingVoiceDraft:pending||state.pendingVoiceDraft};
+   const saved={...state,input:prompt,pendingVoiceDraft:pending||state.pendingVoiceDraft,pendingVoiceRevision:preparing||action==="revise"||state.pendingVoiceRevision};
    update(saved);inFlight.current=true;setRequestBusy(true);
    try{
      const payload={mode,workflowId,action,messages:next,voice:voicePrompt!==undefined};
@@ -99,16 +99,16 @@ function KaiConversation({userId,documentId,requestedMode,voiceRequested}:{userI
        setRetryQueued(false);result=await chat.mutateAsync(payload);
      }
      if(!mounted.current)return;
-     update({...state,messages:[...messages,{role:"user",content:prompt},{role:"assistant",content:result.reply}],input:"",completed:result.completed,pendingVoiceDraft:action==="generate"&&!result.completed});
+     update({...state,messages:[...messages,{role:"user",content:prompt},{role:"assistant",content:result.reply}],input:"",completed:result.completed,pendingVoiceDraft:action==="generate"&&!result.completed,pendingVoiceRevision:result.completed&&(preparing||result.kind==="clarification"||action==="discuss"&&state.pendingVoiceRevision)});
      if(result.charged)toast.success("Document completed · 1 AI document credit used");
-     if(voicePrompt!==undefined)announce(voiceAnnouncement(result.reply,result.completed,mode,action));
+     if(voicePrompt!==undefined)announce(voiceAnnouncement(result.reply,result.completed,mode,action,result.kind));
    }catch(e){
      if(!mounted.current)return;
      if(voicePrompt!==undefined){
        const err=e as {message?:string;data?:{code?:string}};
        const cooldown=shouldRetryVoiceCooldown({message:err.message,code:err.data?.code});
        const message=cooldown?"I kept your request. Kai is briefly cooling down; say retry when you are ready.":err.data?.code==="CONFLICT"?"An earlier request is still processing. I kept your request. Wait for it to finish, then try again.":"I kept your request and the agreement context. You can retry the same request when you're ready. Check the on-screen message for details.";
-       announce(message,false);
+       announce(message,true);
      }
    }
    finally{inFlight.current=false;if(mounted.current){setRequestBusy(false);setRetryQueued(false);void available.refetch();void utils.kai.workflow.invalidate({workflowId});}}
@@ -116,14 +116,15 @@ function KaiConversation({userId,documentId,requestedMode,voiceRequested}:{userI
  const receiveVoice=(text:string,autoSubmit:boolean)=>{
    if(!autoSubmit){update({...state,input:mergeVoiceRequest(input,text)});return}
    if(inFlight.current)return;
-   if(!ready||chat.isPending){update({...state,input:mergeVoiceRequest(input,text)});announce("I captured your request. Please wait for Kai to become available.",false);return}
-   const action=voiceAction(mergeVoiceRequest(input,text),mode,completed,state.pendingVoiceDraft);
-   if(action==="prepare"||action==="new-task"){
+   if(!ready||chat.isPending){update({...state,input:mergeVoiceRequest(input,text)});announce("I captured your request. Please wait for Kai to become available.",true);return}
+   const action=voiceAction(mergeVoiceRequest(input,text),mode,completed,state.pendingVoiceDraft,state.pendingVoiceRevision);
+   if(action==="prepare"){const prompt=mergeVoiceRequest(input,text);void send("discuss",prompt,true);return}
+   if(action==="new-task"){
      const answer=voiceAnnouncement("",completed,mode,action);
-     update({...state,messages:[...messages,{role:"user",content:text},{role:"assistant",content:answer}]});announce(answer,false);return;
+     update({...state,messages:[...messages,{role:"user",content:text},{role:"assistant",content:answer}]});announce(answer,true);return;
    }
    const prompt=mergeVoiceRequest(input,text);
-   if(action==="generate"&&!remaining){update({...state,input:prompt});announce("Your AI document credit balance is empty. You can still ask questions or revise an existing draft.",false);return}
+   if(action==="generate"&&!remaining){update({...state,input:prompt});announce("Your AI document credit balance is empty. You can still ask questions or revise an existing draft.",true);return}
    update({...state,input:prompt});void send(action,prompt);
  };
  return <div className="fd-kai-page">

@@ -8,13 +8,13 @@ export function shouldPlayVoiceAcknowledgment(state:{processing:boolean;capture:
 export const KAI_VOICE_MAX_SECONDS=60;
 export const KAI_VOICE_SILENCE_MS=5000;
 export const KAI_VOICE_IDLE_MS=25000;
-export const KAI_VOICE_SESSION_MS=10*60*1000;
-export const KAI_VOICE_SESSION_TURNS=12;
-export const KAI_VOICE_MAX_FRAGMENTS=3;
-export const KAI_VOICE_MAX_EMPTY_WINDOWS=2;
+export const KAI_VOICE_SESSION_MS=20*60*1000;
+export const KAI_VOICE_SESSION_TURNS=24;
+export const KAI_VOICE_MAX_FRAGMENTS=8;
+export const KAI_VOICE_MAX_EMPTY_WINDOWS=2; // Used for backoff, not for ending an active session.
 /** Keep a fragment through a transient empty recognition, without submitting it. */
 export function recoverEmptyVoiceTurn(active:boolean,emptyWindows:number,elapsedMs:number){
- return active&&emptyWindows<KAI_VOICE_MAX_EMPTY_WINDOWS&&elapsedMs<KAI_VOICE_SESSION_MS;
+ return active&&elapsedMs<KAI_VOICE_SESSION_MS;
 }
 export function emptyVoiceError(error:unknown){
  const message=error instanceof Error?error.message:typeof error==="object"&&error!==null&&"message" in error?String(error.message):"";
@@ -65,18 +65,22 @@ export function mergeVoiceRequest(unsent:string,text:string){
  return mergeVoiceFragment(prior,next);
 }
 /** Speech selects drafting intent, never document delivery or signature placement. */
-export function voiceAction(text:string,mode:VoiceMode,completed:boolean,pendingDraft:boolean):VoiceAction {
+export function voiceAction(text:string,mode:VoiceMode,completed:boolean,pendingDraft:boolean,pendingRevision=false):VoiceAction {
  const normalized=text.trim().toLowerCase().replace(/[.!?]+$/,"");
- if(completed&&mode==="draft"&&(/^(yes|sure|okay|ok|please do|go ahead)([ ,.!]+please)?$/.test(normalized)||/\b(send|email|deliver|prepare for sign|request sign|sign it)\b/.test(normalized)))return "prepare";
- if(completed&&/\b(create|draft|write|generate|make)\b/.test(normalized))return "new-task";
+ if(completed&&mode==="draft"&&((!pendingRevision&&/^(yes|sure|okay|ok|please do|go ahead)([ ,.!]+please)?$/.test(normalized))||/\b(?:prepare (?:it |the (?:draft|agreement|contract) )?for sign(?:ing|atures?)?|request signatures?|send (?:it|the (?:draft|agreement|contract))(?: for signatures?)?|email (?:it|the (?:draft|agreement|contract))|sign it)\b/.test(normalized)))return "prepare";
+ if(completed&&/\b(?:create|draft|write|generate|make|start)\s+(?:me\s+)?(?:another|a new|new|a different|different)\b/.test(normalized))return "new-task";
  if(completed&&(/\b(revise|change|modify|update|edit|replace|add|remove|correct|complete|finish)\b/.test(normalized)||/^(?:(?:the )?(?:agreement|nda|contract|party|recipient|company|purpose|term|duration|date|name) (?:is|will be|should be|was)|(?:make it|it is|it will be|it should be|between|one-way|mutual)\b)/.test(normalized)))return "revise";
+ if(completed&&pendingRevision&&!/^(?:what|why|how|who|where|when|can you explain|tell me about)\b/.test(normalized))return "revise";
+ if(completed&&/\b(create|draft|write|generate)\b/.test(normalized)&&!/^\s*(?:what|why|how|can you explain)\b/.test(normalized))return "new-task";
  if(mode==="help")return "discuss";
  if(!completed&&(pendingDraft||/\b(create|draft|write|generate|prepare|make|complete|finish|give me)\b/.test(normalized)||(mode==="review"&&/\b(review|analyze|summarize)\b/.test(normalized))))return "generate";
  return "discuss";
 }
-export function voiceAnnouncement(reply:string,completed:boolean,mode:VoiceMode,action:VoiceAction){
+export function voiceAnnouncement(reply:string,completed:boolean,mode:VoiceMode,action:VoiceAction,kind?:string){
+ if(kind==="clarification"||kind==="answer")return reply.replace(/[\x60#*_]/g,"").replace(/\s+/g," ").slice(0,1500);
  if(action==="prepare")return "Your draft is ready for the next step. When you're safely parked, open Document Studio, review the agreement, and verify the recipient email addresses and signature fields. Nothing has been sent.";
  if(action==="new-task")return "Start a new task when you're ready to create another document. Your current draft remains saved.";
- if(completed&&(action==="generate"||action==="revise"))return mode==="review"?"Your contract review is ready. You can read it on screen when it's safe.":"Got it. Your agreement draft is ready. I've saved it in your Kai workspace. Would you like to prepare it for signatures? Review the agreement and recipient details before sending.";
+ if(completed&&action==="revise")return "Got it, I’ve updated your saved draft. You can tell me any other changes, or ask me to help prepare it for signatures.";
+ if(completed&&action==="generate")return mode==="review"?"Your contract review is ready. You can read it on screen when it's safe.":"Got it. Your agreement draft is ready. I've saved it in your Kai workspace. Would you like to prepare it for signatures? Review the agreement and recipient details before sending.";
  return reply.replace(/[\x60#*_]/g,"").replace(/\s+/g," ").slice(0,1500);
 }
