@@ -64,10 +64,32 @@ export function mergeVoiceRequest(unsent:string,text:string){
  if(prior&&(voiceRetryIntent(next)||prior===next))return prior.slice(0,12000);
  return mergeVoiceFragment(prior,next);
 }
+/** Explicit request to prepare a signature workflow, not authority to send. */
+export function voiceSigningIntent(text:string){
+ return /\b(?:prepare(?:\s+(?:it|the (?:draft|agreement|contract)))?\s+for\s+sign(?:ing|atures?)?|(?:make|get)\s+(?:it|the (?:draft|agreement|contract))\s+ready\s+for\s+sign(?:ing|atures?)?|request\s+signatures?|send\s+(?:it|the (?:draft|agreement|contract))(?:\s+out)?(?:\s+for\s+sign(?:ing|atures?))?|email\s+(?:it|the (?:draft|agreement|contract))|sign it)\b/i.test(text);
+}
+export function kaiLocalDate(date=new Date()){
+ return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
+}
+export type KaiContextMessage={role:"user"|"assistant";content:string};
+/** Prioritize user facts over lengthy assistant text, retaining early and recent turns. */
+export function buildKaiConversationContext(messages:KaiContextMessage[],latest:string):KaiContextMessage[]{
+ const current={role:"user" as const,content:latest.slice(0,12000)};
+ const older=messages.map(m=>({role:m.role,content:m.content.slice(0,m.role==="assistant"?4000:12000)}));
+ let total=current.content.length;
+ const selected=new Set<number>();
+ const take=(index:number)=>{const size=older[index].content.length;if(selected.has(index)||!size||selected.size>=31||total+size>48000)return;selected.add(index);total+=size};
+ // Preserve the first user request, then the factual user turns and recent questions.
+ const first=older.findIndex(m=>m.role==="user");if(first>=0)take(first);
+ for(let i=older.length-1;i>=0;i--)if(older[i].role==="user")take(i);
+ for(let i=older.length-1;i>=0;i--)if(older[i].role==="assistant")take(i);
+ return [...Array.from(selected).sort((a,b)=>a-b).map(i=>older[i]),current];
+}
 /** Speech selects drafting intent, never document delivery or signature placement. */
 export function voiceAction(text:string,mode:VoiceMode,completed:boolean,pendingDraft:boolean,pendingRevision=false):VoiceAction {
  const normalized=text.trim().toLowerCase().replace(/[.!?]+$/,"");
- if(completed&&mode==="draft"&&((!pendingRevision&&/^(yes|sure|okay|ok|please do|go ahead)([ ,.!]+please)?$/.test(normalized))||/\b(?:prepare (?:it |the (?:draft|agreement|contract) )?for sign(?:ing|atures?)?|request signatures?|send (?:it|the (?:draft|agreement|contract))(?: for signatures?)?|email (?:it|the (?:draft|agreement|contract))|sign it)\b/.test(normalized)))return "prepare";
+ if(mode==="draft"&&voiceSigningIntent(normalized))return completed?"prepare":"generate";
+ if(completed&&mode==="draft"&&!pendingRevision&&/^(yes|sure|okay|ok|please do|go ahead)([ ,.!]+please)?$/.test(normalized))return "prepare";
  if(completed&&/\b(?:create|draft|write|generate|make|start)\s+(?:me\s+)?(?:another|a new|new|a different|different)\b/.test(normalized))return "new-task";
  if(completed&&(/\b(revise|change|modify|update|edit|replace|add|remove|correct|complete|finish)\b/.test(normalized)||/^(?:(?:the )?(?:agreement|nda|contract|party|recipient|company|purpose|term|duration|date|name) (?:is|will be|should be|was)|(?:make it|it is|it will be|it should be|between|one-way|mutual)\b)/.test(normalized)))return "revise";
  if(completed&&pendingRevision&&!/^(?:what|why|how|who|where|when|can you explain|tell me about)\b/.test(normalized))return "revise";

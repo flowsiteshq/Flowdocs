@@ -1,10 +1,23 @@
 import {readFileSync} from "node:fs";
 import { afterEach,describe,expect,it,vi } from "vitest";
-import { voiceAction,voiceAnnouncement,mergeVoiceRequest,shouldRetryVoiceCooldown,KAI_VOICE_COOLDOWN_MESSAGE,incompleteVoiceTurn,endVoiceConversation,KAI_VOICE_SILENCE_MS,KAI_VOICE_SESSION_TURNS,KAI_VOICE_SESSION_MS,recoverEmptyVoiceTurn,emptyVoiceError,mergeVoiceFragment,voiceActivity,KAI_VOICE_MAX_EMPTY_WINDOWS,KAI_ACKNOWLEDGMENTS,shouldPlayVoiceAcknowledgment,readLiveVoiceEvent,acceptLiveTranscript } from "../shared/kaiVoice";
+import { buildKaiConversationContext,kaiLocalDate,voiceSigningIntent,voiceAction,voiceAnnouncement,mergeVoiceRequest,shouldRetryVoiceCooldown,KAI_VOICE_COOLDOWN_MESSAGE,incompleteVoiceTurn,endVoiceConversation,KAI_VOICE_SILENCE_MS,KAI_VOICE_SESSION_TURNS,KAI_VOICE_SESSION_MS,recoverEmptyVoiceTurn,emptyVoiceError,mergeVoiceFragment,voiceActivity,KAI_VOICE_MAX_EMPTY_WINDOWS,KAI_ACKNOWLEDGMENTS,shouldPlayVoiceAcknowledgment,readLiveVoiceEvent,acceptLiveTranscript } from "../shared/kaiVoice";
 import { transcribeKaiRecording,voiceRecordingInput,kaiVoiceRouter,naturalSpeechInput,synthesizeKaiSpeech,kaiAcknowledgmentClips,createLiveAudioCall,liveOfferInput,liveTranscriptionConfig } from "./kaiVoice";
 import type {TrpcContext} from "./_core/context";
 afterEach(()=>vi.unstubAllGlobals());
 describe("Kai voice intent and safety",()=>{
+ it("finishes a long membership conversation when the user requests signing, without sending",()=>{
+  const facts=["Create an agreement for Example Student.","Example Martial Arts is the provider.","The agreement covers martial arts training.","The student is an adult.","$149 per month for twelve months.","Recurring payments on the tenth."];
+  const turns=facts.flatMap(content=>[{role:"user" as const,content},{role:"assistant" as const,content:"Understood. Can you clarify one detail?"}]);
+  const latest="No, the first payment is due today. Okay, make the agreement ready for signature.";
+  expect(voiceSigningIntent(latest)).toBe(true);
+  expect(voiceAction(latest,"draft",false,true)).toBe("generate");
+  expect(voiceAction("Send the agreement out for signing","draft",true,false)).toBe("prepare");
+  const context=buildKaiConversationContext(turns,latest);
+  expect(context.filter(m=>m.role==="user").map(m=>m.content)).toEqual([...facts,latest]);
+  expect(context.length).toBe(13);
+  expect(kaiLocalDate(new Date(2026,11,11,23,59))).toBe("2026-12-11");
+ });
+
  it("uses persistent live transcription and submits only the final matching turn once",()=>{
   const delta=readLiveVoiceEvent(JSON.stringify({type:"conversation.item.input_audio_transcription.delta",item_id:"one",delta:"Create a"}))!;
   const final=readLiveVoiceEvent(JSON.stringify({type:"conversation.item.input_audio_transcription.completed",item_id:"one",transcript:"Create an NDA between Example A and Example B"}))!;

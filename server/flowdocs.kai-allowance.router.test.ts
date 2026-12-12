@@ -67,6 +67,23 @@ describe("Kai document-credit ledger",()=>{
   await expect(caller().chat({...prompt,voice:true,action:"generate"})).resolves.toMatchObject({charged:true,completed:true});
   expect(ledger.used).toBe(1);expect(ledger.requests).toBe(1);
  });
+ it("saves a full membership draft requested for signature after a long voice conversation",async()=>{
+  const facts=["Example Student and Example Dojo","Martial arts training","Adult student","$149 monthly","12 months","Recurring payment on the 10th"];
+  const messages=[...facts.flatMap(content=>[{role:"user" as const,content},{role:"assistant" as const,content:"Got it."}]),{role:"user" as const,content:"First payment today. Make the agreement ready for signature."}];
+  const body="Example Student and Example Dojo: training for twelve months at $149 each month, first payment December 11, 2026, subsequent payments on the tenth.";
+  const fetch=provider("document",body);
+  const request={...prompt,messages,voice:true,action:"generate" as const,localDate:"2026-12-11",signingRequested:true};
+  expect(await caller().chat(request)).toMatchObject({kind:"document",completed:true,charged:true});
+  const payload=JSON.parse(fetch.mock.calls[0][1].body);
+  expect(payload.max_completion_tokens).toBe(12000);
+  expect(payload.response_format.json_schema.strict).toBe(true);
+  expect(payload.messages[0].content).toContain("2026-12-11");
+  expect(payload.messages[0].content).toContain("preparation for signatures");
+  expect(payload.messages.slice(1)).toEqual(messages);
+  expect(job.output).toBe(body);
+  expect(await caller().chat(request)).toMatchObject({completed:true,charged:false});
+  expect(ledger.used).toBe(1);expect(fetch).toHaveBeenCalledTimes(1);
+ });
  it("completes the original voice NDA after clarification without charging twice",async()=>{
   provider("clarification","Is disclosure mutual or one-way?");
   const original="Draft an NDA between Example A and Example B.";
