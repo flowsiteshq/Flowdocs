@@ -28,6 +28,20 @@ describe("People-first public marketing visuals",()=>{
   for(const v of industryVisuals){expect(hub).toContain('href="'+v.href+'"');expect(hub).toContain('src="'+v.image+'"')}
   expect(hub).toContain("not actual FlowDocs customers or endorsements");
  });
+ it("replaces the industries directory with a dedicated branded visual experience",()=>{
+  const hub=renderMarketingPage(marketingPages.find(p=>p.path==="/solutions/industries")!);
+  expect(hub).toContain("Different businesses.");
+  expect(hub).toContain('class="mi-mosaic"');
+  expect(hub).toContain('id="industry-directory"');
+  expect(hub).toContain('href="/workflow">How it works');
+  expect(hub).toContain('href="/waivers"');
+  expect(hub).toContain('href="/kai?voice=1"');
+  expect((hub.match(/<article class="mi-card mi-card-/g)??[]).length).toBe(7);
+  expect(industryVisuals.every(v=>v.image.endsWith("-v2.webp"))).toBe(true);
+  expect(hub).toContain("Membership enrollment");
+  expect(hub).toContain("Lease drafts for review");
+  expect(hub).toContain("Statements of work");
+ });
  it("selects editorial photography, without disrupting the free tools",()=>{
   for(const a of editorialArticles){
    const visual=editorialVisual(a.category,a.related);
