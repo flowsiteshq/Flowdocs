@@ -30,3 +30,16 @@ export async function runKaiSmokeTest() {
     console.log("KAI_SMOKE failure " + JSON.stringify({ type: error instanceof Error ? error.name : "unknown", elapsedMs: Date.now() - started }));
   }
 }
+
+// Optional, synthetic production check. Does not touch customer records or credits.
+export async function runKaiDraftSmokeTest(){
+ const key=process.env.OPENAI_API_KEY,model=process.env.KAI_MODEL;
+ if(!key||!model){console.log("KAI_DRAFT_SMOKE missing configuration");return}
+ try{
+  const {requestKaiCompletion}=await import("./kaiProvider");
+  const facts=["Draft a fictional membership agreement.","The parties are Example Training and Example Student.","The service is martial arts training.","The student is an adult.","$149 monthly for 12 months.","Recurring payment due on the tenth."];
+  const result=await requestKaiCompletion({model,store:false,max_completion_tokens:12000,response_format:{type:"json_schema",json_schema:{name:"kai_result",strict:true,schema:{type:"object",properties:{kind:{type:"string",enum:["document","clarification"]},reply:{type:"string"}},required:["kind","reply"],additionalProperties:false}}},messages:[{role:"system",content:"You are Kai, FlowDocs' document assistant. Produce one complete editable agreement draft (kind document). Return exactly a JSON object with keys kind and reply. Preserve the facts, include numbered clauses and signature lines, use placeholders for unknown terms. Do not send, sign, or claim legal validity. This is a fictional QA draft only."},...facts.flatMap(content=>[{role:"user",content},{role:"assistant",content:"Got it."}]),{role:"user",content:"First payment today (December 11, 2026). Make the agreement ready for signature."}]},key,"generate","draft");
+  const checks={document:result.kind==="document",names:/Example Training/i.test(result.reply)&&/Example Student/i.test(result.reply),price:/149/.test(result.reply),term:/12\s*months|twelve\s*months/i.test(result.reply),signature:/signatur/i.test(result.reply)};
+  console.log("KAI_DRAFT_SMOKE "+(Object.values(checks).every(Boolean)?"success ":"incomplete ")+JSON.stringify(checks));
+ }catch(e){console.log("KAI_DRAFT_SMOKE failure "+(e instanceof Error?e.name:"UnknownError"))}
+}

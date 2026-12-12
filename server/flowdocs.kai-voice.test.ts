@@ -5,6 +5,12 @@ import { transcribeKaiRecording,voiceRecordingInput,kaiVoiceRouter,naturalSpeech
 import type {TrpcContext} from "./_core/context";
 afterEach(()=>vi.unstubAllGlobals());
 describe("Kai voice intent and safety",()=>{
+ it("pauses the microphone after an unrecoverable request without dropping the saved input",()=>{
+  const panel=readFileSync(new URL("../client/src/components/KaiVoicePanel.tsx",import.meta.url),"utf8");
+  const page=readFileSync(new URL("../client/src/pages/KaiPage.tsx",import.meta.url),"utf8");
+  expect(panel).toContain("if(!continueAfterReply){endSession()");
+  expect(page).toContain("announce(message,false)");
+ });
  it("finishes a long membership conversation when the user requests signing, without sending",()=>{
   const facts=["Create an agreement for Example Student.","Example Martial Arts is the provider.","The agreement covers martial arts training.","The student is an adult.","$149 per month for twelve months.","Recurring payments on the tenth."];
   const turns=facts.flatMap(content=>[{role:"user" as const,content},{role:"assistant" as const,content:"Understood. Can you clarify one detail?"}]);

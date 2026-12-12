@@ -107,8 +107,8 @@ function KaiConversation({userId,documentId,requestedMode,voiceRequested}:{userI
      if(voicePrompt!==undefined){
        const err=e as {message?:string;data?:{code?:string}};
        const cooldown=shouldRetryVoiceCooldown({message:err.message,code:err.data?.code});
-       const message=cooldown?"I kept your request. Kai is briefly cooling down; say retry when you are ready.":err.data?.code==="CONFLICT"?"An earlier request is still processing. I kept your request. Wait for it to finish, then try again.":"I kept your request and the agreement context. You can retry the same request when you're ready. Check the on-screen message for details.";
-       announce(message,true);
+       const message=cooldown?"I kept your request. Kai is briefly cooling down; say retry when you are ready.":err.data?.code==="CONFLICT"?"An earlier request is still processing. I kept your request. Wait for it to finish, then try again.":"I couldn’t complete the draft. I saved your request and will pause here rather than repeat it. Nothing has been sent.";
+       announce(message,false);
      }
    }
    finally{inFlight.current=false;if(mounted.current){setRequestBusy(false);setRetryQueued(false);void available.refetch();void utils.kai.workflow.invalidate({workflowId});}}

@@ -84,6 +84,32 @@ describe("Kai document-credit ledger",()=>{
   expect(await caller().chat(request)).toMatchObject({completed:true,charged:false});
   expect(ledger.used).toBe(1);expect(fetch).toHaveBeenCalledTimes(1);
  });
+ it("recovers a malformed provider reply once and saves the complete draft only once",async()=>{
+  const body="Training Membership Agreement\n1. Parties: Example Student and Example Dojo agree to training for twelve months.\n2. Dues: $149 each month, first payment due today, subsequent payments on the tenth.\n3. Terms: Any additional policies require review and confirmation by both parties.\n4. Signatures: Student and provider must review the draft before signing.";
+  const response=(content:string)=>({ok:true,json:async()=>({choices:[{message:{content},finish_reason:"stop"}]})});
+  const fetch=vi.fn().mockResolvedValueOnce(response("{invalid JSON")).mockResolvedValueOnce(response("KAI_RESULT: DOCUMENT\n"+body));
+  vi.stubGlobal("fetch",fetch);
+  const request={...prompt,action:"generate" as const,voice:true,signingRequested:true};
+  expect(await caller().chat(request)).toMatchObject({kind:"document",reply:body,charged:true});
+  expect(ledger.used).toBe(1);expect(job.output).toBe(body);expect(fetch).toHaveBeenCalledTimes(2);
+  const fallback=JSON.parse(fetch.mock.calls[1][1].body);
+  expect(fallback.response_format).toBeUndefined();
+  expect(fallback.messages.at(-1).content).toContain("FORMAT RECOVERY");
+  expect(await caller().chat(request)).toMatchObject({charged:false,completed:true});
+  expect(fetch).toHaveBeenCalledTimes(2);
+ });
+ it("rejects two malformed results without charging or getting stuck in a retry loop",async()=>{
+  const fetch=vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{message:{content:"{unfinished json"},finish_reason:"stop"}]})});
+  vi.stubGlobal("fetch",fetch);
+  await expect(caller().chat({...prompt,action:"generate",voice:true,signingRequested:true})).rejects.toThrow("No document credit");
+  expect(fetch).toHaveBeenCalledTimes(2);expect(ledger.used).toBe(0);expect(job.output).toBeNull();expect(ledger.lockId).toBeNull();
+ });
+ it("accepts a genuine plain-text clarification without saving or charging",async()=>{
+  const fetch=vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{message:{content:"What is the student's full name?"},finish_reason:"stop"}]})});
+  vi.stubGlobal("fetch",fetch);
+  expect(await caller().chat({...prompt,action:"generate",voice:true})).toMatchObject({kind:"clarification",charged:false,completed:false});
+  expect(ledger.used).toBe(0);expect(fetch).toHaveBeenCalledTimes(1);
+ });
  it("completes the original voice NDA after clarification without charging twice",async()=>{
   provider("clarification","Is disclosure mutual or one-way?");
   const original="Draft an NDA between Example A and Example B.";

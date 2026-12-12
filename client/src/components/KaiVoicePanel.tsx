@@ -267,6 +267,7 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
    lastReplyId.current=replyId;clearAcknowledgment();
    if(!lastVoiceRequest.current)return;lastVoiceRequest.current=false;
    const next=()=>{
+    if(!continueAfterReply){endSession();setNotice("I paused the conversation. Your request is preserved.");return}
     if(!activeSession.current||!live.current.handsFree||!live.current.auto||document.hidden){endSession();return}
     if(turns.current>=KAI_VOICE_SESSION_TURNS||Date.now()-sessionStarted.current>=KAI_VOICE_SESSION_MS){endSession();setNotice("Conversation reached its session limit. Your draft and conversation are saved.");return}
     scheduleNext(150);
