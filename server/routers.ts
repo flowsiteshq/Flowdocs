@@ -17,6 +17,7 @@ import { payRouter,assertPaymentReadyForSend } from "./pay";
 import { remindersRouter } from "./reminders";
 import { studioRouter } from "./studio";
 import { kaiRouter, eligibleForFreeKai } from "./kai";
+import { kaiConciergeRouter } from "./kaiConcierge";
 import { trialRemaining, TRIAL_SEND_LIMIT, TRIAL_RECIPIENT_LIMIT } from "../shared/trial";
 import { workspaceRouter, assertWorkspaceSendingAllowed } from "./workspace";
 import { z } from "zod";
@@ -68,6 +69,7 @@ export const appRouter = router({
   admin: adminRouter,
   feedback: feedbackRouter,
   kai: kaiRouter,
+  kaiConcierge: kaiConciergeRouter,
   kaiVoice: kaiVoiceRouter,
   studio: studioRouter,
   express: expressRouter,

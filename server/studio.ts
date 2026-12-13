@@ -14,7 +14,7 @@ import { templateFillSchema, renderTemplateFill, remainingTemplateMarkers, missi
 import { buildStudioPdf } from "./studioPdf";
 import { findExpressPlaceholders } from "../shared/expressDocuments";
 
-export const studioInput=z.object({id:z.number().int().positive().optional(),title:z.string().trim().min(1).max(255),body:z.string().trim().min(1).max(60_000),templateFill:templateFillSchema.nullish(),prepare:z.boolean().optional(),suggestedSigners:draftSignersSchema.optional(),quickSigners:kaiSignersSchema.optional()}).refine(v=>!v.quickSigners||(!v.id&&v.prepare===true),"Quick signing creates a new draft only.").refine(v=>Buffer.byteLength(v.body,"utf8")<=60000,"Document text exceeds 60 KB.");
+export const studioInput=z.object({id:z.number().int().positive().optional(),title:z.string().trim().min(1).max(255),body:z.string().trim().min(1).max(60_000),templateFill:templateFillSchema.nullish(),prepare:z.boolean().optional(),suggestedSigners:draftSignersSchema.optional(),quickSigners:kaiSignersSchema.optional(),expectedFileKey:z.string().max(512).nullable().optional()}).refine(v=>!v.quickSigners||v.prepare===true,"Quick signing requires explicit signature preparation.").refine(v=>Buffer.byteLength(v.body,"utf8")<=60000,"Document text exceeds 60 KB.");
 export const studioRouter=router({
   preview:protectedProcedure.input(studioInput).mutation(async({ctx,input})=>{
     const pdf=await buildStudioPdf(input.title,input.body,await getBrandKit(ctx.user.id));
@@ -35,9 +35,10 @@ export const studioRouter=router({
     if(input.id){
       const existing=await getDocumentDetail(ownerId,input.id);
       if(!existing||existing.document.status!=="draft")throw new TRPCError({code:"NOT_FOUND",message:"Draft not found"});
+      if(input.expectedFileKey!==undefined&&existing.document.fileKey!==input.expectedFileKey)throw new TRPCError({code:"CONFLICT",message:"This document changed in another tab. Reopen it before preparing signatures."});
       if(existing.document.fileKey){const [prior]=await db.select().from(documentStudioDrafts).where(and(eq(documentStudioDrafts.ownerId,ownerId),eq(documentStudioDrafts.documentId,input.id))).limit(1);if(!prior||!existing.document.fileKey.includes("/studio-"))throw new TRPCError({code:"BAD_REQUEST",message:"This draft contains an uploaded PDF. Create a new Studio draft instead."});
         // Persist review metadata when text is unchanged without invalidating signing fields or the PDF.
-        if(prior.body===input.body&&existing.document.title===input.title){
+        if(!input.quickSigners&&prior.body===input.body&&existing.document.title===input.title){
           return await db.transaction(async tx=>{
             const [current]=await tx.select().from(documents).where(and(eq(documents.ownerId,ownerId),eq(documents.id,input.id!))).for("update");
             const [storedDraft]=await tx.select().from(documentStudioDrafts).where(and(eq(documentStudioDrafts.ownerId,ownerId),eq(documentStudioDrafts.documentId,input.id!))).limit(1);
@@ -57,6 +58,7 @@ export const studioRouter=router({
     await db.transaction(async tx=>{
       const [doc]=await tx.select().from(documents).where(and(eq(documents.ownerId,ownerId),eq(documents.id,id))).for("update");
       if(!doc||doc.status!=="draft")throw new TRPCError({code:"CONFLICT",message:"Draft is no longer editable."});
+      if(input.expectedFileKey!==undefined&&doc.fileKey!==input.expectedFileKey)throw new TRPCError({code:"CONFLICT",message:"This document changed during preparation. Reopen it before continuing."});
       const [old]=await tx.select().from(documentStudioDrafts).where(and(eq(documentStudioDrafts.ownerId,ownerId),eq(documentStudioDrafts.documentId,id))).limit(1);
       if(doc.fileKey&&(!old||!doc.fileKey.includes("/studio-")))throw new TRPCError({code:"CONFLICT",message:"An uploaded PDF is already attached."});
       // Studio content revisions must be prepared again, so signatures never land on an outdated layout.
@@ -68,6 +70,9 @@ export const studioRouter=router({
       await tx.insert(documentStudioDrafts).values({documentId:id,ownerId,body:input.body,templateFill:input.templateFill??null}).onDuplicateKeyUpdate({set:{body:input.body,templateFill:input.templateFill??null}});
       await tx.update(documents).set({title:input.title,fileKey:stored.key,fileUrl:stored.url,pageCount:pdf.pageCount,...(!input.id&&input.suggestedSigners?{draftSigners:input.suggestedSigners}:{})}).where(and(eq(documents.id,id),eq(documents.ownerId,ownerId)));
       if(input.quickSigners){
+        // Only unsent drafts reach this locked transaction. Replace their route
+        // atomically so continuing the same Kai task never duplicates recipients.
+        await tx.delete(documentRecipients).where(eq(documentRecipients.documentId,id));
         await tx.insert(documentRecipients).values(input.quickSigners.map((r,i)=>({...r,documentId:id,signingOrder:i+1,signingToken:randomUUID().replace(/-/g,"")})));
         await tx.insert(documentFields).values(pdf.signingFields.map(f=>({...f,documentId:id})));
         await tx.update(documents).set({draftSigners:input.quickSigners.map(r=>({role:r.name.slice(0,60)})),signingMode:"parallel"}).where(eq(documents.id,id));

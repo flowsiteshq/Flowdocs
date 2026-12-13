@@ -10,6 +10,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { performance } from "node:perf_hooks";
 import superjson from "superjson";
+import { emptyConciergeSession } from "./fixtures/concierge-empty.mjs";
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -72,6 +73,8 @@ function respond(procedure, input, headers) {
     case "subscriptions.ownerTest": return result(false);
     case "subscriptions.trial": return result({ eligible: false, limit: 3, remaining: 0, recipients: 2 });
     case "kai.available": return result({ configured: true, limit: 250, used: 0, tier: "business" });
+    case "kaiConcierge.recent": return result([]);
+    case "kaiConcierge.open": return result(emptyConciergeSession(`${actorId}${selectedOwner}`,input));
     case "notifications.list": case "documents.list": case "templates.list": case "contacts.list": return result([]);
     case "brandKit.get": return result({ companyName: "QA Studio", monogram: "QA", color: "navy", style: "round", establishedYear: "", curvedText: false, border: "double", sealCenter: "monogram", showLogo: false, showSeal: false, logo: null });
     default: unexpected.push(procedure); return fail(`Unexpected synthetic API operation: ${procedure}`, procedure);

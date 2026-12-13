@@ -28,10 +28,10 @@ describe("Kai signature preparation",()=>{
   expect(many.at(-1)?.page).toBe(7);
   expect(many.every(isFieldGeometryInBounds)).toBe(true);
  });
- it("only prepares new drafts with validated recipient identities",()=>{
+ it("prepares new or existing drafts only with explicit intent and validated recipient identities",()=>{
   const input={title:"Test agreement",body:"Test terms",prepare:true,quickSigners:[{name:"Example Person",email:"example@example.test"}]};
   expect(studioInput.safeParse(input).success).toBe(true);
-  expect(studioInput.safeParse({...input,id:12}).success).toBe(false);
+  expect(studioInput.safeParse({...input,id:12}).success).toBe(true);
   expect(studioInput.safeParse({...input,prepare:false}).success).toBe(false);
  });
 });

@@ -204,6 +204,13 @@
       "when": 1797192000000,
       "tag": "0028_team_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "5",
+      "when": 1797199200000,
+      "tag": "0029_kai_concierge",
+      "breakpoints": true
     }
   ]
 }

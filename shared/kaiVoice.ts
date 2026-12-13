@@ -66,7 +66,8 @@ export function mergeVoiceRequest(unsent:string,text:string){
 }
 /** Explicit request to prepare a signature workflow, not authority to send. */
 export function voiceSigningIntent(text:string){
- return /\b(?:prepare(?:\s+(?:it|the (?:draft|agreement|contract)))?\s+for\s+sign(?:ing|atures?)?|(?:make|get)\s+(?:it|the (?:draft|agreement|contract))\s+ready\s+for\s+sign(?:ing|atures?)?|request\s+signatures?|send\s+(?:it|the (?:draft|agreement|contract))(?:\s+out)?(?:\s+for\s+sign(?:ing|atures?))?|email\s+(?:it|the (?:draft|agreement|contract))|sign it)\b/i.test(text);
+ const document="(?:it|(?:the|this|my|our) (?:draft|agreement|contract|document))";
+ return new RegExp("\\b(?:prepare(?:\\s+"+document+")?\\s+for\\s+sign(?:ing|atures?)?|(?:make|get)\\s+"+document+"\\s+ready\\s+for\\s+sign(?:ing|atures?)?|request\\s+signatures?|send\\s+"+document+"(?:\\s+out)?(?:\\s+for\\s+sign(?:ing|atures?))?|email\\s+"+document+"|sign\\s+"+document+")\\b","i").test(text);
 }
 export function kaiLocalDate(date=new Date()){
  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");

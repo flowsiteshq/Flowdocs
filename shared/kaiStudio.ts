@@ -31,9 +31,46 @@ function normalizeExtracted(templateId:string,allowed:Set<string>,answers:Record
  }
  return {answers:confirmed,partialAnswers:Object.keys(partial).length?partial:undefined};
 }
+const isObject=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==="object"&&!Array.isArray(value);
+const missingText=(value:unknown)=>value==null||typeof value==="string"&&!value.trim();
+const fieldAliases:Record<string,string>={full_name:"full name",name:"full name",company_name:"company name",job_title:"job title",signature_date:"date",signed_date:"date"};
+function normalizeQuestions(value:unknown){return value==null?[]:typeof value==="string"?[value]:value;}
+function normalizeAnswers(value:unknown){
+ // A null value means the provider did not extract a fact. Keep that field
+ // unanswered; never turn it into a guessed term or the literal string "null".
+ if(value==null)return {};
+ return isObject(value)?Object.fromEntries(Object.entries(value).filter(([,answer])=>answer!==null&&answer!==undefined)):value;
+}
+function normalizeStudioEnvelope(value:unknown){
+ if(!isObject(value))return value;
+ const normalized={...value};
+ if(value.kind==="template"||value.kind==="document"){
+  // Labels and generic field suggestions are presentation metadata. Recover
+  // them without changing the substantive body or adding names/business terms.
+  if(missingText(value.title))normalized.title=value.kind==="template"?STUDIO_TEMPLATES.find(t=>t.id===value.templateId)?.title??"Agreement draft":"Agreement draft";
+  if(missingText(value.reason))normalized.reason=value.kind==="template"?"Guided template selected from your request.":"Editable draft based on your request.";
+  normalized.signers=value.signers==null||Array.isArray(value.signers)&&!value.signers.length?[{role:"Signer",fields:["signature","date"]}]:Array.isArray(value.signers)?value.signers.map(signer=>{
+   if(!isObject(signer))return signer;
+   const fields=signer.fields==null?["signature","date"]:typeof signer.fields==="string"?[signer.fields]:signer.fields;
+   return {...signer,fields:Array.isArray(fields)?Array.from(new Set(fields.map(field=>typeof field==="string"?(fieldAliases[field.trim().toLowerCase()]??field.trim().toLowerCase()):field))):fields};
+  }):value.signers;
+ }
+ if(value.kind==="template"){
+  normalized.answers=normalizeAnswers(value.answers);
+  normalized.questions=normalizeQuestions(value.questions);
+  if(value.partialAnswers===null)normalized.partialAnswers=undefined;
+ }
+ if(value.kind==="clarification"){
+  const questions=normalizeQuestions(value.questions);
+  // Recover an existing focused question verbatim; do not invent a question
+  // or reinterpret a malformed draft as a completed/billable document.
+  normalized.questions=Array.isArray(questions)&&!questions.length&&typeof value.reply==="string"&&value.reply.trim().length<=300&&/\?\s*$/.test(value.reply)?[value.reply.trim()]:questions;
+ }
+ return normalized;
+}
 export function parseKaiStudio(raw:unknown,customOnly=false):KaiStudioResult {
  if(typeof raw!=="string")throw Error("Missing Kai response");
- const result=kaiStudioResultSchema.parse(JSON.parse(raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,"")));
+ const result=kaiStudioResultSchema.parse(normalizeStudioEnvelope(JSON.parse(raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,""))));
  if(result.kind==="template"){
   if(customOnly)throw Error("Expected a custom draft");
   const allowed=new Set(templateQuestions(result.templateId).map(q=>q.key));
@@ -70,7 +107,8 @@ const fillResponseSchema=z.object({answers:z.record(z.string(),z.string().trim()
 export type KaiFillResult=z.infer<typeof fillResponseSchema>;
 export function parseKaiFill(raw:unknown,request:KaiFillRequest):KaiFillResult{
  if(typeof raw!=="string")throw Error("Missing fill response");
- const result=fillResponseSchema.parse(JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"")));
+ const parsed=JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,""));
+ const result=fillResponseSchema.parse(isObject(parsed)?{...parsed,answers:normalizeAnswers(parsed.answers),questions:normalizeQuestions(parsed.questions),partialAnswers:parsed.partialAnswers===null?undefined:parsed.partialAnswers}:parsed);
  const allowed=new Set(request.keys);
  return {...result,...normalizeExtracted(request.templateId,allowed,result.answers,result.partialAnswers)};
 }

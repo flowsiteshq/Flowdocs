@@ -1,0 +1,294 @@
+{
+  "date": "2026-12-13",
+  "scope": "Local rendered verification with synthetic APIs and speech events; not live provider or physical microphone performance.",
+  "concierge": {
+    "checks": [
+      {
+        "name": "Legacy notes and same workflow import when opening plain Studio",
+        "status": "passed",
+        "elapsedMs": 2379
+      },
+      {
+        "name": "One request opens the populated Studio and keeps Kai present",
+        "status": "passed",
+        "elapsedMs": 283
+      },
+      {
+        "name": "Revision remains on the same document and credit",
+        "status": "passed",
+        "elapsedMs": 279
+      },
+      {
+        "name": "A new Kai revision preserves unsaved manual edits until explicitly replaced",
+        "status": "passed",
+        "elapsedMs": 390
+      },
+      {
+        "name": "Send stays usable while the input autosave response is in flight",
+        "status": "passed",
+        "elapsedMs": 1420
+      },
+      {
+        "name": "Input autosaves and reload restores the server conversation",
+        "status": "passed",
+        "elapsedMs": 2402
+      },
+      {
+        "name": "Failed turn retains the request and retry after reload reuses its turn ID",
+        "status": "passed",
+        "elapsedMs": 1498
+      },
+      {
+        "name": "Kai refreshes cached review details and fills exact recipients without sending",
+        "status": "passed",
+        "elapsedMs": 1549
+      },
+      {
+        "name": "Same-page preparation refreshes recipients while background updates preserve manual input",
+        "status": "passed",
+        "elapsedMs": 1083
+      },
+      {
+        "name": "Voice stays mounted and listening across workspace navigation",
+        "status": "passed",
+        "elapsedMs": 438
+      },
+      {
+        "name": "A dictated revision preserves the same workflow and resumes listening in Studio",
+        "status": "passed",
+        "elapsedMs": 1274
+      },
+      {
+        "name": "A failed voice turn keeps its words and spoken retry reuses the same request",
+        "status": "passed",
+        "elapsedMs": 1527
+      },
+      {
+        "name": "Desktop and mobile concierge fit the viewport",
+        "status": "passed",
+        "elapsedMs": 842
+      },
+      {
+        "name": "An explicit new-document voice command creates a separate workflow without restarting Kai",
+        "status": "passed",
+        "elapsedMs": 1113
+      },
+      {
+        "name": "A delayed response cannot restore the previous workspace's conversation",
+        "status": "passed",
+        "elapsedMs": 2738
+      },
+      {
+        "name": "A Studio-only failed legacy job is recovered under its exact workspace scope",
+        "status": "passed",
+        "elapsedMs": 4402
+      }
+    ],
+    "errors": [],
+    "unexpected": [],
+    "credits": 2
+  },
+  "express": {
+    "checks": [
+      {
+        "name": "Authenticated /create loads with an empty, usable composer",
+        "status": "passed",
+        "elapsedMs": 4095
+      },
+      {
+        "name": "Instant starter opens without an AI request",
+        "status": "passed",
+        "elapsedMs": 213
+      },
+      {
+        "name": "Missing details replace every matching placeholder and update preview",
+        "status": "passed",
+        "elapsedMs": 723
+      },
+      {
+        "name": "Save preserves title/body and shows persisted success",
+        "status": "passed",
+        "elapsedMs": 163
+      },
+      {
+        "name": "PDF download uses the preview endpoint and expected filename",
+        "status": "passed",
+        "elapsedMs": 84
+      },
+      {
+        "name": "Unsaved edits survive reload in the same tab",
+        "status": "passed",
+        "elapsedMs": 1489
+      },
+      {
+        "name": "Switching fixture user cannot reveal another user's draft",
+        "status": "passed",
+        "elapsedMs": 2224
+      },
+      {
+        "name": "Replacement guard preserves unsaved work when cancelled",
+        "status": "passed",
+        "elapsedMs": 144
+      },
+      {
+        "name": "Desktop and mobile editor stay inside the viewport",
+        "status": "passed",
+        "elapsedMs": 953
+      },
+      {
+        "name": "Signer validation blocks duplicates before automatic field preparation",
+        "status": "passed",
+        "elapsedMs": 1302
+      },
+      {
+        "name": "Prepared signing copy opens the review gate without sending",
+        "status": "passed",
+        "elapsedMs": 1516
+      },
+      {
+        "name": "AI output appears as escaped editable text (synthetic response)",
+        "status": "passed",
+        "elapsedMs": 2924
+      },
+      {
+        "name": "Provider failure preserves the prompt and supports an explicit starter recovery",
+        "status": "passed",
+        "elapsedMs": 1141
+      }
+    ],
+    "unexpected": [],
+    "errors": []
+  },
+  "waiver": {
+    "checks": [
+      {
+        "name": "Waiver Suite offers an obvious Create with Kai entry",
+        "status": "passed",
+        "elapsedMs": 4245
+      },
+      {
+        "name": "Kai entry stays in waiver mode and opens its composer",
+        "status": "passed",
+        "elapsedMs": 525
+      },
+      {
+        "name": "Synthetic Kai output applies to the waiver editor without creating a signing document",
+        "status": "passed",
+        "elapsedMs": 215
+      },
+      {
+        "name": "Publication requires review, and editing invalidates that review",
+        "status": "passed",
+        "elapsedMs": 103
+      },
+      {
+        "name": "Save creates a private guardian waiver draft with the generated content",
+        "status": "passed",
+        "elapsedMs": 216
+      },
+      {
+        "name": "Portal designer previews separate adult and guardian cards while excluding the private draft",
+        "status": "passed",
+        "elapsedMs": 194
+      },
+      {
+        "name": "Public portal routes adult and guardian cards into the correct kiosk forms",
+        "status": "passed",
+        "elapsedMs": 1642
+      },
+      {
+        "name": "Kiosk blocks mismatched names and clears all guest data on explicit reset",
+        "status": "passed",
+        "elapsedMs": 230
+      },
+      {
+        "name": "Guardian kiosk keeps child and signer identities separate and enforces required email",
+        "status": "passed",
+        "elapsedMs": 422
+      },
+      {
+        "name": "Synthetic completion removes guest data and Next guest returns to the portal",
+        "status": "passed",
+        "elapsedMs": 262
+      },
+      {
+        "name": "An abandoned kiosk form resets after inactivity without saving a signature",
+        "status": "passed",
+        "elapsedMs": 173
+      }
+    ],
+    "unexpected": [],
+    "errors": []
+  },
+  "team": {
+    "checks": [
+      {
+        "name": "Owner sees accurate active, pending, expired and removed states",
+        "status": "passed",
+        "elapsedMs": 4378
+      },
+      {
+        "name": "Owner invite validates required fields before any request",
+        "status": "passed",
+        "elapsedMs": 293
+      },
+      {
+        "name": "Role selection and failed delivery show an actionable private-link fallback",
+        "status": "passed",
+        "elapsedMs": 215
+      },
+      {
+        "name": "Owner can resend an expired invitation and sees provider acceptance",
+        "status": "passed",
+        "elapsedMs": 125
+      },
+      {
+        "name": "Cancelling access removal has no mutation; confirmation removes access",
+        "status": "passed",
+        "elapsedMs": 465
+      },
+      {
+        "name": "Owner can change a member's role with an explicit labeled control",
+        "status": "passed",
+        "elapsedMs": 74
+      },
+      {
+        "name": "Mobile Team and invitation form fit the viewport",
+        "status": "passed",
+        "elapsedMs": 521
+      },
+      {
+        "name": "Member sees the team without invitation, role, removal or billing controls",
+        "status": "passed",
+        "elapsedMs": 1179
+      },
+      {
+        "name": "Switching workspace selects the requested scope and reloads into it",
+        "status": "passed",
+        "elapsedMs": 1102
+      },
+      {
+        "name": "Public invitation asks for verified sign-in before acceptance",
+        "status": "passed",
+        "elapsedMs": 608
+      },
+      {
+        "name": "Wrong-account rejection remains visible and offers account switching",
+        "status": "passed",
+        "elapsedMs": 1103
+      },
+      {
+        "name": "Expired invitation shows recovery without an acceptance action",
+        "status": "passed",
+        "elapsedMs": 647
+      },
+      {
+        "name": "Matching synthetic account accepts and opens the shared workspace",
+        "status": "passed",
+        "elapsedMs": 2195
+      }
+    ],
+    "unexpected": [],
+    "errors": []
+  }
+}

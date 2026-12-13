@@ -18,6 +18,8 @@ async function run() {
     await connection.query("SELECT id, signatureDrawing, businessLogo FROM waiverRecords LIMIT 1");
     await connection.query("SELECT ownerId, slug, config, revision FROM waiverPortals LIMIT 1");
     await connection.query("SELECT id, userId, inviteTokenHash, inviteExpiresAt, acceptedAt, revokedAt, deliveryStatus FROM teamMembers LIMIT 1");
+    await connection.query("SELECT id, ownerId, actorId, workflowId, version, documentId, data FROM kaiConciergeSessions LIMIT 1");
+    await connection.query("SELECT sessionId, turnId, requestHash, baseOutputHash, status FROM kaiConciergeTurns LIMIT 1");
     console.log("FlowDocs database migrations verified");
   } finally { await connection.end(); }
   await verifyPrivateStorage();

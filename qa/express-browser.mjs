@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { performance } from "node:perf_hooks";
 import superjson from "superjson";
 import { PDFDocument } from "pdf-lib";
+import { emptyConciergeSession } from "./fixtures/concierge-empty.mjs";
 
 const localRequire = createRequire(import.meta.url);
 let chromium;
@@ -70,6 +71,8 @@ function respond(procedure, input) {
     case "workspace.preferences": return result({ organizationName: "QA Studio", workspaceName: "Test workspace", senderName: "QA Studio", replyToEmail: "team@example.invalid", onboardingDismissed: true });
     case "brandKit.get": return result({ companyName: "QA Studio", monogram: "QA", color: "navy", style: "round", establishedYear: "", curvedText: false, border: "double", sealCenter: "monogram", showLogo: false, showSeal: false, logo: null });
     case "kai.available": return result({ configured: true, limit: 250, used: 0, tier: "business" });
+    case "kaiConcierge.recent": return result([]);
+    case "kaiConcierge.open": return result(emptyConciergeSession(currentUser, input));
     case "subscriptions.status": return result({ active: true, planId: "business", usage: { sent: 0, limit: 150 } });
     case "subscriptions.ownerTest": return result(false);
     case "subscriptions.trial": return result({ eligible: false, limit: 3, remaining: 0, recipients: 2 });

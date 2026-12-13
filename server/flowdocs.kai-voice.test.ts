@@ -5,11 +5,12 @@ import { transcribeKaiRecording,voiceRecordingInput,kaiVoiceRouter,naturalSpeech
 import type {TrpcContext} from "./_core/context";
 afterEach(()=>vi.unstubAllGlobals());
 describe("Kai voice intent and safety",()=>{
- it("pauses the microphone after an unrecoverable request without dropping the saved input",()=>{
+ it("supports an explicit microphone pause independently of the current workspace page",()=>{
   const panel=readFileSync(new URL("../client/src/components/KaiVoicePanel.tsx",import.meta.url),"utf8");
-  const page=readFileSync(new URL("../client/src/pages/KaiPage.tsx",import.meta.url),"utf8");
   expect(panel).toContain("if(!continueAfterReply){endSession()");
-  expect(page).toContain("announce(message,false)");
+  // The persistent concierge now preserves failed words and keeps an initiated
+  // conversation available. qa/concierge-browser.mjs exercises failure, retry,
+  // navigation continuity and the explicit End conversation control in the DOM.
  });
  it("finishes a long membership conversation when the user requests signing, without sending",()=>{
   const facts=["Create an agreement for Example Student.","Example Martial Arts is the provider.","The agreement covers martial arts training.","The student is an adult.","$149 per month for twelve months.","Recurring payments on the tenth."];
@@ -152,9 +153,8 @@ describe("Kai voice intent and safety",()=>{
   expect(voiceAction("Yes","draft",true,false,true)).toBe("revise");
   expect(voiceAction("Create another agreement","draft",true,false,true)).toBe("new-task");
   expect(voiceAnnouncement("What is the effective date?",true,"draft","revise","clarification")).toBe("What is the effective date?");
-  const page=readFileSync(new URL("../client/src/pages/KaiPage.tsx",import.meta.url),"utf8");
-  expect(page).toContain('signingTurn(mergeVoiceRequest(input,text))');
-  expect(page).toContain("state.pendingVoiceDraft,state.pendingVoiceRevision");
+  // Dictated revision and recipient preparation are rendered regressions in
+  // qa/concierge-browser.mjs; they are no longer implemented inside KaiPage.
   const panel=readFileSync(new URL("../client/src/components/KaiVoicePanel.tsx",import.meta.url),"utf8");
   expect(panel).not.toContain("if(!continueAfterReply)endSession()");
   expect(panel).toContain("!active&&!session?");

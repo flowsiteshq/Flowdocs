@@ -8,7 +8,7 @@ type Recognition={lang:string;continuous:boolean;interimResults:boolean;onresult
 type RecognitionConstructor=new()=>Recognition;
 function recognitionConstructor(){const w=window as typeof window & {SpeechRecognition?:RecognitionConstructor;webkitSpeechRecognition?:RecognitionConstructor};return w.SpeechRecognition??w.webkitSpeechRecognition}
 type Capture="idle"|"starting"|"listening"|"recording"|"transcribing";
-export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfterReply,speakResponses,onSpeakResponses}:{disabled:boolean;onTranscript:(text:string,autoSubmit:boolean)=>void;reply:string;replyId:number;continueAfterReply:boolean;speakResponses:boolean;onSpeakResponses:(value:boolean)=>void}){
+export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfterReply,speakResponses,onSpeakResponses,onSessionChange,pauseSignal=0}:{disabled:boolean;onTranscript:(text:string,autoSubmit:boolean)=>void;reply:string;replyId:number;continueAfterReply:boolean;speakResponses:boolean;onSpeakResponses:(value:boolean)=>void;onSessionChange?:(active:boolean)=>void;pauseSignal?:number}){
  const [capture,setCapture]=useState<Capture>("idle"),[error,setError]=useState(""),[notice,setNotice]=useState(""),[transcript,setTranscript]=useState(""),[auto,setAuto]=useState(true),[handsFree,setHandsFree]=useState(true),[session,setSession]=useState(false);
  const native=typeof window!=="undefined"&&!!recognitionConstructor(),recording=typeof MediaRecorder!=="undefined"&&typeof navigator!=="undefined"&&!!navigator.mediaDevices?.getUserMedia;
  const [recordInstead,setRecordInstead]=useState(recording||!native);
@@ -19,6 +19,8 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
  const recognition=useRef<Recognition|null>(null),recorder=useRef<MediaRecorder|null>(null),stream=useRef<MediaStream|null>(null),timeout=useRef<number|undefined>(undefined),generation=useRef(0);
  const audioContext=useRef<AudioContext|null>(null),sourceNode=useRef<MediaStreamAudioSourceNode|null>(null),animation=useRef<number|undefined>(undefined);
  const callback=useRef(onTranscript);callback.current=onTranscript;
+ const partialTranscript=useRef("");partialTranscript.current=transcript;
+ const lastPauseSignal=useRef(pauseSignal);
  const fragments=useRef(""),fragmentCount=useRef(0),emptyWindows=useRef(0),captureFailures=useRef(0);
  const activeSession=useRef(false),sessionStarted=useRef(0),turns=useRef(0),followTimer=useRef<number|undefined>(undefined),sessionTimer=useRef<number|undefined>(undefined);
  const lastReplyId=useRef(replyId),lastVoiceRequest=useRef(false),live=useRef({disabled,capture,handsFree,auto,speakResponses});
@@ -50,6 +52,7 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
  };
  const clearAcknowledgment=()=>{if(ackTimer.current!==undefined)window.clearTimeout(ackTimer.current);ackTimer.current=undefined};
  const [playing,setPlaying]=useState(false);
+ useEffect(()=>{onSessionChange?.(session||capture!=="idle"||playing);},[session,capture,playing,onSessionChange]);
  const naturalAvailable=naturalStatus.data?.available===true;
  const canPlay=naturalAvailable;
  const playbackRun=useRef(0),player=useRef<HTMLAudioElement|null>(null),audioUrl=useRef<string|null>(null);
@@ -102,8 +105,9 @@ export function KaiVoicePanel({disabled,onTranscript,reply,replyId,continueAfter
   if(recorder.current?.state==="recording"){try{recorder.current.stop()}catch{}}
   recorder.current=null;clean();if(update){setCapture("idle");setSession(false);setNotice("");setStreamingActive(false);}
  };
- useEffect(()=>{const hidden=()=>{if(document.hidden){cancel();stopSpeech()}};document.addEventListener("visibilitychange",hidden);return()=>{document.removeEventListener("visibilitychange",hidden);cancel(false);stopSpeech(false)}},[]);
+ useEffect(()=>{const hidden=()=>{if(document.hidden){const partial=fragments.current.trim()||((live.current.capture==="listening"||live.current.capture==="recording")?partialTranscript.current.trim():"");if(partial)callback.current(partial,false);cancel();stopSpeech()}};document.addEventListener("visibilitychange",hidden);return()=>{document.removeEventListener("visibilitychange",hidden);cancel(false);stopSpeech(false)}},[]);
  const preservePartial=()=>{const partial=fragments.current.trim();fragments.current="";fragmentCount.current=0;emptyWindows.current=0;captureFailures.current=0;setNotice("");endSession();if(partial)callback.current(partial,false)};
+ useEffect(()=>{if(pauseSignal===lastPauseSignal.current)return;lastPauseSignal.current=pauseSignal;const partial=fragments.current.trim()||((live.current.capture==="listening"||live.current.capture==="recording")?partialTranscript.current.trim():"");if(partial)callback.current(partial,false);cancel();stopSpeech();},[pauseSignal]);
  const scheduleNext=(delay=450)=>{
   if(followTimer.current!==undefined)window.clearTimeout(followTimer.current);
   const attempt=()=>{

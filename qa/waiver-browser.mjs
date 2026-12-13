@@ -10,6 +10,7 @@ import path from "node:path";
 import {createRequire} from "node:module";
 import {performance} from "node:perf_hooks";
 import superjson from "superjson";
+import { emptyConciergeSession } from "./fixtures/concierge-empty.mjs";
 const require=createRequire(import.meta.url);
 let chromium;
 try{({chromium}=require("playwright"));}catch{
@@ -46,6 +47,8 @@ function respond(procedure,input){
   case "notifications.list":case "documents.list":case "contacts.list":case "templates.list":return result([]);
   case "brandKit.get":return result({companyName:"QA Activity Studio",monogram:"QA",color:"navy",style:"round",establishedYear:"",curvedText:false,border:"double",sealCenter:"monogram",showLogo:false,showSeal:false,logo:null});
   case "kai.available":return result({configured:true,limit:250,used:0,tier:"business"});
+  case "kaiConcierge.recent":return result([]);
+  case "kaiConcierge.open":return result(emptyConciergeSession(user.id,input));
   case "kai.chat":return result({reply:generated.reply,kind:"document",completed:true,charged:true,workflowId:input.workflowId,studioResult:generated,stateReview:null,stateReviewUnavailable:false,fillResult:null});
   case "kai.workflow":return result({completed:false,output:null,mode:"draft"});
   case "waivers.forms":return result(forms);

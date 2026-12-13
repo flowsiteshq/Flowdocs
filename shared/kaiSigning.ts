@@ -21,10 +21,13 @@ export function captureKaiSigner(rows:KaiSigner[],text:string):KaiSigner[]|null{
  const spelled=dictated?.[1]?.replace(/\s+at\s+/i,"@").replace(/\s+dot\s+/gi,".");
  const email=literal??spelled;
  const before=literal?clean.slice(0,clean.indexOf(literal)):dictated?clean.slice(0,dictated.index!):clean;
- const name=before.replace(/^(?:the signer is|their name is|his name is|her name is|name is|send it to|send to|signer|recipient)\s+/i,"").replace(/\b(?:and (?:their|his|her) email is|email is|email|at)\s*$/i,"").replace(/[,;:\s]+$/,"").trim();
+ const name=before.replace(/^(?:the signer is|their name is|his name is|her name is|name is|(?:send|email)(?: (?:it|(?:the|this|my|our) (?:document|draft|agreement|contract)))? to|signer|recipient)\s+/i,"").replace(/\b(?:and (?:their|his|her) email is|email is|email|at)\s*$/i,"").replace(/[,;:\s]+$/,"").trim();
  const row={...rows[index]};
  if(email&&z.string().email().safeParse(email).success)row.email=email;
- if(!row.name&&name.length>=2&&name.length<=120&&new RegExp("^[\\p{L}\\p{M}.'’ -]+$","u").test(name)&&! /\b(?:send|sign|ready|review|retry|yes|please|okay|no|done|contract|agreement)\b/i.test(name))row.name=name;
+ const command=/^(?:please\s+)?(?:prepare|make|get|open|show|continue|go|take|switch|finish|start|review|send|sign|use|ready|retry|yes|no|okay|ok|done)\b/i.test(name)||/\b(?:signatures?|signing|documents?|drafts?|contracts?|agreements?)\b/i.test(name);
+ // Workflow commands are not identities. A name explicitly supplied with an
+ // address may correct an unfinished recipient, but never a completed row.
+ if((!row.name||!!email)&&!command&&name.length>=2&&name.length<=120&&new RegExp("^[\\p{L}\\p{M}.'’ -]+$","u").test(name))row.name=name;
  if(row.name===rows[index].name&&row.email===rows[index].email)return null;
  return rows.map((r,i)=>i===index?row:r);
 }

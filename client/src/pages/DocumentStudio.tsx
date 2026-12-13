@@ -1,4 +1,5 @@
 import { workspaceDraftScope } from "@/lib/workspaceSelection";
+import { useKaiConcierge } from "@/components/KaiConciergeProvider";
 import { WaiverDesigner } from "./WaiverSuite";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
@@ -30,12 +31,34 @@ function StudioHeading({title,description,active}:{title:string;description:stri
 }
 export default function DocumentStudio(){
   const search=useSearch();
+  const concierge=useKaiConcierge();
+  const [,navigate]=useLocation();
+  const bridged=useRef("");
   const params=new URLSearchParams(search),id=Number(params.get("draft"));
+  const workflow=params.get("kai")??"";
+  const waiver=params.get("mode")==="waiver";
+  useEffect(()=>{
+    if(waiver||concierge.loading||concierge.busy||!concierge.session||params.has("template")||params.get("new")==="1")return;
+    const session=concierge.session;
+    const explicitDraft=Number.isSafeInteger(id)&&id>0;
+    const explicitWorkflow=/^[0-9a-f-]{36}$/i.test(workflow);
+    const key=search+":"+session.id;
+    if(bridged.current===key)return;
+    if(explicitDraft&&session.documentId!==id){bridged.current=key;void concierge.resume({documentId:id});return;}
+    if(explicitWorkflow&&session.workflowId!==workflow){bridged.current=key;void concierge.resume({workflowId:workflow});return;}
+    if(!explicitDraft&&session.mode==="draft"){
+      bridged.current=key;
+      if(session.documentId){navigate("/studio?draft="+session.documentId);return;}
+      if(session.body.trim()){void concierge.navigateToStudio();return;}
+      if(session.messages.length||session.input.trim())concierge.open();
+    }
+  },[search,id,workflow,waiver,concierge.loading,concierge.busy,concierge.session?.id,concierge.session?.documentId,concierge.session?.body]);
   if(params.get("mode")==="waiver"){const waiverId=Number(params.get("id"));return <WaiverDesigner key={search} id={Number.isSafeInteger(waiverId)&&waiverId>0?waiverId:undefined}/>;}
   if(params.get("design")==="1"&&Number.isSafeInteger(id)&&id>0)return <div className="fd-studio fd-studio-focused"><StudioHeading title="Place signing fields" description="Arrange signer fields, logos and seals on your document." active={3}/><DocumentPlacementEditor key={id} documentId={id} inStudio/></div>;
   return <Editor key={search} search={search}/>;
 }
 function Editor({search}:{search:string}){
+  const concierge=useKaiConcierge();
   const params=new URLSearchParams(search), id=Number(params.get("draft")), draftId=Number.isSafeInteger(id)&&id>0?id:undefined;
   const workflow=params.get("kai")??"", validWorkflow=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(workflow);
   const selected=STUDIO_TEMPLATES.find(t=>t.id===params.get("template"))??STUDIO_TEMPLATES[0];
@@ -51,7 +74,7 @@ function Editor({search}:{search:string}){
   const [reviewCategory,setReviewCategory]=useState<ReviewCategory>("general");
   const [hasEnteredEditor,setHasEnteredEditor]=useState(()=>Boolean(draftId||validWorkflow||params.has("template")));
   const enterDetails=()=>{setHasEnteredEditor(true);setStage("details");};
-  const chooseSource=(method:"kai"|"templates")=>{setStartMethod(method);setStage("create");};
+  const chooseSource=(method:"kai"|"templates")=>{setStartMethod(method);setStage("create");if(method==="kai")concierge.open();};
   const detail=trpc.studio.detail.useQuery({id:draftId??1},{enabled:!!draftId,retry:false});
   const kai=trpc.kai.workflow.useQuery({workflowId:validWorkflow?workflow:"00000000-0000-4000-8000-000000000000"},{enabled:validWorkflow,retry:false});
   const workspace=trpc.workspace.preferences.useQuery(undefined,{retry:false});
@@ -88,6 +111,19 @@ function Editor({search}:{search:string}){
     if(validWorkflow&&kai.data?.mode==="draft"&&kai.data.output){setFill(null);setBody(kai.data.output);if(!detail.data)setTitle("Agreement draft");}
     setInitialized(true);
   },[initialized,detail.data,kai.data,draftId,validWorkflow]);
+  const currentConcierge=concierge.session;
+  const conciergeLinked=!!currentConcierge&&(currentConcierge.documentId===draftId&&!!draftId||validWorkflow&&currentConcierge.workflowId===workflow);
+  const newerKaiDraft=!!(conciergeLinked&&currentConcierge?.body&&currentConcierge.body!==body);
+  const localEdits=title!==templateBaseline.title||body!==templateBaseline.body;
+  const loadConciergeDraft=()=>{
+    if(!currentConcierge?.body)return;
+    const nextTitle=currentConcierge.title||title||"Kai document";
+    setFill(null);setTitle(nextTitle);setBody(currentConcierge.body);setTemplateBaseline({title:nextTitle,body:currentConcierge.body});setHasEnteredEditor(true);setStage("details");
+  };
+  useEffect(()=>{
+    if(!initialized||!conciergeLinked||!currentConcierge?.body||localEdits||save.isPending)return;
+    if(currentConcierge.body!==body||currentConcierge.title&&currentConcierge.title!==title)loadConciergeDraft();
+  },[initialized,conciergeLinked,currentConcierge?.body,currentConcierge?.title,localEdits,save.isPending]);
   useEffect(()=>{
     // Initial autofill is a baseline, not a manual edit. Never replace answers.
     if(!initialized||draftId||validWorkflow||!company||!fill||fill.mode!=="guided"||body!==templateBaseline.body||title!==templateBaseline.title)return;
@@ -148,7 +184,7 @@ function Editor({search}:{search:string}){
     const metadataUnchanged=JSON.stringify(detail.data?.templateFill??null)===JSON.stringify(fill??null);
     if(textUnchanged&&metadataUnchanged){if(prepare)navigate("/studio?draft="+draftId+"&design=1");else toast.success("Draft already saved.");return;}
     if(detail.data?.hasPdf&&!textUnchanged&&!window.confirm("Updating the document regenerates the PDF and clears existing signing fields and custom artwork. Continue?"))return;
-    try{const result=await save.mutateAsync({id:draftId,title,body,templateFill:fill,prepare,suggestedSigners:!draftId?suggestedSigners:undefined});void utils.documents.list.invalidate();void utils.documents.detail.invalidate({id:result.id});void utils.studio.detail.invalidate({id:result.id});toast.success("Draft and PDF saved.");navigate(prepare?"/studio?draft="+result.id+"&design=1":"/studio?draft="+result.id)}catch{}
+    try{const result=await save.mutateAsync({id:draftId,title,body,templateFill:fill,prepare,suggestedSigners:!draftId?suggestedSigners:undefined});if(conciergeLinked)await concierge.save({title,body});void utils.documents.list.invalidate();void utils.documents.detail.invalidate({id:result.id});void utils.studio.detail.invalidate({id:result.id});toast.success("Draft and PDF saved.");navigate(prepare?"/studio?draft="+result.id+"&design=1":"/studio?draft="+result.id)}catch{}
   };
   const busy=save.isPending||importing;
   const canDesign=!!title.trim()&&!!body.trim()&&!incomplete&&!busy;
@@ -165,6 +201,7 @@ function Editor({search}:{search:string}){
       <div className="fd-studio-create-panel" hidden={stage!=="create"||startMethod!=="kai"}><KaiStudioComposer draftId={draftId} disabled={busy} jurisdictionState={jurisdictionState} onApply={applyKaiPlan}/></div>
       {stage==="create"&&startMethod==="templates"&&<section className="fd-studio-card fd-studio-template-picker"><div className="fd-studio-picker-header"><div><h2><BookOpen size={19}/> Choose a template</h2><p>Select a starting point for your agreement.</p></div><label><Search size={16}/><input aria-label="Search starter templates" placeholder="Search templates…" value={templateSearch} onChange={e=>setTemplateSearch(e.target.value)}/></label></div><div className="fd-studio-template-grid">{templateOptions.map(t=><button key={t.id} className={fill?.templateId===t.id?"is-selected":""} disabled={busy} onClick={e=>{templateButton.current=e.currentTarget;applyTemplate(t)}}><span>{t.category}</span><strong>{t.title}</strong><small>{t.description}</small><ArrowRight size={15}/></button>)}</div>{!templateOptions.length&&<p>No templates match your search. Try Create with Kai or start from scratch.</p>}<Link href="/templates" className="fd-studio-saved-templates">My saved templates <ArrowRight size={15}/></Link></section>}
       {stage==="details"&&<>
+      {conciergeLinked&&<div className="fd-studio-kai-continuity"><span><Sparkles size={17}/> Kai is working on this same document. Your conversation and credit stay with it.</span><button type="button" onClick={()=>{if(localEdits)void concierge.save({title,body});concierge.open({voice:true});}}>Continue talking to Kai</button>{newerKaiDraft&&localEdits&&<div role="status">Kai saved a newer draft. Your manual edits are still in this editor. <button type="button" onClick={loadConciergeDraft}>Load Kai’s saved version</button></div>}</div>}
       <div className="fd-studio-workbar"><div className="fd-studio-workbar-title"><FileText size={20}/><div><strong>{title||"Untitled document"}</strong><span>{fill?STUDIO_TEMPLATES.find(t=>t.id===fill.templateId)?.title||"Guided template":draftId?"Saved draft":"Custom document"}</span></div></div>
         <div className="fd-studio-workbar-options"><button type="button" disabled={busy} onClick={()=>chooseSource("templates")}><BookOpen size={15}/> Change template</button><button type="button" disabled={busy} onClick={()=>fill?.mode==="guided"&&missingTemplateAnswers(fill).some(q=>q.key!=="billingDisclosure")?setAskKaiSignal(n=>n+1):chooseSource("kai")}><Sparkles size={15}/> Ask Kai</button><button type="button" disabled={busy} onClick={()=>file.current?.click()}><Upload size={15}/> Import</button></div>
         <div className="fd-studio-workbar-actions"><button className="fd-studio-save-secondary" disabled={!title.trim()||body.trim().length<10||waiverDraft.isPending||!company.trim()} title={company.trim()?"Copy document text to a reusable waiver":"Set your organization name in workspace settings first"} onClick={()=>waiverDraft.mutate({title,body,organization:company,validityDays:365,retentionDays:365})}>Use as waiver</button><button className="fd-studio-save-secondary" disabled={!title.trim()||!body.trim()||busy} onClick={()=>void submit(false)}><Save size={16}/> Save draft</button><button className="fd-studio-design-button" disabled={!canDesign} onClick={()=>void submit(true)}>{save.isPending?"Saving…":"Continue to design"}<ArrowRight size={17}/></button></div>

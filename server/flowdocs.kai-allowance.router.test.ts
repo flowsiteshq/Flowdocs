@@ -273,6 +273,47 @@ describe("Kai document-credit ledger",()=>{
   expect(sent.slice(1)).toEqual([{role:"user",content:original},{role:"user",content:followup}]);
   expect(ledger.used).toBe(0);
  });
+ it("keeps every supplied concierge correction with the canonical draft on a free revision",async()=>{
+  ledger.used=3;job.output="Original NDA between Example A and Example B.";
+  const fetch=provider("revision","## NDA\nExample A and Example B protect training information for three years.");
+  const messages=[{role:"user" as const,content:"Keep the parties Example A and Example B."},{role:"assistant" as const,content:"What information is protected?"},{role:"user" as const,content:"Training information."},{role:"assistant" as const,content:"How long?"},{role:"user" as const,content:"Three years."}];
+  const result=await caller().chat({...prompt,messages,action:"revise",concierge:true});
+  expect(result).toMatchObject({charged:false,completed:true,kind:"revision"});
+  const payload=JSON.parse(fetch.mock.calls[0][1].body);
+  expect(payload.messages[1].content).toContain("Original NDA");
+  expect(payload.messages.slice(2)).toEqual(messages);
+  expect(ledger.used).toBe(3);
+ });
+ it("uses structured concierge metadata and charges the same workflow only once",async()=>{
+  const content={kind:"document",reply:"## Purpose\nExample A and Example B agree to the supplied terms.\n\n## Signatures\nSignature: __________",concierge:{title:"Example NDA",signers:[{name:"Alex Example",email:"alex@example.test"}]}};
+  const fetch=vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{finish_reason:"stop",message:{content:JSON.stringify(content)}}]})});vi.stubGlobal("fetch",fetch);
+  const result=await caller().chat({...prompt,concierge:true,action:"generate",localDate:"2026-12-13",signingRequested:true});
+  expect(result).toMatchObject({charged:true,concierge:content.concierge});
+  expect(JSON.parse(fetch.mock.calls[0][1].body).response_format.json_schema).toMatchObject({strict:true,name:"kai_concierge_result"});
+  expect(JSON.parse(fetch.mock.calls[0][1].body).messages[0].content).toContain("local calendar date is 2026-12-13");
+  expect(JSON.parse(fetch.mock.calls[0][1].body).messages[0].content).toContain("The user requests signature preparation");
+  expect(await caller().chat({...prompt,concierge:true,action:"generate"})).toMatchObject({charged:false,reply:content.reply});
+  expect(ledger.used).toBe(1);expect(fetch).toHaveBeenCalledTimes(1);
+ });
+ it("returns a conversational concierge answer without creating or billing a document",async()=>{
+  provider("answer","I can help with the same document. Tell me what it should cover.");
+  const result=await caller().chat({...prompt,concierge:true,action:"generate"});
+  expect(result).toMatchObject({kind:"answer",completed:false,charged:false});
+  expect(ledger.used).toBe(0);expect(job.output).toBeNull();
+ });
+ it("turns unresolved concierge document fields into a no-charge clarification",async()=>{
+  provider("document","## NDA\nExample A shares information with [Counterparty name].");
+  const result=await caller().chat({...prompt,concierge:true,action:"generate"});
+  expect(result).toMatchObject({kind:"clarification",completed:false,charged:false});
+  expect(result.reply).toContain("Counterparty name");
+  expect(ledger.used).toBe(0);expect(job.output).toBeNull();
+ });
+ it("requests JSON-object mode for Studio recommendations instead of unchecked prose",async()=>{
+  const fetch=vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{finish_reason:"stop",message:{content:JSON.stringify({kind:"clarification",reply:"Who is the other party?",questions:["Who is the other party?"]})}}]})});vi.stubGlobal("fetch",fetch);
+  await caller().chat({...prompt,action:"generate",studioIntent:"smart"});
+  expect(JSON.parse(fetch.mock.calls[0][1].body).response_format).toEqual({type:"json_object"});
+  expect(ledger.used).toBe(0);
+ });
  it("does not expose AI access to unauthenticated visitors",async()=>{
   await expect(caller(false).chat(prompt)).rejects.toThrow();
   expect(mocks.execute).not.toHaveBeenCalled();

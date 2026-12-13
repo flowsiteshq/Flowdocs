@@ -16,6 +16,7 @@ const FlowdocsShell = lazy(() => Promise.all([
   import("./components/FlowdocsShell"),
   import("./pages/dashboard-redesign.css"),
 ]).then(([module]) => module));
+const KaiConciergeProvider = lazy(() => import("./components/KaiConciergeProvider").then(module => ({ default: module.KaiConciergeProvider })));
 const TeamInvitePage = lazy(() => import("./pages/TeamPage").then(module => ({ default: module.TeamInvitePage })));
 const ExpressCreate = lazy(() => import("./pages/ExpressCreate"));
 const WaiverSuite = lazy(() => import("./pages/WaiverSuite"));
@@ -70,41 +71,23 @@ function RouteLoading({ label = "Opening page…" }: { label?: string }) {
 
 function AuthenticatedPage({ children, loadingLabel }: { children: ReactNode; loadingLabel?: string }) {
   return (
-    <FlowdocsShell>
-      <Suspense fallback={<RouteLoading label={loadingLabel} />}>{children}</Suspense>
-    </FlowdocsShell>
+    <Suspense fallback={<RouteLoading label={loadingLabel} />}>{children}</Suspense>
   );
 }
 
-function Router() {
-  return (
-    <Suspense fallback={<RouteLoading />}>
+// Keep the shell and concierge above the changing route. A voice conversation
+// must not unmount when Kai opens Studio, field placement or final review.
+function WorkspaceRouter() {
+  return <FlowdocsShell>
+    <KaiConciergeProvider>
       <Switch>
-        <Route path="/team/invite/:token">{params => <TeamInvitePage token={params.token} />}</Route>
         <Route path="/create">{() => <AuthenticatedPage loadingLabel="Opening Kai…"><ExpressCreate /></AuthenticatedPage>}</Route>
         <Route path="/waivers">{() => <AuthenticatedPage><WaiverSuite /></AuthenticatedPage>}</Route>
-        <Route path="/w/:slug">{params => <PublicWaiverPortal slug={params.slug} />}</Route>
-        <Route path="/waiver/sign/:token">{params => <PublicWaiverPage token={params.token} />}</Route>
-        <Route path="/waiver/receipt/:receipt">{params => <PublicWaiverReceipt receipt={params.receipt} />}</Route>
         <Route path="/admin">{() => <AuthenticatedPage><AdminCenter /></AuthenticatedPage>}</Route>
         <Route path="/feedback">{() => <AuthenticatedPage><FeedbackPage /></AuthenticatedPage>}</Route>
-        <Route path="/" component={LandingPage} />
-        <Route path="/login" component={LoginPage} />
-        <Route path={SUBJECT_ROUTES.platform} component={PlatformPage} />
-        <Route path={SUBJECT_ROUTES.workflow} component={WorkflowPage} />
-        <Route path={SUBJECT_ROUTES.security} component={SecurityPage} />
-        <Route path={SUBJECT_ROUTES.resources} component={ResourcesPage} />
-        <Route path="/start" component={GuidedStartPage} />
-        <Route path="/upgrade" component={UpgradePage} />
-        <Route path="/subscription/success" component={SubscriptionSuccessPage} />
-        <Route path={SUBJECT_ROUTES.terms} component={TermsPage} />
-        <Route path={SUBJECT_ROUTES.privacy} component={PrivacyPage} />
-        <Route path={SUBJECT_ROUTES.support} component={SupportPage} />
         <Route path={SUBJECT_ROUTES.dashboard}>{() => <AuthenticatedPage><OverviewDashboard /></AuthenticatedPage>}</Route>
         <Route path={SUBJECT_ROUTES.documents}>{() => <AuthenticatedPage><PersistedDocumentsPage /></AuthenticatedPage>}</Route>
         <Route path="/documents/received">{() => <AuthenticatedPage><ReceivedDocumentsPage workspace /></AuthenticatedPage>}</Route>
-        <Route path="/received">{() => <ReceivedDocumentsPage />}</Route>
-        <Route path="/completed/:token">{params => <CompletionDownloadPage token={params.token} />}</Route>
         <Route path="/documents/:id/view">{() => <AuthenticatedPage loadingLabel="Opening document viewer…"><DocumentViewerPage /></AuthenticatedPage>}</Route>
         <Route path="/documents/:id">{() => <AuthenticatedPage><PersistedDocumentDetailPage /></AuthenticatedPage>}</Route>
         <Route path={SUBJECT_ROUTES.templates}>{() => <AuthenticatedPage><PersistedTemplatesPage /></AuthenticatedPage>}</Route>
@@ -118,7 +101,6 @@ function Router() {
         <Route path={SUBJECT_ROUTES.help}>{() => <AuthenticatedPage><HelpCenterPage /></AuthenticatedPage>}</Route>
         <Route path={SUBJECT_ROUTES.notifications}>{() => <AuthenticatedPage><NotificationsPage /></AuthenticatedPage>}</Route>
         <Route path={SUBJECT_ROUTES.activity}>{() => <AuthenticatedPage><ActivityPage /></AuthenticatedPage>}</Route>
-        <Route path="/pay/return" component={PaymentReturn} />
         <Route path="/pay">{() => <AuthenticatedPage><FlowdocsPay /></AuthenticatedPage>}</Route>
         <Route path="/studio">{() => <AuthenticatedPage><DocumentStudio /></AuthenticatedPage>}</Route>
         <Route path="/kai">{() => <AuthenticatedPage><KaiPage /></AuthenticatedPage>}</Route>
@@ -126,8 +108,37 @@ function Router() {
         <Route path="/prepare/:id">{() => <AuthenticatedPage><InteractivePreparePage /></AuthenticatedPage>}</Route>
         <Route path="/send">{() => <AuthenticatedPage><SendPage /></AuthenticatedPage>}</Route>
         <Route path="/send/:id">{() => <AuthenticatedPage><SendPage /></AuthenticatedPage>}</Route>
-        <Route path="/sign/:token" component={SigningPage} />
         <Route component={NotFound} />
+      </Switch>
+    </KaiConciergeProvider>
+  </FlowdocsShell>;
+}
+
+function Router() {
+  return (
+    <Suspense fallback={<RouteLoading />}>
+      <Switch>
+        <Route path="/team/invite/:token">{params => <TeamInvitePage token={params.token} />}</Route>
+        <Route path="/w/:slug">{params => <PublicWaiverPortal slug={params.slug} />}</Route>
+        <Route path="/waiver/sign/:token">{params => <PublicWaiverPage token={params.token} />}</Route>
+        <Route path="/waiver/receipt/:receipt">{params => <PublicWaiverReceipt receipt={params.receipt} />}</Route>
+        <Route path="/" component={LandingPage} />
+        <Route path="/login" component={LoginPage} />
+        <Route path={SUBJECT_ROUTES.platform} component={PlatformPage} />
+        <Route path={SUBJECT_ROUTES.workflow} component={WorkflowPage} />
+        <Route path={SUBJECT_ROUTES.security} component={SecurityPage} />
+        <Route path={SUBJECT_ROUTES.resources} component={ResourcesPage} />
+        <Route path="/start" component={GuidedStartPage} />
+        <Route path="/upgrade" component={UpgradePage} />
+        <Route path="/subscription/success" component={SubscriptionSuccessPage} />
+        <Route path={SUBJECT_ROUTES.terms} component={TermsPage} />
+        <Route path={SUBJECT_ROUTES.privacy} component={PrivacyPage} />
+        <Route path={SUBJECT_ROUTES.support} component={SupportPage} />
+        <Route path="/received">{() => <ReceivedDocumentsPage />}</Route>
+        <Route path="/completed/:token">{params => <CompletionDownloadPage token={params.token} />}</Route>
+        <Route path="/pay/return" component={PaymentReturn} />
+        <Route path="/sign/:token" component={SigningPage} />
+        <Route component={WorkspaceRouter} />
       </Switch>
     </Suspense>
   );

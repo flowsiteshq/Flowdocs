@@ -1,4 +1,5 @@
 import { workspaceDraftScope } from "@/lib/workspaceSelection";
+import { useOptionalKaiConcierge, useKaiConcierge } from "./KaiConciergeProvider";
 import {useEffect,useRef,useState} from "react";
 import {ArrowRight,FileText,Sparkles,UsersRound,MessageCircle,CheckCircle2} from "lucide-react";
 import {trpc} from "@/lib/trpc";
@@ -33,7 +34,25 @@ export function recoverKaiNotes(userId:number|string,draftId:number|undefined,ti
  }
  return [];
 }
-export default function KaiStudioComposer({waiver=false,draftId,disabled,jurisdictionState,onApply}:{waiver?:boolean;draftId?:number;disabled:boolean;jurisdictionState?:StateCode;onApply:(plan:KaiStudioTemplate|KaiStudioDocument,notes:string[])=>void}){
+type ComposerProps={waiver?:boolean;draftId?:number;disabled:boolean;jurisdictionState?:StateCode;onApply:(plan:KaiStudioTemplate|KaiStudioDocument,notes:string[])=>void};
+export default function KaiStudioComposer(props:ComposerProps){
+ const concierge=useOptionalKaiConcierge();
+ return concierge&&!props.waiver?<SharedConciergeComposer disabled={props.disabled} jurisdictionState={props.jurisdictionState}/>:<LegacyKaiStudioComposer {...props}/>;
+}
+function SharedConciergeComposer({disabled,jurisdictionState}:{disabled:boolean;jurisdictionState?:StateCode}){
+ const kai=useKaiConcierge();
+ const notes=kai.session?.messages.filter(message=>message.role==="user")??[];
+ return <section className="fd-studio-card fd-kai-create">
+  <div className="fd-kai-create-top"><div className="fd-kai-create-icon"><Sparkles size={23}/></div><div><span>YOUR DOCUMENT CONCIERGE</span><h2>Create with Kai</h2><p>Keep the same conversation from your first notes to a designed document and signature fields.</p></div><div className="fd-kai-create-credits">{kai.session?.creditUsed?"Credit already covered":"One document · one credit"}</div></div>
+  {!!notes.length&&<div className="fd-kai-create-result"><strong>Your earlier details are here.</strong><p>{kai.session?.title||"Continue the document you’ve been discussing with Kai."}</p><details><summary>Review your {notes.length} saved {notes.length===1?"message":"messages"}</summary>{notes.map((message,index)=><p key={index} style={{whiteSpace:"pre-wrap"}}>{message.content}</p>)}</details></div>}
+  <div className="fd-kai-create-entry"><label htmlFor="fd-kai-studio-prompt">What should Kai do next?</label><textarea id="fd-kai-studio-prompt" aria-label="What should Kai do next?" value={kai.input} disabled={disabled||kai.loading} onChange={event=>kai.setInput(event.target.value)} maxLength={12000} rows={3} placeholder="Describe the document, add a missing detail, or ask for a change…"/>
+   <div className="fd-kai-create-actions"><p>Kai saves your details, applies your workspace branding, and opens the correct draft. Revisions and preparation stay with the same credit.</p><button className="fd-kai-create-button" disabled={disabled||kai.loading||kai.busy||!kai.input.trim()} onClick={()=>{kai.open();void kai.submit(undefined,{jurisdictionState});}}><Sparkles size={17}/>{kai.busy?"Kai is working…":"Continue with Kai"}</button></div>
+   {kai.error&&<div className="fd-kai-create-error" role="alert">{kai.error} <button disabled={kai.busy} onClick={()=>void kai.retry()}>Retry saved request</button></div>}
+   <button className="fd-kai-create-recover" type="button" onClick={()=>kai.open({voice:true})}>Talk through it with Kai <ArrowRight size={15}/></button>
+  </div>
+ </section>;
+}
+function LegacyKaiStudioComposer({waiver=false,draftId,disabled,jurisdictionState,onApply}:ComposerProps){
  const {user}=useAuth();
  const storageKey=(waiver?"flowdocs_waiver_kai_v1:":"flowdocs_studio_kai_v1:")+String(user ? workspaceDraftScope(user) : "none")+":"+(draftId??"new");
  const [job,setJob]=useState<Job>(()=>readJob(storageKey));

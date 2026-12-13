@@ -1,5 +1,6 @@
 import type { WaiverPortalConfig } from "../shared/waiverPortal";
 import type { TemplateFill } from "../shared/studioTemplateFill";
+import type { ConciergeState } from "../shared/kaiConcierge";
 import {
   boolean,
   int,
@@ -368,3 +369,20 @@ export const waiverPortals = mysqlTable("waiverPortals", {
   revision: int("revision").notNull().default(1),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
+
+/** Private, durable Kai conversations, separated by workspace and authenticated actor. */
+export const kaiConciergeSessions = mysqlTable("kaiConciergeSessions", {
+  id: varchar("id", { length: 36 }).primaryKey().notNull(),
+  ownerId: int("ownerId").notNull(), actorId: int("actorId").notNull(), workflowId: varchar("workflowId", { length: 36 }).notNull(),
+  mode: mysqlEnum("mode", ["draft", "review", "help"]).default("draft").notNull(), version: int("version").default(0).notNull(),
+  documentId: int("documentId"), data: json("data").$type<ConciergeState>().notNull(),
+  status: mysqlEnum("status", ["collecting", "draft", "prepared", "working", "error"]).default("collecting").notNull(),
+  lastError: text("lastError"), lastTurnId: varchar("lastTurnId", { length: 36 }), lockId: varchar("lockId", { length: 36 }), lockUntil: timestamp("lockUntil"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(), updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export const kaiConciergeTurns = mysqlTable("kaiConciergeTurns", {
+  sessionId: varchar("sessionId", { length: 36 }).notNull(), turnId: varchar("turnId", { length: 36 }).notNull(),
+  requestHash: varchar("requestHash", { length: 64 }).notNull(), baseOutputHash: varchar("baseOutputHash", { length: 64 }).notNull(),
+  status: mysqlEnum("status", ["working", "completed", "failed"]).default("working").notNull(), reply: mediumtext("reply"), kind: varchar("kind", { length: 32 }), error: text("error"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(), updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, t => [primaryKey({ columns: [t.sessionId, t.turnId] })]);
