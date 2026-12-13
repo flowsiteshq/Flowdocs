@@ -5,17 +5,18 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, FileText, LockKeyhole, Mail, MessageCircle, ShieldCheck, UploadCloud } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, FileText, LockKeyhole, MessageCircle, Pencil, Send, ShieldCheck, UploadCloud } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import { FlowMark } from "@/components/FlowdocsShell";
 import PricingPlans from "@/components/PricingPlans";
 import { FLOWDOCS_PLANS, isPlanId } from "../../../shared/plans";
 import { INTAKE_PROCESSING_DELAY_MS, IntakeStage, nextProcessingStage, ProcessingStage } from "../../../shared/intakeProcessing";
+import { applyIntakeEdit, isAnswered, previousAnswer, resumeIntakeStage, validateIntakeAnswer, type IntakeAnswers, type IntakeAnswerStep } from "../../../shared/intakeBrief";
 import "./intake.css";
 
-type IntakeDraft = { intent: string; title: string; purpose: string; recipient: string; email: string };
+type IntakeDraft = IntakeAnswers & { intent: string; stage?: IntakeStage };
 const INTAKE_DRAFT_KEY = "flowdocs_pending_intake";
 
 function searchParam(name: string) { return new URLSearchParams(window.location.search).get(name) ?? ""; }
@@ -50,15 +51,17 @@ export function GuidedStartPage() {
     onError: () => toast.error("We couldn't create your document draft. Please try again."),
   });
   const [intent] = useState(() => searchParam("intent") || resumedDraft?.intent || sessionStorage.getItem("flowdocs_start_prompt") || "");
-  const [title, setTitle] = useState(() => resumedDraft?.title || "");
-  const [purpose, setPurpose] = useState(() => resumedDraft?.purpose || "");
-  const [recipient, setRecipient] = useState(() => resumedDraft?.recipient || "");
-  const [email, setEmail] = useState(() => resumedDraft?.email || "");
+  const [answers, setAnswers] = useState<IntakeAnswers>(() => ({ title: resumedDraft?.title || "", purpose: resumedDraft?.purpose || "", recipient: resumedDraft?.recipient || "", email: resumedDraft?.email || "" }));
   const processingPreview = import.meta.env.DEV ? searchParam("processing") : "";
-  const previewStage: IntakeStage = resumedDraft ? "ready" : processingPreview === "recipient" ? "purpose" : processingPreview === "ready" ? "recipient" : "name";
+  const previewStage: IntakeStage = resumedDraft ? resumeIntakeStage(answers, resumedDraft.stage) : processingPreview === "recipient" ? "purpose" : processingPreview === "ready" ? "recipient" : "name";
   const [stage, setStage] = useState<IntakeStage>(previewStage);
   const [processing, setProcessing] = useState<{ next: ProcessingStage; message: string } | null>(() => processingPreview === "purpose" ? nextProcessingStage("name") : processingPreview === "recipient" ? nextProcessingStage("purpose") : processingPreview === "ready" ? nextProcessingStage("recipient") : null);
+  const [editing, setEditing] = useState<{ step: IntakeAnswerStep; values: IntakeAnswers } | null>(null);
+  const [error, setError] = useState("");
+  const composer = useRef<HTMLDivElement>(null);
+  const firstRender = useRef(true);
   const documentType = inferDocumentType(intent);
+  const blocked = Boolean(processing) || createDocument.isPending;
 
   useEffect(() => {
     if (!processing || processingPreview) return;
@@ -66,62 +69,91 @@ export function GuidedStartPage() {
     return () => window.clearTimeout(timeout);
   }, [processing, processingPreview]);
 
+  useEffect(() => {
+    if (firstRender.current) { firstRender.current = false; return; }
+    if (processing) return;
+    const element = composer.current;
+    element?.scrollIntoView({ block: "nearest" });
+    (element?.querySelector<HTMLElement>("input, textarea") ?? element?.querySelector<HTMLElement>(".intake-ready-actions>button:last-child"))?.focus({ preventScroll: true });
+  }, [stage, editing?.step, processing]);
+
   const saveBriefAndSignIn = () => {
-    sessionStorage.setItem(INTAKE_DRAFT_KEY, JSON.stringify({ intent, title, purpose, recipient, email }));
+    sessionStorage.setItem(INTAKE_DRAFT_KEY, JSON.stringify({ intent, ...answers, stage }));
     startLogin("/start?resume=1");
   };
 
-  const moveForward = () => {
-    if (processing) return;
-    if (stage === "name") {
-      if (!title.trim()) return toast.error("Give this document a working name so we can keep it organized.");
-      setProcessing(nextProcessingStage("name"));
-      return;
-    }
-    if (stage === "purpose") {
-      if (!purpose.trim()) return toast.error("Add a short description so the brief is useful to you later.");
-      setProcessing(nextProcessingStage("purpose"));
-      return;
-    }
-    if (stage === "recipient") {
-      if (!recipient.trim() || !email.trim()) return toast.error("Add the first recipient’s name and email to continue.");
-      setProcessing(nextProcessingStage("recipient"));
-      return;
-    }
-    if (!user) return saveBriefAndSignIn();
-    createDocument.mutate({ title: title.trim(), message: purpose.trim(), intent: intent.trim(), firstRecipient: { name: recipient.trim(), email: email.trim() } });
+  const beginEdit = (step: IntakeAnswerStep) => {
+    if (blocked || editing || !isAnswered(step, stage)) return;
+    setError("");
+    setEditing({ step, values: { ...answers } });
   };
 
-  const isProcessing = Boolean(processing);
-  const typingIndicator = processing ? (
-    <div className="conversation-message assistant-message typing-message" role="status" aria-live="polite">
-      <span className="assistant-avatar"><MessageCircle size={15} /></span>
-      <div><small>FLOWDOCS IS WORKING</small><p>{processing.message}<span className="typing-dots" aria-hidden="true"><i /><i /><i /></span></p><span className="why-we-ask">Your answers are being added to the live document brief.</span></div>
-    </div>
-  ) : null;
+  const activeStep = editing?.step ?? (stage === "ready" ? null : stage);
+  const values = editing?.values ?? answers;
+  const updateValue = (key: keyof IntakeAnswers, value: string) => {
+    setError("");
+    if (editing) setEditing({ ...editing, values: { ...editing.values, [key]: value } });
+    else setAnswers(current => ({ ...current, [key]: value }));
+  };
 
-  return <div className="guided-page intake-page">
+  const submitAnswer = () => {
+    if (blocked || !activeStep) return;
+    const issue = validateIntakeAnswer(activeStep, values);
+    if (issue) { setError(issue); return; }
+    setAnswers(current => applyIntakeEdit(current, activeStep, values));
+    setError("");
+    if (editing) { setEditing(null); return; }
+    setProcessing(nextProcessingStage(activeStep));
+  };
+
+  const finish = () => {
+    if (blocked || editing || stage !== "ready" || authLoading) return;
+    const incomplete = resumeIntakeStage(answers);
+    if (incomplete !== "ready") { setStage(incomplete); return; }
+    if (!user) return saveBriefAndSignIn();
+    createDocument.mutate({ title: answers.title.trim(), message: answers.purpose.trim(), intent: intent.trim(), firstRecipient: { name: answers.recipient.trim(), email: answers.email.trim() } });
+  };
+
+  const labels: Record<IntakeAnswerStep, string> = { name: "Working title", purpose: "Purpose", recipient: "First recipient" };
+  const questions: { step: IntakeAnswerStep; text: string }[] = [
+    { step: "name", text: `I can help you create a ${documentType}. What should we call this document in your workspace? A short title is enough.` },
+    { step: "purpose", text: "What is this document meant to cover? A short summary of the purpose is enough." },
+    { step: "recipient", text: "Who should receive this first when you are ready to send it? You can add more recipients later." },
+  ];
+  const displays: Record<IntakeAnswerStep, string> = { name: answers.title, purpose: answers.purpose, recipient: [answers.recipient, answers.email].filter(Boolean).join(" · ") };
+  const prior = previousAnswer(stage);
+  const assistant = (message: string) => <div className="intake-chat-row intake-chat-flowdocs"><span className="intake-chat-avatar" aria-hidden="true"><MessageCircle size={18}/></span><div className="intake-chat-content"><span className="intake-chat-sender">FlowDocs</span><div className="intake-chat-bubble"><p>{message}</p></div></div></div>;
+  const customer = (message: string, step?: IntakeAnswerStep) => <div className="intake-chat-row intake-chat-you"><div className="intake-chat-content"><span className="intake-chat-sender">You{step ? " · " + labels[step] : ""}</span><div className="intake-chat-bubble"><p>{message}</p></div>{step && <div className="intake-chat-meta"><span><Check size={13}/> Saved to brief</span><button type="button" disabled={blocked || !!editing} onClick={() => beginEdit(step)} aria-label={"Edit " + labels[step].toLowerCase()}><Pencil size={13}/> Edit</button></div>}</div></div>;
+
+  return <div className="guided-page intake-page intake-chat-page">
     <header className="guided-header">
-      <button onClick={() => setLocation("/")} disabled={isProcessing}><ArrowLeft size={16} /> Back to Flowdocs</button>
-      <div className="guided-auth">{user ? <span>Signed in as {user.email ?? "your Google account"}</span> : <><span>Build your brief before signing in</span>{!authLoading && <button className="text-link" onClick={() => startLogin("/start")}>Sign in</button>}</>}</div>
+      <button onClick={() => setLocation("/")} disabled={blocked || !!editing}><ArrowLeft size={16} /> Back to FlowDocs</button>
+      <div className="guided-auth">{user ? <span>Signed in</span> : <>{!authLoading && <button className="text-link" disabled={blocked || !!editing} onClick={saveBriefAndSignIn}>Sign in</button>}</>}</div>
       <FlowMark />
     </header>
     <main className="intake-main">
-      <section className="intake-conversation">
-        <div className="intake-heading"><p className="eyebrow">FLOWDOCS INTAKE</p><h1>Let’s shape your document.</h1><p>We’ll ask a few focused questions, then take you to upload your source file.</p></div>
-        <div className="conversation-thread" aria-busy={isProcessing}>
-          <div className="conversation-message customer-message"><small>YOU</small><p>{intent || "I want to create a document."}</p></div>
-          <div className="conversation-message assistant-message"><span className="assistant-avatar"><MessageCircle size={15} /></span><div><small>FLOWDOCS</small><p>I can help you create a <strong>{documentType}</strong>. First, what should we call this document in your workspace?</p><span className="why-we-ask">Why we ask: this keeps drafts, approvals, and completion records easy to find.</span></div></div>
-          <div className={`conversation-response ${stage === "name" ? "current" : "complete"}`}><label><span>Document name</span><Input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder={`For example: ${documentType.replace(/^./, character => character.toUpperCase())}`} disabled={stage !== "name" || isProcessing} /></label>{stage === "name" && <Button className="flow-button flow-button-dark" disabled={isProcessing} onClick={moveForward}>{isProcessing ? "Thinking…" : <>Continue <ArrowRight size={15} /></>}</Button>}</div>
-          {processing?.next === "purpose" ? typingIndicator : null}
-          {stage !== "name" && <><div className="conversation-message assistant-message"><span className="assistant-avatar"><FileText size={15} /></span><div><small>FLOWDOCS</small><p>Great. What is this document meant to cover? A short plain-language summary is enough.</p><span className="why-we-ask">Why we ask: we add this to the document brief so the purpose stays clear during preparation.</span></div></div><div className={`conversation-response ${stage === "purpose" ? "current" : "complete"}`}><label><span>What this document is for</span><Textarea value={purpose} onChange={event => setPurpose(event.target.value)} placeholder="For example: define scope, fees, and project timing for a new client engagement" disabled={stage !== "purpose" || isProcessing} /></label>{stage === "purpose" && <Button className="flow-button flow-button-dark" disabled={isProcessing} onClick={moveForward}>{isProcessing ? "Thinking…" : <>Save purpose <ArrowRight size={15} /></>}</Button>}</div>{processing?.next === "recipient" ? typingIndicator : null}</>}
-          {(stage === "recipient" || stage === "ready") && <><div className="conversation-message assistant-message"><span className="assistant-avatar"><Mail size={15} /></span><div><small>FLOWDOCS</small><p>Who should receive this first when you are ready to send it?</p><span className="why-we-ask">Why we ask: we’ll prefill the signing route; you can add more people before delivery.</span></div></div><div className={`conversation-response recipient-response ${stage === "recipient" ? "current" : "complete"}`}><div className="guided-two-column"><Input value={recipient} onChange={event => setRecipient(event.target.value)} placeholder="Full name" disabled={stage !== "recipient" || isProcessing} /><Input value={email} onChange={event => setEmail(event.target.value)} placeholder="work@email.com" disabled={stage !== "recipient" || isProcessing} /></div>{stage === "recipient" && <Button className="flow-button flow-button-dark" disabled={isProcessing} onClick={moveForward}>{isProcessing ? "Thinking…" : <>Add recipient <ArrowRight size={15} /></>}</Button>}</div>{processing?.next === "ready" ? typingIndicator : null}</>}
-          {stage === "ready" && <div className="conversation-message assistant-message ready-message"><span className="assistant-avatar"><UploadCloud size={15} /></span><div><small>FLOWDOCS</small><p>Your brief is ready. Next, upload the PDF you want to prepare and place the fields your recipient needs to complete.</p><Button className="flow-button flow-button-dark" disabled={createDocument.isPending} onClick={moveForward}>{createDocument.isPending ? "Creating workspace…" : user ? "Continue to PDF upload" : "Sign in to save and upload"} <ArrowRight size={15} /></Button>{!user && <span className="why-we-ask">You can complete this brief without an account. Sign-in is only needed to save it to a secure workspace.</span>}</div></div>}
+      <section className="intake-conversation" aria-labelledby="intake-title">
+        <div className="intake-heading"><h1 id="intake-title">Let’s shape your document.</h1><p>Answer a few questions to create your brief. You can edit any completed answer before continuing.</p></div>
+        <div className="conversation-thread intake-chat-thread" aria-busy={Boolean(processing)}>
+          {customer(intent || "I want to create a document.")}
+          {questions.map(({step,text}) => (isAnswered(step, stage) || step === stage) && <div className="intake-chat-turn" key={step}>{assistant(text)}{(isAnswered(step, stage) || (processing && step === stage)) && customer(displays[step], step)}</div>)}
+          {processing && <div className="intake-chat-row intake-chat-flowdocs" role="status" aria-live="polite"><span className="intake-chat-avatar"><MessageCircle size={18}/></span><div className="intake-chat-content"><span className="intake-chat-sender">FlowDocs</span><div className="intake-chat-bubble"><p>{processing.message}<span className="typing-dots" aria-hidden="true"><i/><i/><i/></span></p></div></div></div>}
+          {stage === "ready" && assistant("Your brief is ready. Review your answers, then upload the PDF you want to prepare. Nothing has been sent.")}
+        </div>
+        <div className="intake-composer" ref={composer}>
+          {activeStep ? <form onSubmit={event => { event.preventDefault(); submitAnswer(); }}>
+            <div className="intake-composer-header"><strong>{editing ? "Editing " + labels[activeStep].toLowerCase() : labels[activeStep]}</strong>{editing ? <button type="button" onClick={() => {setEditing(null);setError("");}}>Cancel edit</button> : prior && <button type="button" disabled={blocked} onClick={() => beginEdit(prior)}><ArrowLeft size={14}/> Previous answer</button>}</div>
+            {activeStep === "name" && <Input aria-label="Working title" value={values.title} onChange={event => updateValue("title", event.target.value)} placeholder="e.g. Music collaboration agreement" maxLength={255} disabled={blocked}/>}
+            {activeStep === "purpose" && <Textarea aria-label="Purpose" value={values.purpose} onChange={event => updateValue("purpose", event.target.value)} placeholder="Describe what the agreement should cover…" maxLength={4000} disabled={blocked}/>}
+            {activeStep === "recipient" && <div className="intake-recipient-fields"><Input aria-label="Recipient full name" value={values.recipient} onChange={event => updateValue("recipient", event.target.value)} placeholder="Full name" maxLength={255} disabled={blocked}/><Input aria-label="Recipient email" type="email" value={values.email} onChange={event => updateValue("email", event.target.value)} placeholder="Email address" disabled={blocked}/></div>}
+            {error && <p className="intake-error" role="alert">{error}</p>}
+            <div className="intake-composer-actions"><span>Your answer</span><Button type="submit" disabled={blocked}>{processing ? "Adding to brief…" : editing ? "Save changes" : "Send answer"} <Send size={15}/></Button></div>
+          </form> : <div className="intake-ready-actions"><button type="button" disabled={blocked} onClick={() => beginEdit("recipient")}><ArrowLeft size={15}/> Previous answer</button><Button disabled={blocked || authLoading} onClick={finish}>{createDocument.isPending ? "Creating workspace…" : user ? "Continue to PDF upload" : "Sign in to save and upload"} <ArrowRight size={16}/></Button></div>}
         </div>
       </section>
-      <aside className="intake-brief"><div className="intake-brief-head"><span>LIVE DOCUMENT BRIEF</span><FileText size={17} /></div><div className="intake-brief-body"><div><span>Document type</span><strong>{documentType}</strong></div><div><span>Working title</span><strong>{title || "Waiting for your answer"}</strong></div><div><span>Purpose</span><strong>{purpose || "Waiting for your answer"}</strong></div><div><span>First recipient</span><strong>{recipient ? `${recipient}${email ? ` · ${email}` : ""}` : "Waiting for your answer"}</strong></div></div><div className="intake-brief-next"><UploadCloud size={15} /><span>{isProcessing ? "Flowdocs is updating this brief" : user ? "Next after this brief: upload source PDF" : "Sign in to save this brief and upload your source PDF"}</span></div></aside>
+      <aside className="intake-brief" aria-label="Live document brief"><div className="intake-brief-head"><span>Live document brief</span><FileText size={18}/></div><div className="intake-brief-body"><div><span>Document type</span><strong>{documentType}</strong></div>{questions.map(({step}) => <div key={step}><div className="intake-brief-label"><span>{labels[step]}</span>{isAnswered(step, stage) && <button type="button" disabled={blocked || !!editing} onClick={() => beginEdit(step)} aria-label={"Edit " + labels[step].toLowerCase() + " in brief"}><Pencil size={13}/> Edit</button>}</div><strong>{displays[step] || "Waiting for your answer"}</strong></div>)}</div><div className="intake-brief-next"><UploadCloud size={17}/><span>{processing ? "Updating your brief" : "Next: upload your source PDF"}</span></div></aside>
     </main>
-    <p className="guided-privacy"><LockKeyhole size={14} /> Your answers stay in your Flowdocs workspace and prefill the next steps.</p>
+    <p className="guided-privacy"><LockKeyhole size={14}/> Your answers prefill your document. Review them before creating a draft.</p>
   </div>;
 }
 
