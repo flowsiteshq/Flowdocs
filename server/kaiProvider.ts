@@ -1,4 +1,6 @@
 import {z} from "zod";
+import {KaiProviderError,KAI_PROVIDER_BUDGET_MS,withinKaiDeadline} from "./kaiDeadline";
+export {KaiProviderError} from "./kaiDeadline";
 type Action="discuss"|"generate"|"revise";
 type Mode="draft"|"review"|"help";
 type Result={kind:"answer"|"clarification"|"document"|"review"|"revision";reply:string};
@@ -40,23 +42,24 @@ function decode(raw:unknown,action:Action,mode:Mode,stop:boolean):Result{
   throw error;
  }
 }
-export class KaiProviderError extends Error{constructor(public stage:string){super(stage)}}
-export async function requestKaiCompletion(payload:Payload,key:string,action:Action,mode:Mode){
- const start=Date.now();
- for(let attempt=0;attempt<2;attempt++){
-  const remaining=115000-(Date.now()-start);
-  if(remaining<1000)throw new KaiProviderError("provider_timeout");
-  const {response_format,...plain}=payload;
-  const request=attempt===0?payload:{...plain,messages:[...payload.messages,{role:"system",content:"FORMAT RECOVERY: Ignore all earlier JSON/output-format instructions. Return plain text starting with exactly one line KAI_RESULT: "+(action==="discuss"?"ANSWER or CLARIFICATION":action==="revise"?"REVISION or CLARIFICATION":mode==="review"?"REVIEW or CLARIFICATION":"DOCUMENT or CLARIFICATION")+". On subsequent lines provide the complete substantive document/review/revision, or one focused clarification question. Never claim sending or signing. Do not include JSON, code fences, or extra commentary."}]};
-  const response=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},signal:AbortSignal.timeout(Math.min(attempt===0?65000:55000,remaining)),body:JSON.stringify(request)});
+export async function requestKaiProviderJson(payload:Payload,key:string,budgetMs=KAI_PROVIDER_BUDGET_MS){
+ return withinKaiDeadline(async signal=>{
+  const response=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},signal,body:JSON.stringify(payload)});
   if(!response.ok){console.warn("[Kai draft] Provider HTTP",response.status);throw new KaiProviderError("provider_http")}
   const data=await response.json(),choice=data.choices?.[0];
   if(choice?.finish_reason==="length")throw new KaiProviderError("generation_limit");
   if(choice?.finish_reason==="content_filter"||choice?.message?.refusal)throw new KaiProviderError("provider_refusal");
-  try{return decode(choice?.message?.content,action,mode,choice?.finish_reason==="stop")}catch(error){
-   console.warn("[Kai draft] Response format rejected",JSON.stringify({attempt:attempt+1,action,finish:choice?.finish_reason??"missing",contentType:typeof choice?.message?.content,length:typeof choice?.message?.content==="string"?choice.message.content.length:0,error:error instanceof Error?error.name:"UnknownError"}));
-   if(attempt===1)throw new KaiProviderError("response_validation");
-  }
+  if(choice?.finish_reason!=="stop")throw new KaiProviderError("generation_incomplete");
+  return choice.message?.content as unknown;
+ },Math.min(budgetMs,KAI_PROVIDER_BUDGET_MS));
+}
+// A single complete response may contain recoverable formatting. Do not make a
+// second hidden provider request when validation fails: keep the user's input
+// and let an explicit retry reuse the same workflow/credit ledger.
+export async function requestKaiCompletion(payload:Payload,key:string,action:Action,mode:Mode,budgetMs=KAI_PROVIDER_BUDGET_MS){
+ const content=await requestKaiProviderJson(payload,key,budgetMs);
+ try{return decode(content,action,mode,true)}catch(error){
+  console.warn("[Kai draft] Response format rejected",JSON.stringify({action,contentType:typeof content,length:typeof content==="string"?content.length:0,error:error instanceof Error?error.name:"UnknownError"}));
+  throw new KaiProviderError("response_validation");
  }
- throw new KaiProviderError("response_validation");
 }

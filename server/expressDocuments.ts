@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import type { ResultSetHeader } from "mysql2";
-import { protectedProcedure, router } from "./_core/trpc";
+import { workspaceProcedure as protectedProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { kaiAllowance, requestCap } from "./kai";
 import { getWorkspacePreferences } from "./workspace";

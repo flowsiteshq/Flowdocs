@@ -41,7 +41,13 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 async function startServer() {
   const app = express();
   app.set("trust proxy", 1);
-  app.use((_req, res, next) => { res.set("Referrer-Policy", "no-referrer"); next(); });
+  app.use((req, res, next) => {
+    res.set("Referrer-Policy", "no-referrer");
+    // Invitation URLs contain one-use credentials. Do not retain the HTML in
+    // browser/proxy caches, even though acceptance also verifies the account.
+    if (req.path.startsWith("/team/invite/")) res.set("Cache-Control", "private, no-store");
+    next();
+  });
   const server = createServer(app);
   app.get("/api/health", async (_req, res) => {
     try {

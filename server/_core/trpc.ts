@@ -2,6 +2,7 @@ import { NOT_ADMIN_ERR_MSG, UNAUTHED_ERR_MSG } from '@shared/const';
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
+import { requireWorkspaceRole, workspaceAccessForRequest } from "../teamAccess";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -26,6 +27,21 @@ const requireUser = t.middleware(async opts => {
 });
 
 export const protectedProcedure = t.procedure.use(requireUser);
+
+// Only workspace-scoped routers use this procedure. Identity, platform admin,
+// received-by-email documents and invitation acceptance keep the real actor.
+export const workspaceProcedure = protectedProcedure.use(async ({ ctx, next }) => {
+  const workspace = await workspaceAccessForRequest(ctx.user, ctx.req);
+  return next({ ctx: { ...ctx, actor: ctx.user, user: workspace.owner, workspace } });
+});
+export const workspaceAdminProcedure = workspaceProcedure.use(({ ctx, next }) => {
+  requireWorkspaceRole(ctx.workspace, "admin");
+  return next({ ctx });
+});
+export const workspaceOwnerProcedure = workspaceProcedure.use(({ ctx, next }) => {
+  requireWorkspaceRole(ctx.workspace, "owner");
+  return next({ ctx });
+});
 
 export const adminProcedure = t.procedure.use(
   t.middleware(async opts => {

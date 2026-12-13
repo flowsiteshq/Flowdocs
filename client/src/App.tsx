@@ -16,6 +16,7 @@ const FlowdocsShell = lazy(() => Promise.all([
   import("./components/FlowdocsShell"),
   import("./pages/dashboard-redesign.css"),
 ]).then(([module]) => module));
+const TeamInvitePage = lazy(() => import("./pages/TeamPage").then(module => ({ default: module.TeamInvitePage })));
 const ExpressCreate = lazy(() => import("./pages/ExpressCreate"));
 const WaiverSuite = lazy(() => import("./pages/WaiverSuite"));
 const PublicWaiverPortal = lazy(() => import("./pages/WaiverPortal").then(module => ({ default: module.PublicWaiverPortal })));
@@ -79,6 +80,7 @@ function Router() {
   return (
     <Suspense fallback={<RouteLoading />}>
       <Switch>
+        <Route path="/team/invite/:token">{params => <TeamInvitePage token={params.token} />}</Route>
         <Route path="/create">{() => <AuthenticatedPage loadingLabel="Opening Kai…"><ExpressCreate /></AuthenticatedPage>}</Route>
         <Route path="/waivers">{() => <AuthenticatedPage><WaiverSuite /></AuthenticatedPage>}</Route>
         <Route path="/w/:slug">{params => <PublicWaiverPortal slug={params.slug} />}</Route>

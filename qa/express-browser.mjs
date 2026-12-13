@@ -64,7 +64,9 @@ function documentDetail(id) {
 function respond(procedure, input) {
   calls.push({ procedure, input, userId: currentUser });
   switch (procedure) {
-    case "auth.me": return result(fixtureUser());
+    case "auth.me": return result({ ...fixtureUser(), workspaceScopeId: currentUser });
+    case "team.current": return result({ ownerId: currentUser, role: "owner", ownerName: "QA Owner", canManageTeam: true, canManageSettings: true });
+    case "team.workspaces": return result({ selectedOwnerId: currentUser, choices: [{ ownerId: currentUser, name: "Test workspace", role: "owner" }] });
     case "workspace.preferences": return result({ organizationName: "QA Studio", workspaceName: "Test workspace", senderName: "QA Studio", replyToEmail: "team@example.invalid", onboardingDismissed: true });
     case "brandKit.get": return result({ companyName: "QA Studio", monogram: "QA", color: "navy", style: "round", establishedYear: "", curvedText: false, border: "double", sealCenter: "monogram", showLogo: false, showSeal: false, logo: null });
     case "kai.available": return result({ configured: true, limit: 250, used: 0, tier: "business" });

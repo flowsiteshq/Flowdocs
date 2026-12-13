@@ -5,7 +5,7 @@ import { getDb, getDocumentDetail } from "./db";
 import { deliverSignatureRequests } from "./email";
 import { deliverableRecipients } from "../shared/flowdocs";
 import { REMINDER_LIMIT,nextReminderAt } from "../shared/reminders";
-import { protectedProcedure, router } from "./_core/trpc";
+import { workspaceProcedure as protectedProcedure, router } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
 
 const idInput=z.object({id:z.number().int().positive()});
@@ -58,7 +58,7 @@ export async function processDueReminders(){
         const [prefs]=await db.select().from(workspacePreferences).where(eq(workspacePreferences.userId,row.ownerId)).limit(1);
         if(!detail||detail.document.status!=="pending"||prefs?.sendingPaused||!deliverableRecipients(detail.recipients,detail.document.signingMode).length)continue;
         const result=await deliverSignatureRequests(detail.document,detail.recipients,true);
-        await db.insert(documentEvents).values({documentId:row.documentId,actorName:"FlowDocs",eventType:"reminder_sent",detail:`Scheduled reminder: ${result.sent} delivered, ${result.failed} failed.`});
+        await db.insert(documentEvents).values({documentId:row.documentId,actorName:"FlowDocs",eventType:"reminder_sent",detail:`Scheduled reminder: ${result.sent} accepted for email delivery, ${result.failed} unconfirmed.`});
       }catch{console.warn("Scheduled reminder delivery failed",{documentId:row.documentId})}
     }
   }catch{console.warn("Reminder scheduler could not complete its check")}finally{processing=false}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { appRouter } from "./routers";
 import { COOKIE_NAME } from "../shared/const";
+import { WORKSPACE_COOKIE } from "./teamAccess";
 import type { TrpcContext } from "./_core/context";
 
 type CookieCall = {
@@ -42,21 +43,23 @@ function createAuthContext(): { ctx: TrpcContext; clearedCookies: CookieCall[] }
 }
 
 describe("auth.logout", () => {
-  it("clears the session cookie and reports success", async () => {
+  it("clears both authentication and workspace selection cookies and reports success", async () => {
     const { ctx, clearedCookies } = createAuthContext();
     const caller = appRouter.createCaller(ctx);
 
     const result = await caller.auth.logout();
 
     expect(result).toEqual({ success: true });
-    expect(clearedCookies).toHaveLength(1);
-    expect(clearedCookies[0]?.name).toBe(COOKIE_NAME);
-    expect(clearedCookies[0]?.options).toMatchObject({
+    expect(clearedCookies.map(cookie => cookie.name).sort()).toEqual([COOKIE_NAME, WORKSPACE_COOKIE].sort());
+    expect(clearedCookies.find(cookie => cookie.name === COOKIE_NAME)?.options).toMatchObject({
       maxAge: -1,
       secure: true,
       sameSite: "none",
       httpOnly: true,
       path: "/",
+    });
+    expect(clearedCookies.find(cookie => cookie.name === WORKSPACE_COOKIE)?.options).toMatchObject({
+      maxAge: -1, secure: true, httpOnly: true, path: "/",
     });
   });
 });

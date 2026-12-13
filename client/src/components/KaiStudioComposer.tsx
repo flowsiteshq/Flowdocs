@@ -1,3 +1,4 @@
+import { workspaceDraftScope } from "@/lib/workspaceSelection";
 import {useEffect,useRef,useState} from "react";
 import {ArrowRight,FileText,Sparkles,UsersRound,MessageCircle,CheckCircle2} from "lucide-react";
 import {trpc} from "@/lib/trpc";
@@ -21,7 +22,7 @@ function readJob(key:string):Job{
  }catch{}
  return emptyJob();
 }
-export function recoverKaiNotes(userId:number,draftId:number|undefined,title:string,templateId:string):string[]{
+export function recoverKaiNotes(userId:number|string,draftId:number|undefined,title:string,templateId:string):string[]{
  // Match the account, title AND template, and expose the notes for explicit review;
  // never silently attach a previous prompt to another agreement.
  for(const id of [draftId??"new","new"]){
@@ -34,7 +35,7 @@ export function recoverKaiNotes(userId:number,draftId:number|undefined,title:str
 }
 export default function KaiStudioComposer({waiver=false,draftId,disabled,jurisdictionState,onApply}:{waiver?:boolean;draftId?:number;disabled:boolean;jurisdictionState?:StateCode;onApply:(plan:KaiStudioTemplate|KaiStudioDocument,notes:string[])=>void}){
  const {user}=useAuth();
- const storageKey=(waiver?"flowdocs_waiver_kai_v1:":"flowdocs_studio_kai_v1:")+String(user?.id??"none")+":"+(draftId??"new");
+ const storageKey=(waiver?"flowdocs_waiver_kai_v1:":"flowdocs_studio_kai_v1:")+String(user ? workspaceDraftScope(user) : "none")+":"+(draftId??"new");
  const [job,setJob]=useState<Job>(()=>readJob(storageKey));
  const [prompt,setPrompt]=useState(job.prompt),[answers,setAnswers]=useState<string[]>([]);
  const [now,setNow]=useState(Date.now()),[error,setError]=useState("");
@@ -46,7 +47,7 @@ export default function KaiStudioComposer({waiver=false,draftId,disabled,jurisdi
  const utils=trpc.useUtils();
  const remaining=available.data?Math.max(0,available.data.limit-available.data.used):0;
  const sameState=job.state===jurisdictionState;
- const cooldown=Math.max(0,Math.ceil((job.started+15000-now)/1000));
+ const cooldown=Math.max(0,Math.ceil((job.started+2000-now)/1000));
  const canRequest=!!available.data?.configured&&available.data.limit>0&&!disabled&&!chat.isPending;
  const ready=canRequest&&remaining>0;
  useEffect(()=>{if(!cooldown)return;const timer=window.setInterval(()=>setNow(Date.now()),400);return()=>window.clearInterval(timer)},[cooldown]);
@@ -75,7 +76,7 @@ export default function KaiStudioComposer({waiver=false,draftId,disabled,jurisdi
   <div className="fd-kai-create-top"><div className="fd-kai-create-icon"><Sparkles size={23}/></div><div><span>SMART DOCUMENT CREATION</span><h2>Create with Kai AI</h2><p>{waiver?"Describe your venue, location, activities, risks and who will sign. Review the draft before publishing.": "Describe your situation. Kai recommends a full guided agreement and fills known terms, or drafts a custom agreement tailored to your needs."}</p></div><div className="fd-kai-create-credits">{available.isLoading?"Checking credits…":available.isError?"Credits unavailable":available.data?.configured?`${remaining} AI credits left`:"Kai unavailable"}</div></div>
   <div className="fd-kai-create-entry"><label htmlFor="fd-kai-studio-prompt">{waiver?"What should your waiver cover?":"What agreement do you need?"}</label><textarea id="fd-kai-studio-prompt" value={prompt} disabled={disabled||chat.isPending} onChange={e=>{setPrompt(e.target.value);setError("");}} maxLength={waiver?11500:12000} rows={3} placeholder={waiver?"Example: Parents signing for children in a Houston karate class that includes supervised sparring.":"e.g. I'm building a website for a customer for $499 and $49/month hosting. Delivery is in 14 business days."}/>
    <div className="fd-kai-create-actions"><p>Matching a template or asking a question uses no document credit. A completed custom draft uses one. Your prompt is processed by OpenAI; avoid unnecessary confidential data.</p><button className="fd-kai-create-button" disabled={!ready||!prompt.trim()||!!cooldown} onClick={()=>void request(waiver?"custom":"smart")}><Sparkles size={17}/>{chat.isPending?"Kai is preparing…":cooldown?`Try again in ${cooldown}s`:"Create with Kai"}</button></div>
-   {error&&<div className="fd-kai-create-error" role="alert">{error} {sameState&&job.id&&!result&&<button disabled={!canRequest||!!cooldown} onClick={()=>void request(job.intent,false,true)}>Retry same request</button>}</div>}
+   {error&&<div className="fd-kai-create-error" role="alert">{error} {sameState&&job.id&&!result&&<button disabled={!canRequest||!!cooldown} onClick={()=>void request(job.intent,false,true)}>Retry same request</button>} {waiver?<p>You can also enter your approved waiver text in the editor below.</p>:<a href="/create">Use an instant starter</a>}</div>}
    {!chat.isPending&&sameState&&job.id&&!result&&!error&&<button className="fd-kai-create-recover" disabled={!canRequest||!!cooldown} onClick={()=>void request(job.intent,false,true)}>Resume last request</button>}
   </div>
   {sameState&&job.stateReview&&<details className="fd-kai-create-result"><summary>Official-source review · {stateName(job.stateReview.state)} · {agreementResearchName(job.stateReview)}</summary><p style={{whiteSpace:"pre-wrap"}}>{job.stateReview.summary}</p>{job.stateReview.sources.map(s=><p key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title} ↗</a></p>)}<small>Retrieved {new Date(job.stateReview.researchedAt).toLocaleString()}. Confirm applicability before use.</small></details>}

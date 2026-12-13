@@ -1,8 +1,8 @@
 import { PDFDocument, degrees, rgb, type PDFPage, type PDFImage, type PDFFont } from "pdf-lib";
-import { brandColors, curvedLetters, sealBorders, sealPath, sealYear, straightSealName, type BrandKit } from "../shared/brandKit";
+import { brandColors, curvedLetters, sealBorders, sealPath, sealYear, straightSealName, sealUsesCurvedText, type BrandKit } from "../shared/brandKit";
 import { pdfFieldBox } from "../shared/fieldGeometry";
 import { sealSquareBox, type SealPlacement } from "../shared/sealPlacement";
-import { designFonts, normalizePdfText, type DesignFonts } from "./pdfDesign";
+import { designFonts, normalizePdfText, drawPdfText, pdfTextWidth, type DesignFonts } from "./pdfDesign";
 
 export async function embedSealLogo(pdf:PDFDocument,brand:BrandKit){
   if(!brand.logo||brand.sealCenter!=="logo")return undefined;
@@ -14,10 +14,11 @@ export function drawCompanySeal(page:PDFPage,brand:BrandKit,fonts:DesignFonts,lo
   const scale=size/200,px=(v:number)=>left+v*scale,py=(v:number)=>top-v*scale;
   for(const border of sealBorders(brand))page.drawSvgPath(sealPath(border),{x:left,y:top,scale,borderColor:c,borderWidth:border.width});
   const centered=(value:string,x:number,baseline:number,size:number,font:PDFFont,rotation=0)=>{
-    const n=normalizePdfText(value),w=font.widthOfTextAtSize(n,size*scale),angle=-rotation*Math.PI/180;
-    if(n.trim())page.drawText(n,{x:px(x)-Math.cos(angle)*w/2,y:py(baseline)-Math.sin(angle)*w/2,size:size*scale,font,color:c,rotate:degrees(-rotation)});
+    const n=normalizePdfText(value),w=pdfTextWidth(n,font,size*scale),angle=-rotation*Math.PI/180;
+    if(n.trim())drawPdfText(page,n,{x:px(x)-Math.cos(angle)*w/2,y:py(baseline)-Math.sin(angle)*w/2,size:size*scale,font,color:c,rotate:degrees(-rotation)});
   };
-  if(brand.style==="round"&&brand.curvedText){
+  // Joined scripts must remain a whole shaped word; per-character arcs break Arabic joins.
+  if(sealUsesCurvedText(brand)){
     for(const g of [...curvedLetters(brand.companyName),...curvedLetters(sealYear(brand),true)])centered(g.char,g.x,g.y,g.size,fonts.bold,g.rotation);
   }else{
     const names=straightSealName(brand.companyName),nameSize=Math.min(11,34/Math.max(names.length,1));
@@ -38,7 +39,7 @@ export function sealPageSupported(page:PDFPage){
   return page.getRotation().angle%360===0&&crop.x===0&&crop.y===0&&crop.width===size.width&&crop.height===size.height;
 }
 export async function applyCompanySeals(source:Uint8Array,brand:BrandKit,placements:SealPlacement[]){
-  const pdf=await PDFDocument.load(source),fonts=await designFonts(pdf),logo=await embedSealLogo(pdf,brand);
+  const pdf=await PDFDocument.load(source),fonts=await designFonts(pdf,[brand.companyName,brand.monogram,sealYear(brand)].join("\n")),logo=await embedSealLogo(pdf,brand);
   const companyLogo=placements.some(p=>p.kind==="logo")&&brand.logo?await (brand.logo.startsWith("data:image/png;")?pdf.embedPng(Buffer.from(brand.logo.split(",")[1],"base64")):pdf.embedJpg(Buffer.from(brand.logo.split(",")[1],"base64"))):undefined;
   for(const placement of placements){
     if(placement.page>pdf.getPageCount())throw new Error("Seal page is unavailable.");

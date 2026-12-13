@@ -1,3 +1,5 @@
+import { teamRouter } from "./team";
+import { requestedWorkspaceOwner, requireWorkspaceRole, WORKSPACE_COOKIE } from "./teamAccess";
 import { expressRouter } from "./expressDocuments";
 import { kaiVoiceRouter } from "./kaiVoice";
 import { waiversRouter } from "./waivers";
@@ -22,7 +24,7 @@ import { PDFDocument } from "pdf-lib";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { protectedProcedure, publicProcedure, router, workspaceProcedure, workspaceOwnerProcedure } from "./_core/trpc";
 import {
   addRecipients,
   attachDocumentFile,
@@ -35,11 +37,9 @@ import {
   getDocumentDetail,
   getDocumentSealLayout,
   getSigningRequest,
-  inviteTeamMember,
   listContacts,
   listDocumentsForOwner,
   listNotificationsForOwner,
-  listTeamMembers,
   listTemplates,
   markAllNotificationsReadForOwner,
   markNotificationReadForOwner,
@@ -75,26 +75,27 @@ export const appRouter = router({
   workspace: workspaceRouter,
   brandKit: brandKitRouter,
   auth: router({
-    me: publicProcedure.query(opts => opts.ctx.user),
+    me: publicProcedure.query(({ ctx }) => ctx.user ? { ...ctx.user, workspaceScopeId: requestedWorkspaceOwner(ctx.req, ctx.user.id) } : null),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      ctx.res.clearCookie(WORKSPACE_COOKIE, { ...cookieOptions, sameSite: "lax", maxAge: -1 });
       return { success: true } as const;
     }),
   }),
   documents: router({
-    list: protectedProcedure.query(({ ctx }) => listDocumentsForOwner(ctx.user.id)),
-    detail: protectedProcedure.input(documentId).query(({ ctx, input }) => getDocumentDetail(ctx.user.id, input.id)),
-    completionDelivery: protectedProcedure.input(documentId).query(({ctx,input})=>completionEmailStatus(ctx.user.id,input.id)),
-    sendCompletionCopies: protectedProcedure.input(documentId).mutation(({ctx,input})=>queueExistingCompletion(ctx.user.id,input.id)),
-    pageGeometry: protectedProcedure.input(documentId).query(async ({ctx,input})=>{
+    list: workspaceProcedure.query(({ ctx }) => listDocumentsForOwner(ctx.user.id)),
+    detail: workspaceProcedure.input(documentId).query(({ ctx, input }) => getDocumentDetail(ctx.user.id, input.id)),
+    completionDelivery: workspaceProcedure.input(documentId).query(({ctx,input})=>completionEmailStatus(ctx.user.id,input.id)),
+    sendCompletionCopies: workspaceProcedure.input(documentId).mutation(({ctx,input})=>queueExistingCompletion(ctx.user.id,input.id)),
+    pageGeometry: workspaceProcedure.input(documentId).query(async ({ctx,input})=>{
       const detail=await getDocumentDetail(ctx.user.id,input.id);
       if(!detail?.document.fileKey) return [];
       const pdf=await PDFDocument.load(await storageRead(detail.document.fileKey));
       return pdf.getPages().map(page=>{const {width,height}=page.getSize();return {width,height,sealSupported:sealPageSupported(page)};});
     }),
-    create: protectedProcedure.input(z.object({ title: z.string().min(1).max(255), message: z.string().max(4000).optional(), intent: z.string().max(4000).optional(), firstRecipient: z.object({ name: z.string().min(1).max(255), email: z.string().email() }).optional() })).mutation(({ ctx, input }) => input.intent || input.firstRecipient ? createGuidedDocument({ ownerId: ctx.user.id, title: input.title, message: input.message, status: "draft", intent: input.intent, firstRecipient: input.firstRecipient }) : createDocument({ ownerId: ctx.user.id, title: input.title, message: input.message, status: "draft" })),
-    attachFile: protectedProcedure.input(documentId.extend({ fileName: z.string().min(1).max(255), mimeType: z.literal("application/pdf"), dataBase64: z.string().min(1).max(35_000_000) })).mutation(async ({ ctx, input }) => {
+    create: workspaceProcedure.input(z.object({ title: z.string().min(1).max(255), message: z.string().max(4000).optional(), intent: z.string().max(4000).optional(), firstRecipient: z.object({ name: z.string().min(1).max(255), email: z.string().email() }).optional() })).mutation(({ ctx, input }) => input.intent || input.firstRecipient ? createGuidedDocument({ ownerId: ctx.user.id, title: input.title, message: input.message, status: "draft", intent: input.intent, firstRecipient: input.firstRecipient }) : createDocument({ ownerId: ctx.user.id, title: input.title, message: input.message, status: "draft" })),
+    attachFile: workspaceProcedure.input(documentId.extend({ fileName: z.string().min(1).max(255), mimeType: z.literal("application/pdf"), dataBase64: z.string().min(1).max(35_000_000) })).mutation(async ({ ctx, input }) => {
       const draft = await getDocumentDetail(ctx.user.id, input.id);
       if (!draft || draft.document.status !== "draft") throw new Error("Only draft documents can be edited");
       const bytes = Buffer.from(input.dataBase64, "base64");
@@ -110,13 +111,13 @@ export const appRouter = router({
       const stored = await storagePut(`${ctx.user.id}/documents/${input.id}/upload-${crypto.randomUUID()}-${safeName}`, bytes, input.mimeType);
       return attachDocumentFile(ctx.user.id, input.id, { fileKey: stored.key, fileUrl: stored.url, pageCount });
     }),
-    sealLayout: protectedProcedure.input(documentId).query(async({ctx,input})=>{
+    sealLayout: workspaceProcedure.input(documentId).query(async({ctx,input})=>{
       const detail=await getDocumentDetail(ctx.user.id,input.id);
       if(!detail||detail.document.status!=="draft")return null;
       const layout=await getDocumentSealLayout(ctx.user.id,input.id);
       return layout?{brand:layout.brand,placements:layout.placements}:null;
     }),
-    previewLayout: protectedProcedure.input(documentId.extend({expectedFileKey:z.string().min(1).max(512),sealPlacements:sealPlacementsSchema})).mutation(async({ctx,input})=>{
+    previewLayout: workspaceProcedure.input(documentId.extend({expectedFileKey:z.string().min(1).max(512),sealPlacements:sealPlacementsSchema})).mutation(async({ctx,input})=>{
       const detail=await getDocumentDetail(ctx.user.id,input.id);
       if(!detail||detail.document.status!=="draft"||!detail.document.fileKey)throw new Error("Only your saved drafts can be previewed.");
       if(detail.document.fileKey!==input.expectedFileKey)throw new Error("The PDF changed. Reload the design canvas before previewing.");
@@ -126,9 +127,10 @@ export const appRouter = router({
       const bytes=await renderDraftLayoutPreview(source,brand,input.sealPlacements);
       return {base64:Buffer.from(bytes).toString("base64"),pageCount:detail.document.pageCount};
     }),
-    fields: protectedProcedure.input(documentId.extend({ fields: z.array(preparedField), sealPlacements:sealPlacementsSchema.optional(),expectedFileKey:z.string().max(512).optional(),draftSigners:draftSignersSchema.optional(),signingMode:z.enum(["parallel","sequential"]).optional() })).mutation(({ ctx, input }) => saveDocumentFields(ctx.user.id, input.id, input.fields,input.sealPlacements,input.expectedFileKey,input.draftSigners,input.signingMode)),
-    recipients: protectedProcedure.input(documentId.extend({ recipients: z.array(recipientInput).min(1) })).mutation(({ ctx, input }) => addRecipients(ctx.user.id, input.id, input.recipients)),
-    send: protectedProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })), subscriptionSessionId: z.string().max(500).optional(), signingMode:z.enum(["parallel","sequential"]).default("parallel") })).mutation(async ({ ctx, input }) => {
+    fields: workspaceProcedure.input(documentId.extend({ fields: z.array(preparedField), sealPlacements:sealPlacementsSchema.optional(),expectedFileKey:z.string().max(512).optional(),draftSigners:draftSignersSchema.optional(),signingMode:z.enum(["parallel","sequential"]).optional() })).mutation(({ ctx, input }) => saveDocumentFields(ctx.user.id, input.id, input.fields,input.sealPlacements,input.expectedFileKey,input.draftSigners,input.signingMode)),
+    recipients: workspaceProcedure.input(documentId.extend({ recipients: z.array(recipientInput).min(1) })).mutation(({ ctx, input }) => addRecipients(ctx.user.id, input.id, input.recipients)),
+    send: workspaceProcedure.input(documentId.extend({ message: z.string().max(4000).optional(), recipients: z.array(recipientInput).min(1), fieldAssignments: z.array(z.object({ fieldId: z.number().int().positive(), signingOrder: z.number().int().positive() })), subscriptionSessionId: z.string().max(500).optional(), signingMode:z.enum(["parallel","sequential"]).default("parallel") })).mutation(async ({ ctx, input }) => {
+      if (input.subscriptionSessionId) requireWorkspaceRole(ctx.workspace, "owner");
       await assertWorkspaceSendingAllowed(ctx.user.id);
       const paymentAccountId=await assertPaymentReadyForSend(ctx.user.id,input.id,input.recipients);
       let planId: PlanId | undefined;
@@ -147,49 +149,50 @@ export const appRouter = router({
       const delivery = await deliverSignatureRequests(detail.document, detail.recipients);
       return { ...detail, delivery };
     }),
-    void: protectedProcedure.input(documentId).mutation(({ ctx, input }) => updateDocumentStatus(ctx.user.id, input.id, "void", { actorName: "You", eventType: "voided", detail: "Document voided" })),
-    resend: protectedProcedure.input(documentId).mutation(async ({ ctx, input }) => {
+    void: workspaceProcedure.input(documentId).mutation(({ ctx, input }) => updateDocumentStatus(ctx.user.id, input.id, "void", { actorName: "You", eventType: "voided", detail: "Document voided" })),
+    resend: workspaceProcedure.input(documentId).mutation(async ({ ctx, input }) => {
       await assertWorkspaceSendingAllowed(ctx.user.id);
       const detail = await resendDocument(ctx.user.id, input.id);
       if (!detail) throw new Error("Document not found");
-      const delivery = await deliverSignatureRequests(detail.document, detail.recipients);
+      const delivery = await deliverSignatureRequests(detail.document, detail.recipients, true);
       return { ...detail, delivery };
     }),
   }),
   templates: router({
-    list: protectedProcedure.query(({ ctx }) => listTemplates(ctx.user.id)),
-    create: protectedProcedure.input(z.object({ name: z.string().min(1).max(255), description: z.string().max(4000).optional(), sourceDocumentId: z.number().int().positive().optional() })).mutation(({ ctx, input }) => saveTemplate(ctx.user.id, input)),
-    use: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ ctx, input }) => createFromTemplate(ctx.user.id, input.id)),
+    list: workspaceProcedure.query(({ ctx }) => listTemplates(ctx.user.id)),
+    create: workspaceProcedure.input(z.object({ name: z.string().min(1).max(255), description: z.string().max(4000).optional(), sourceDocumentId: z.number().int().positive().optional() })).mutation(({ ctx, input }) => saveTemplate(ctx.user.id, input)),
+    use: workspaceProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ ctx, input }) => createFromTemplate(ctx.user.id, input.id)),
   }),
   contacts: router({
-    list: protectedProcedure.query(({ ctx }) => listContacts(ctx.user.id)),
-    create: protectedProcedure.input(z.object({ name: z.string().min(1).max(255), email: z.string().email(), company: z.string().max(255).optional() })).mutation(({ ctx, input }) => createContact(ctx.user.id, input)),
+    list: workspaceProcedure.query(({ ctx }) => listContacts(ctx.user.id)),
+    create: workspaceProcedure.input(z.object({ name: z.string().min(1).max(255), email: z.string().email(), company: z.string().max(255).optional() })).mutation(({ ctx, input }) => createContact(ctx.user.id, input)),
   }),
-  team: router({
-    list: protectedProcedure.query(({ ctx }) => listTeamMembers(ctx.user.id)),
-    invite: protectedProcedure.input(z.object({ name: z.string().min(1).max(255), email: z.string().email(), role: z.enum(["admin", "member"]) })).mutation(({ ctx, input }) => inviteTeamMember(ctx.user.id, input)),
-  }),
+  team: teamRouter,
   notifications: router({
-    list: protectedProcedure.query(({ ctx }) => listNotificationsForOwner(ctx.user.id)),
-    markRead: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ ctx, input }) => markNotificationReadForOwner(ctx.user.id, input.id)),
-    markAllRead: protectedProcedure.mutation(({ ctx }) => markAllNotificationsReadForOwner(ctx.user.id)),
+    list: workspaceProcedure.query(({ ctx }) => listNotificationsForOwner(ctx.user.id)),
+    markRead: workspaceProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ ctx, input }) => markNotificationReadForOwner(ctx.user.id, input.id)),
+    markAllRead: workspaceProcedure.mutation(({ ctx }) => markAllNotificationsReadForOwner(ctx.user.id)),
   }),
   subscriptions: router({
-    checkout: protectedProcedure.input(z.object({ documentId: z.number().int().positive().optional(), planId: z.enum(PLAN_IDS).default("professional") })).mutation(async ({ ctx, input }) => {
+    checkout: workspaceOwnerProcedure.input(z.object({ documentId: z.number().int().positive().optional(), planId: z.enum(PLAN_IDS).default("professional") })).mutation(async ({ ctx, input }) => {
       if (!publicBillingEnabled() && !(isOwnerTestAccount(ctx.user) && checkoutConfigured())) throw new Error("Public subscriptions are not yet open");
       const current = await accountSubscriptionStatus(ctx.user.id);
       if (current.active) throw new Error("You already have an active subscription");
       try { return await createFlowdocsCheckout({ userId: ctx.user.id, email: ctx.user.email, name: ctx.user.name, origin: ctx.req.headers.origin, documentId: input.documentId, planId: input.planId }); } catch (error) { console.error("[Stripe] Checkout failed", billingFailureDetails(error)); throw new Error("Checkout is temporarily unavailable. Please contact support before retrying."); }
     }),
-    trial: protectedProcedure.query(async({ctx})=>{
+    trial: workspaceProcedure.query(async({ctx})=>{
       const eligible=eligibleForFreeKai(ctx.user)&&!await savedSubscription(ctx.user.id);
       return {eligible,limit:TRIAL_SEND_LIMIT,remaining:eligible?trialRemaining(await countLifetimeSends(ctx.user.id)):0,recipients:TRIAL_RECIPIENT_LIMIT};
     }),
-    ownerTest: protectedProcedure.query(({ ctx }) => isOwnerTestAccount(ctx.user)),
-    status: protectedProcedure.query(({ ctx }) => accountSubscriptionStatus(ctx.user.id)),
+    ownerTest: workspaceProcedure.query(({ ctx }) => isOwnerTestAccount(ctx.user)),
+    status: workspaceProcedure.query(async ({ ctx }) => {
+      const status = await accountSubscriptionStatus(ctx.user.id);
+      if (ctx.workspace.role === "owner") return status;
+      return { active: status.active, planId: status.planId, legacy: status.legacy, usage: status.usage, hasBillingAccount: false };
+    }),
     billingEnabled: publicProcedure.query(({ctx}) => publicBillingEnabled() || (!!ctx.user && isOwnerTestAccount(ctx.user) && checkoutConfigured())),
-    portal: protectedProcedure.mutation(({ ctx }) => accountBillingPortal(ctx.user.id, ctx.req.headers.origin)),
-    session: protectedProcedure.input(z.object({ sessionId: z.string().min(8) })).query(async ({ ctx, input }) => { try { return await rememberSubscription(ctx.user.id, input.sessionId); } catch (error) { console.error("[Stripe] Subscription verification failed", billingFailureDetails(error)); throw new Error("Subscription verification is temporarily unavailable. Do not pay again."); } }),
+    portal: workspaceOwnerProcedure.mutation(({ ctx }) => accountBillingPortal(ctx.user.id, ctx.req.headers.origin)),
+    session: workspaceOwnerProcedure.input(z.object({ sessionId: z.string().min(8) })).query(async ({ ctx, input }) => { try { return await rememberSubscription(ctx.user.id, input.sessionId); } catch (error) { console.error("[Stripe] Subscription verification failed", billingFailureDetails(error)); throw new Error("Subscription verification is temporarily unavailable. Do not pay again."); } }),
   }),
   signing: router({
     get: publicProcedure.input(z.object({ token: z.string().min(16).max(64) })).query(async ({ input }) => {

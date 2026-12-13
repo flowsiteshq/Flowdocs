@@ -3,7 +3,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { documents, users, payMerchants, payRequests } from "../drizzle/schema";
 import { getDb,getSigningRequest,addRecipients } from "./db";
-import { protectedProcedure,publicProcedure,router } from "./_core/trpc";
+import { workspaceOwnerProcedure as protectedProcedure,publicProcedure,router } from "./_core/trpc";
 import { money,normalizePayerEmail,payItemsSchema,paymentTotal,proposalBody } from "../shared/pay";
 import { getPayStripe,payConfigured,payPilot,payOrigin,merchantReady,directCheckoutParams,checkoutMatches } from "./payStripe";
 import { studioRouter } from "./studio";

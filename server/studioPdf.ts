@@ -1,5 +1,5 @@
 import { PDFDocument, type PDFFont, type RGB } from "pdf-lib";
-import { designFonts, normalizePdfText, pageChrome, pageFooter, palette, paper, wrapPdf } from "./pdfDesign";
+import { designFonts, drawPdfText, pdfTextWidth, pdfTextDirection, pageChrome, pageFooter, palette, paper, wrapPdf } from "./pdfDesign";
 
 import { type BrandKit } from "../shared/brandKit";
 
@@ -30,7 +30,7 @@ export function parsePricingBlock(lines:string[], start:number) {
   return {rows,total,end:i};
 }
 export async function buildStudioPdf(title:string,body:string,brand?:BrandKit,signerNames?:string[]){
-  const pdf=await PDFDocument.create(),fonts=await designFonts(pdf);
+  const pdf=await PDFDocument.create(),fonts=await designFonts(pdf,[title,body,...(signerNames??[]),brand?.companyName??"",brand?.monogram??""].join("\n"));
   const width=paper.right-paper.left;
   let page=pdf.addPage([paper.width,paper.height]), y=paper.top;
   const lines=body.replace(/\r\n?/g,"\n").split("\n");
@@ -49,9 +49,10 @@ export async function buildStudioPdf(title:string,body:string,brand?:BrandKit,si
     page=pdf.addPage([paper.width,paper.height]);pageChrome(page,fonts,label+"  /  CONTINUED");y=paper.top;
   }
   function ensure(space:number){if(y-space<paper.bottom)nextPage()}
-  function draw(text:string,x:number,size:number,font:PDFFont,color:RGB,baseline:number){if(text)page.drawText(normalizePdfText(text),{x,y:baseline,size,font,color})}
+  function draw(text:string,x:number,size:number,font:PDFFont,color:RGB,baseline:number,maxWidth?:number,direction?:"ltr"|"rtl"){if(text)drawPdfText(page,text,{x,y:baseline,size,font,color,maxWidth,align:maxWidth?"start":"left",direction})}
   function print(text:string,size:number,font:PDFFont,leading:number,color:RGB=palette.ink,x=paper.left,maxWidth=width){
-    for(const part of wrapPdf(text,font,size,maxWidth)){ensure(leading);draw(part,x,size,font,color,y-size);y-=leading}
+    const direction=pdfTextDirection(text);
+    for(const part of wrapPdf(text,font,size,maxWidth)){ensure(leading);draw(part,x,size,font,color,y-size,maxWidth,direction);y-=leading}
   }
   function heading(text:string){
     const wrapped=wrapPdf(text,fonts.bold,13,width-12);
@@ -62,7 +63,7 @@ export async function buildStudioPdf(title:string,body:string,brand?:BrandKit,si
   }
   function table(rows:PriceRow[],total:string){
     const cols={quantity:352,unit:452,amount:552},descWidth=252;
-    function right(text:string,edge:number,size:number,font:PDFFont,color:RGB,baseline:number){draw(text,edge-font.widthOfTextAtSize(text,size),size,font,color,baseline)}
+    function right(text:string,edge:number,size:number,font:PDFFont,color:RGB,baseline:number){draw(text,edge-pdfTextWidth(text,font,size),size,font,color,baseline)}
     function header(){
       ensure(34);
       page.drawRectangle({x:paper.left,y:y-28,width,height:28,color:palette.navy});

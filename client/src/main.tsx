@@ -8,6 +8,7 @@ import App from "./App";
 import { startLogin } from "./const";
 import { recoverFromDeploymentUpdate } from "./lib/deploymentRecovery";
 import "./index.css";
+import { workspaceRequestHeaders } from "./lib/workspaceSelection";
 
 // Vite emits this event when an open tab references a code chunk from a prior
 // deployment. Refresh once so the browser receives the current application
@@ -41,6 +42,7 @@ const trpcClient = trpc.createClient({
     httpBatchLink({
       url: "/api/trpc",
       transformer: superjson,
+      headers: workspaceRequestHeaders,
       fetch(input, init) {
         return globalThis.fetch(input, { ...(init ?? {}), credentials: "include" });
       },

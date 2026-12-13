@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { PDFDocument } from "pdf-lib";
 import { workspaceBrandKits } from "../drizzle/schema";
 import { brandKitSchema, defaultBrandKit, type BrandKit } from "../shared/brandKit";
-import { protectedProcedure, router } from "./_core/trpc";
+import { workspaceProcedure as protectedProcedure, workspaceAdminProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 
 export async function validateBrandLogo(logo:string){
@@ -27,7 +27,7 @@ export async function getBrandKit(userId:number):Promise<BrandKit>{
 }
 export const brandKitRouter=router({
   get:protectedProcedure.query(({ctx})=>getBrandKit(ctx.user.id)),
-  save:protectedProcedure.input(brandKitSchema).mutation(async({ctx,input})=>{
+  save:workspaceAdminProcedure.input(brandKitSchema).mutation(async({ctx,input})=>{
     if(input.logo)await validateBrandLogo(input.logo);
     const db=await getDb();if(!db)throw new Error("Workspace unavailable");
     await db.insert(workspaceBrandKits).values({userId:ctx.user.id,...input}).onDuplicateKeyUpdate({set:input});

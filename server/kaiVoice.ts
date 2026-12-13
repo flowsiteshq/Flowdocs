@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from "node:crypto";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { protectedProcedure,router } from "./_core/trpc";
+import { workspaceProcedure as protectedProcedure,router } from "./_core/trpc";
 import { KAI_VOICE_MAX_BYTES,KAI_ACKNOWLEDGMENTS,KAI_VOICE_SESSION_MS } from "../shared/kaiVoice";
 import { kaiAllowance } from "./kai";
 const extensions:Record<string,string>={"audio/webm":"webm","audio/mp4":"mp4","audio/ogg":"ogg","audio/wav":"wav","audio/mpeg":"mp3","audio/x-m4a":"m4a","video/webm":"webm","video/mp4":"mp4"};

@@ -14,6 +14,7 @@
   .fd-workspace.fd-sidebar-collapsed .sidebar-head > div { display: flex; justify-content: center; }
   .fd-workspace.fd-sidebar-collapsed .fd-brand > span:last-child { display: none; }
   .fd-workspace.fd-sidebar-collapsed .fd-brand-symbol { transform: scale(.76); transform-origin: center; margin: 0; }
+  .fd-workspace.fd-sidebar-collapsed .fd-workspace-switcher,
   .fd-workspace.fd-sidebar-collapsed .workspace-context,
   .fd-workspace.fd-sidebar-collapsed .nav-label,
   .fd-workspace.fd-sidebar-collapsed .nav-item > span,

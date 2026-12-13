@@ -30,6 +30,7 @@ import { Fragment, useState } from "react";
 import "./workspace-sidebar.css";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
+import WorkspaceSwitcher from "./WorkspaceSwitcher";
 
 const studioItems = [
   { label: "Document Studio", path: "/studio", icon: FilePenLine },
@@ -76,6 +77,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
   const [dark,setDark]=useState(()=>localStorage.getItem("flowdocs_workspace_theme")==="dark");
   const [search,setSearch]=useState("");
   const workspace=trpc.workspace.preferences.useQuery(undefined,{enabled:!!user,retry:false});
+  const workspaceAccess=trpc.team.current.useQuery(undefined,{enabled:!!user,retry:false});
   const status=trpc.subscriptions.status.useQuery(undefined,{enabled:!!user,retry:false});
   const owner=trpc.subscriptions.ownerTest.useQuery(undefined,{enabled:!!user});
   const notifications=trpc.notifications.list.useQuery(undefined,{enabled:!!user});
@@ -127,10 +129,13 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
       <aside id="flowdocs-workspace-nav" className={`app-sidebar ${menuOpen ? "app-sidebar-open" : ""}`}>
         <div className="sidebar-head"><div><FlowMark inverse/><div className="workspace-context"><span title={workspace.data?.organizationName||undefined}>{workspace.data?.organizationName||"ORGANIZATION WORKSPACE"}</span><button type="button" title="Edit workspace profile" aria-label={`Edit workspace profile: ${workspace.data?.workspaceName??"Default workspace"}`} onClick={()=>navigate("/settings")}><span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{workspace.data?.workspaceName??"Default workspace"}</span><Settings2 size={14} aria-hidden="true" style={{flexShrink:0}} /></button></div></div><button className="mobile-menu-close" aria-label="Close navigation" onClick={() => setMenuOpen(false)}><X size={18} /></button></div>
         <button className="new-document-button" title="New document" aria-label="New document" onClick={() => navigate("/create")}><Plus size={17} /><span>New document</span></button>
+        <WorkspaceSwitcher />
         <nav className="main-nav" aria-label="Main navigation">
           <span className="nav-label">WORKSPACE</span>
           {navItems.map(({ label, path, icon: Icon }) => {
             if (path === "/admin" && user.role !== "admin") return null;
+            if ((path === "/billing" || path === "/pay") && workspaceAccess.data && workspaceAccess.data.role !== "owner") return null;
+            if (path === "/settings" && workspaceAccess.data?.role === "member") return null;
             const isStudio = studioItems.some(item => item.path === path);
             if (isStudio && path !== studioItems[0].path) return null;
             const navButton = (item: typeof navItems[number]) => <button key={item.path} title={item.label} aria-label={item.label} aria-current={activePath===item.path ? "page" : undefined} className={activePath===item.path ? "nav-item nav-item-active" : "nav-item"} onClick={() => navigate(item.path)}><item.icon size={17}/><span>{item.label}</span></button>;
@@ -139,20 +144,20 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
               <button type="button" className="nav-item fd-studio-group" title="Design Studio" aria-label="Design Studio" aria-expanded={studioOpen} aria-controls="design-studio-submenu" onClick={() => setStudioOpen(open => !open)}>
                 <FilePenLine size={17}/><span>Design Studio</span><ChevronDown size={14} className={studioOpen ? "fd-studio-chevron-open" : ""}/>
               </button>
-              {studioOpen && <div id="design-studio-submenu" className="fd-studio-submenu">{studioItems.map(navButton)}</div>}
+              {studioOpen && <div id="design-studio-submenu" className="fd-studio-submenu">{studioItems.filter(item => item.path !== "/settings/branding" || workspaceAccess.data?.role !== "member").map(navButton)}</div>}
             </Fragment>;
           })}
         </nav>
         <div className="sidebar-bottom">
-          <div className="fd-sidebar-plan"><div><Crown size={19}/><strong>{owner.data?"Owner workspace":status.isPending||owner.isPending?"Checking plan…":status.isError?"Plan unavailable":plan?.name??(status.data?.active?"Active subscription":"Free workspace")}</strong></div>{usage&&!owner.data?<><small>{usage.sent} of {usage.limit} documents used</small><div className="fd-sidebar-progress"><span style={{width:Math.min(100,usage.sent/usage.limit*100)+"%"}}/></div></>:<small>{owner.data?"Owner testing access":status.data?.active?"Subscription active":"Explore before subscribing"}</small>}<button onClick={()=>navigate("/billing")}>{status.data?.active?"Manage plan":"View plans"}<ArrowRight size={15}/></button></div>
+          <div className="fd-sidebar-plan"><div><Crown size={19}/><strong>{owner.data?"Owner workspace":status.isPending||owner.isPending?"Checking plan…":status.isError?"Plan unavailable":plan?.name??(status.data?.active?"Active subscription":"Free workspace")}</strong></div>{usage&&!owner.data?<><small>{usage.sent} of {usage.limit} documents used</small><div className="fd-sidebar-progress"><span style={{width:Math.min(100,usage.sent/usage.limit*100)+"%"}}/></div></>:<small>{owner.data?"Owner testing access":status.data?.active?"Subscription active":"Explore before subscribing"}</small>}{workspaceAccess.data?.role === "owner" ? <button onClick={()=>navigate("/billing")}>{status.data?.active?"Manage plan":"View plans"}<ArrowRight size={15}/></button> : <small>Billing is managed by the owner.</small>}</div>
           <div className="fd-compact-utilities">
-            <button className="nav-item" title="Manage subscription" aria-label="Manage subscription" onClick={()=>navigate("/billing")}><Crown size={19}/></button>
+            {workspaceAccess.data?.role === "owner" && <button className="nav-item" title="Manage subscription" aria-label="Manage subscription" onClick={()=>navigate("/billing")}><Crown size={19}/></button>}
             <button className="nav-item" title="Guides & resources" aria-label="Guides & resources" onClick={()=>navigate("/help")}><CircleHelp size={19}/></button>
           </div>
           <div className="help-box"><span>FLOWDOCS SUPPORT</span><button onClick={() => navigate("/help")}>Guides & resources <span>→</span></button></div>
           <button className="profile-summary" title={user.name ?? "Account settings"} aria-label="Workspace account settings" onClick={() => navigate("/settings")}>
             <Avatar className="sidebar-profile-avatar"><AvatarFallback>{user.name?.trim().split(/\s+/).slice(0, 2).map(n => n[0]).join("").toUpperCase() || "FD"}</AvatarFallback></Avatar>
-            <span className="sidebar-profile-details"><strong>{user.name ?? "Flowdocs user"}</strong><small>{owner.data?"Workspace owner":"Workspace member"}</small></span><ChevronDown size={14} className="sidebar-profile-chevron" />
+            <span className="sidebar-profile-details"><strong>{user.name ?? "Flowdocs user"}</strong><small>{workspaceAccess.data?.role === "owner" ? "Workspace owner" : workspaceAccess.data?.role === "admin" ? "Workspace admin" : "Workspace member"}</small></span><ChevronDown size={14} className="sidebar-profile-chevron" />
           </button>
           <button type="button" className="nav-item fd-workspace-signout" title="Sign out" aria-label="Sign out" onClick={()=>void signOut()}><LogOut size={18}/><span>Sign out</span></button>
         </div>
@@ -170,7 +175,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
             <button aria-label="Account settings" onClick={()=>navigate("/settings")}><Avatar className="top-avatar"><AvatarFallback>{user.name?.split(/\s+/).slice(0,2).map(n=>n[0]).join("").toUpperCase() ?? "FD"}</AvatarFallback></Avatar></button>
           </div>
         </header>
-        <main className="workspace-content">{children}</main>
+        <main className="workspace-content">{workspaceAccess.isError && location !== "/admin" ? <section className="panel p-6" role="alert"><h1 className="text-2xl font-semibold">Choose an available workspace</h1><p className="mt-3">{workspaceAccess.error.message}</p><p className="mt-3">Use the Active workspace menu to return to your workspace.</p></section> : workspaceAccess.data && (((location === "/billing" || location === "/pay") && workspaceAccess.data.role !== "owner") || (location.startsWith("/settings") && workspaceAccess.data.role === "member")) ? <section className="panel p-6"><h1 className="text-2xl font-semibold">Managed by your workspace {location.startsWith("/settings") ? "administrator" : "owner"}</h1><p className="mt-3">Your role gives you access to document and waiver workflows. Ask the workspace owner to update these settings.</p><Button className="mt-5" onClick={() => navigate("/dashboard")}>Back to overview</Button></section> : children}</main>
       </section>
     </div>
   );

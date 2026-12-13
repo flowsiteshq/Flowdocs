@@ -1,3 +1,4 @@
+import { workspaceDraftScope } from "@/lib/workspaceSelection";
 import { transferExpressPrompt } from "@/lib/expressDraft";
 import { KaiResumeCard } from "@/components/KaiResumeCard";
 import { latestKaiResume } from "@/lib/kaiResume";
@@ -23,7 +24,7 @@ export default function DashboardOverview(){
  const owner=trpc.subscriptions.ownerTest.useQuery();
  const kai=trpc.kai.available.useQuery(undefined,{retry:false});
  
- const resume=user?latestKaiResume(user.id):null;
+ const resume=user?latestKaiResume(workspaceDraftScope(user)):null;
  const stats=dashboardStats(documents.data??[]);
  const countsReady=documents.isSuccess;
  const firstName=user?.name?.trim().split(/\s+/)[0];
@@ -32,9 +33,9 @@ export default function DashboardOverview(){
  const plan=subscription.data?.active&&subscription.data.planId?FLOWDOCS_PLANS[subscription.data.planId]:null;
  const usage=subscription.data?.usage;
  const openKai=(mode:KaiMode,value="")=>{
-   if(mode==="draft"){transferExpressPrompt(user?.id,value);navigate("/create");return;}
+   if(mode==="draft"){transferExpressPrompt(user ? workspaceDraftScope(user) : undefined,value);navigate("/create");return;}
    // Pass only user-entered drafts in transient session storage, never in URL or logs.
-   try { if(value)sessionStorage.setItem("flowdocs_kai_prompt",JSON.stringify({userId:user?.id,mode,value}));
+   try { if(value)sessionStorage.setItem("flowdocs_kai_prompt",JSON.stringify({userId:user ? workspaceDraftScope(user) : undefined,mode,value}));
    else sessionStorage.removeItem("flowdocs_kai_prompt"); } catch { toast.error("Unable to transfer your draft. You can enter it in Kai."); }
    navigate("/kai?mode="+mode);
  };

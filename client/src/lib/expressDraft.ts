@@ -21,10 +21,10 @@ export type ExpressSession = {
   pendingRequest?: { fingerprint: string; id: string } | null;
 };
 
-const key = (userId: number) => `flowdocs_express_${userId}`;
+const key = (userId: number | string) => `flowdocs_express_${userId}`;
 const categories = ["auto", "agreement", "letter", "proposal", "invoice", "policy", "minutes", "procedure", "consent", "custom"];
 
-export function readExpressSession(storage: Pick<Storage, "getItem">, userId: number): ExpressSession | null {
+export function readExpressSession(storage: Pick<Storage, "getItem">, userId: number | string): ExpressSession | null {
   try {
     const raw = storage.getItem(key(userId));
     if (!raw || raw.length > 400000) return null;
@@ -38,22 +38,22 @@ export function readExpressSession(storage: Pick<Storage, "getItem">, userId: nu
   } catch { return null; }
 }
 
-export function writeExpressSession(storage: Pick<Storage, "setItem">, userId: number, value: ExpressSession): boolean {
+export function writeExpressSession(storage: Pick<Storage, "setItem">, userId: number | string, value: ExpressSession): boolean {
   try { storage.setItem(key(userId), JSON.stringify(value)); return true; } catch { return false; }
 }
 
-export function clearExpressSession(storage: Pick<Storage, "removeItem">, userId: number) {
+export function clearExpressSession(storage: Pick<Storage, "removeItem">, userId: number | string) {
   try { storage.removeItem(key(userId)); } catch { /* The draft still clears in memory. */ }
 }
 
 export function expressFingerprint(title: string, body: string) { return JSON.stringify([title.trim(), body.trim()]); }
 
-export function transferExpressPrompt(userId: number | undefined, prompt: string) {
+export function transferExpressPrompt(userId: number | string | undefined, prompt: string) {
   if (!userId) return;
   try { sessionStorage.setItem("flowdocs_express_prompt", JSON.stringify({ userId, prompt })); } catch { /* The composer is still available. */ }
 }
 
-export function takeExpressPrompt(userId: number): string | null {
+export function takeExpressPrompt(userId: number | string): string | null {
   try {
     const value = JSON.parse(sessionStorage.getItem("flowdocs_express_prompt") ?? "null");
     sessionStorage.removeItem("flowdocs_express_prompt");

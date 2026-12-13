@@ -3,8 +3,8 @@ export const brandColors={navy:"#17365b",blue:"#2366ae",gold:"#94702e",black:"#2
 export const brandBorders=["double","single","braided","scalloped"] as const;
 export const brandStyles=["round","square","stamp"] as const;
 export const brandKitSchema=z.object({
-  companyName:z.string().trim().max(60).regex(/^[\x20-\x7eÀ-ÿ]*$/,"Use letters, numbers and standard punctuation."),
-  monogram:z.string().trim().max(4).regex(/^[A-Za-z0-9]*$/),
+  companyName:z.string().trim().max(60).regex(new RegExp("^[\\p{L}\\p{N}\\p{M}\\p{P}\\p{Zs}&+©®™]*$","u"),"Use letters, numbers and standard punctuation."),
+  monogram:z.string().trim().max(4).regex(new RegExp("^[\\p{L}\\p{N}\\p{M}]*$","u"),"Use up to four letters or numbers."),
   color:z.enum(["navy","blue","gold","black","teal","red"]),
   style:z.enum(brandStyles),
   establishedYear:z.string().trim().refine(v=>v===""||(/^\d{4}$/.test(v)&&Number(v)>=1000&&Number(v)<=new Date().getFullYear()),"Enter a four-digit established year (not a future year).").default(""),
@@ -44,8 +44,10 @@ export function sealBorders(kit:Pick<BrandKit,"style"|"border">):SealLine[]{
   return [line(outline(94),thick),line(outline(85),1.2)];
 }
 export type SealGlyph={char:string;x:number;y:number;rotation:number;size:number};
+export const sealSupportsCurvedText=(name:string)=>!new RegExp("[\\p{Script=Arabic}\\p{Script=Hebrew}]","u").test(name);
+export const sealUsesCurvedText=(kit:Pick<BrandKit,"style"|"curvedText"|"companyName">)=>kit.style==="round"&&kit.curvedText&&sealSupportsCurvedText(kit.companyName);
 export function curvedLetters(text:string,bottom=false):SealGlyph[]{
-  const chars=Array.from(text.toUpperCase());
+  const chars=Array.from(new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment(text.toUpperCase())).map(part=>part.segment);
   const size=Math.min(13, 190/Math.max(chars.length,1));
   // Fit the label on the arc with consistent character spacing.
   const step=Math.min(9, 138/Math.max(chars.length-1,1),size*.84/72*180/Math.PI);

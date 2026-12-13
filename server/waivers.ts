@@ -4,7 +4,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { waiverForms, waiverRecords } from "../drizzle/schema";
 import { getDb } from "./db";
-import { protectedProcedure,publicProcedure,router } from "./_core/trpc";
+import { workspaceProcedure as protectedProcedure,publicProcedure,router } from "./_core/trpc";
 import { waiverFormInput, publicWaiverSigningInput, waiverDates, waiverStatus, WAIVER_CONSENT } from "../shared/waivers";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { getBrandKit } from "./brandKit";

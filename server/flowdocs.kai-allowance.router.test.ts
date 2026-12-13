@@ -35,7 +35,7 @@ describe("Kai document-credit ledger",()=>{
     return [{affectedRows:1}];
   });
  });
- afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
+ afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();vi.unstubAllGlobals();});
  it("exposes a fresh document allowance, separate from old request usage",async()=>{
   expect(await caller().available()).toEqual({configured:true,limit:3,used:0,tier:"free"});
   expect(dialect.sqlToQuery(mocks.execute.mock.calls[0][0]).sql).toContain("kaiCreditUsage");
@@ -88,7 +88,7 @@ describe("Kai document-credit ledger",()=>{
   const request={...prompt,messages,voice:true,action:"generate" as const,localDate:"2026-12-11",signingRequested:true};
   expect(await caller().chat(request)).toMatchObject({kind:"document",completed:true,charged:true});
   const payload=JSON.parse(fetch.mock.calls[0][1].body);
-  expect(payload.max_completion_tokens).toBe(12000);
+  expect(payload.max_completion_tokens).toBe(4000);
   expect(payload.response_format.json_schema.strict).toBe(true);
   expect(payload.messages[0].content).toContain("2026-12-11");
   expect(payload.messages[0].content).toContain("preparation for signatures");
@@ -97,25 +97,22 @@ describe("Kai document-credit ledger",()=>{
   expect(await caller().chat(request)).toMatchObject({completed:true,charged:false});
   expect(ledger.used).toBe(1);expect(fetch).toHaveBeenCalledTimes(1);
  });
- it("recovers a malformed provider reply once and saves the complete draft only once",async()=>{
+ it("accepts a complete tagged draft in one response and reuses it without another charge",async()=>{
   const body="Training Membership Agreement\n1. Parties: Example Student and Example Dojo agree to training for twelve months.\n2. Dues: $149 each month, first payment due today, subsequent payments on the tenth.\n3. Terms: Any additional policies require review and confirmation by both parties.\n4. Signatures: Student and provider must review the draft before signing.";
   const response=(content:string)=>({ok:true,json:async()=>({choices:[{message:{content},finish_reason:"stop"}]})});
-  const fetch=vi.fn().mockResolvedValueOnce(response("{invalid JSON")).mockResolvedValueOnce(response("KAI_RESULT: DOCUMENT\n"+body));
+  const fetch=vi.fn().mockResolvedValueOnce(response("KAI_RESULT: DOCUMENT\n"+body));
   vi.stubGlobal("fetch",fetch);
   const request={...prompt,action:"generate" as const,voice:true,signingRequested:true};
   expect(await caller().chat(request)).toMatchObject({kind:"document",reply:body,charged:true});
-  expect(ledger.used).toBe(1);expect(job.output).toBe(body);expect(fetch).toHaveBeenCalledTimes(2);
-  const fallback=JSON.parse(fetch.mock.calls[1][1].body);
-  expect(fallback.response_format).toBeUndefined();
-  expect(fallback.messages.at(-1).content).toContain("FORMAT RECOVERY");
+  expect(ledger.used).toBe(1);expect(job.output).toBe(body);expect(fetch).toHaveBeenCalledTimes(1);
   expect(await caller().chat(request)).toMatchObject({charged:false,completed:true});
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenCalledTimes(1);
  });
- it("rejects two malformed results without charging or getting stuck in a retry loop",async()=>{
+ it("rejects a malformed result without charging or making a hidden retry",async()=>{
   const fetch=vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{message:{content:"{unfinished json"},finish_reason:"stop"}]})});
   vi.stubGlobal("fetch",fetch);
   await expect(caller().chat({...prompt,action:"generate",voice:true,signingRequested:true})).rejects.toThrow("No document credit");
-  expect(fetch).toHaveBeenCalledTimes(2);expect(ledger.used).toBe(0);expect(job.output).toBeNull();expect(ledger.lockId).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);expect(ledger.used).toBe(0);expect(job.output).toBeNull();expect(ledger.lockId).toBeNull();
  });
  it("accepts a genuine plain-text clarification without saving or charging",async()=>{
   const fetch=vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{message:{content:"What is the student's full name?"},finish_reason:"stop"}]})});
@@ -181,6 +178,29 @@ describe("Kai document-credit ledger",()=>{
   vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>({choices:[{finish_reason:"length",message:{content:JSON.stringify({kind:"document",reply:"Incomplete"})}}]})}));
   await expect(caller().chat({...prompt,action:"generate"})).rejects.toThrow("No document credit");
   expect(ledger.used).toBe(0);expect(job.output).toBeNull();
+ });
+ it.each([undefined,"custom"] as const)("releases the credit lock after a stalled %s response body and allows an explicit retry",async studioIntent=>{
+  vi.useFakeTimers();
+  const fetch=vi.fn().mockResolvedValue({ok:true,json:()=>new Promise(()=>{})});vi.stubGlobal("fetch",fetch);
+  const request={...prompt,action:"generate" as const,studioIntent};
+  const assertion=expect(caller().chat(request)).rejects.toThrow("reached the time limit");
+  await vi.advanceTimersByTimeAsync(22_001);await assertion;
+  expect(ledger.used).toBe(0);expect(job.output).toBeNull();expect(ledger.lockId).toBeNull();expect(fetch).toHaveBeenCalledTimes(1);
+  const content=studioIntent?{kind:"document",title:"Fictional services",reason:"Provided terms",reply:"## Parties\nExample A provides the stated services to Example B.",signers:[{role:"Client",fields:["signature"]}]}:{kind:"document",reply:"Fictional agreement based on the supplied terms."};
+  fetch.mockResolvedValue({ok:true,json:async()=>({choices:[{finish_reason:"stop",message:{content:JSON.stringify(content)}}]})});
+  await expect(caller().chat(request)).resolves.toMatchObject({charged:true,completed:true});
+  expect(ledger.used).toBe(1);expect(fetch).toHaveBeenCalledTimes(2);
+  await expect(caller().chat(request)).resolves.toMatchObject({charged:false,completed:true});
+  expect(ledger.used).toBe(1);expect(fetch).toHaveBeenCalledTimes(2);
+ });
+ it("shares one creation deadline across successful research and a stalled draft",async()=>{
+  vi.useFakeTimers();
+  const research={status:"completed",output:[{type:"web_search_call",status:"completed"},{type:"message",content:[{type:"output_text",text:"Review official service agreement requirements and applicability before using the document.",annotations:[{type:"url_citation",url:"https://virginia.gov/",title:"Official Virginia source"}]}]}]};
+  const fetch=vi.fn().mockImplementationOnce(()=>new Promise(resolve=>setTimeout(()=>resolve({ok:true,json:async()=>research}),7000))).mockResolvedValue({ok:true,json:()=>new Promise(()=>{})});
+  vi.stubGlobal("fetch",fetch);
+  const assertion=expect(caller().chat({...prompt,action:"generate",jurisdictionState:"VA",messages:[{role:"user",content:"A fictional services agreement."}]})).rejects.toThrow("reached the time limit");
+  await vi.advanceTimersByTimeAsync(25_001);await assertion;
+  expect(ledger.used).toBe(0);expect(job.output).toBeNull();expect(ledger.lockId).toBeNull();expect(fetch).toHaveBeenCalledTimes(2);
  });
  it("does not let discussion or revision return a new billable deliverable",()=>{
   expect(()=>kaiResponse(JSON.stringify({kind:"document",reply:"Draft"}),"discuss","draft")).toThrow();

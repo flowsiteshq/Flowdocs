@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { documents, documentStudioDrafts, documentEvents, documentFields, documentRecipients, documentSealLayouts, payRequests } from "../drizzle/schema";
 import { createDocument, getDb, getDocumentDetail } from "./db";
 import { storagePut } from "./storage";
-import { protectedProcedure, router } from "./_core/trpc";
+import { workspaceProcedure as protectedProcedure, router } from "./_core/trpc";
 import { getBrandKit } from "./brandKit";
 import { templateFillSchema, renderTemplateFill, remainingTemplateMarkers, missingTemplateAnswers } from "../shared/studioTemplateFill";
 import { buildStudioPdf } from "./studioPdf";

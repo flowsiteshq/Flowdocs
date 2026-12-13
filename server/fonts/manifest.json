@@ -1,0 +1,47 @@
+{
+  "fonts": [
+    {
+      "file": "NotoSans-Bold.ttf.gz",
+      "compressedBytes": 257540,
+      "sha256": "1b48e8cdc26123ce2e9d2556e24353c138265a6d44bb321483749f3859a006e9",
+      "fontSha256": "e83493c945848ecd4a9ad0f6d19164541a0d3e23a9c952304a00a46e00272ac5"
+    },
+    {
+      "file": "NotoSans-Regular.ttf.gz",
+      "compressedBytes": 258225,
+      "sha256": "f70c7526981f7484a27e6f6bb277bfec4e52f870f3ced69e9fa679971cbfd9ec",
+      "fontSha256": "89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d"
+    },
+    {
+      "file": "NotoSansArabic-Bold.ttf.gz",
+      "compressedBytes": 110740,
+      "sha256": "1440b1b0fc7f60077e4cf38927d605d4234a4a4f12a6001a08677918a34cd7d0",
+      "fontSha256": "ded6fc7359ca36d15d7aab9ef0c066e21ce48b26a069994d6602fa2cb9a1b952"
+    },
+    {
+      "file": "NotoSansArabic-Regular.ttf.gz",
+      "compressedBytes": 107463,
+      "sha256": "4c43fcc995e9d110a55012b40abebe7c78e4f9cb09f83f22f5dc63a0a30ec150",
+      "fontSha256": "504d7407d86875acf7d04dfaa0fd7524d0b8797723bc4aa18022f29db25b0b6e"
+    },
+    {
+      "file": "NotoSansHebrew-Bold.ttf.gz",
+      "compressedBytes": 13892,
+      "sha256": "3bf4a723eae861fd79f3c9c6204c5bd4cf0127a08c0265f5e5fb34b6b879c868",
+      "fontSha256": "d3b01343f71e8a93fffb84c345a1aecbaf4694b98d0eaace916cb9eac9e6dcd3"
+    },
+    {
+      "file": "NotoSansHebrew-Regular.ttf.gz",
+      "compressedBytes": 13725,
+      "sha256": "1d5de6881d4b8900693ec67808b2bc23624e0dcd829aee9e9a7ccfa0c86160c2",
+      "fontSha256": "436900d5ad77d33e4234247f3076eaecd25b92b9bea0519514f684140e3566a7"
+    },
+    {
+      "file": "NotoSansSC-Regular.ttf.gz",
+      "compressedBytes": 6303537,
+      "sha256": "9d18a2e5e686b50cde4834a1a2d5c61dfd8e3ea37e48924db8e75553162a00e2",
+      "fontSha256": "90668bafa88d7269d2e1e99d2c423ea5c7a011af1de940000462754be73e9621"
+    }
+  ],
+  "notoSansSCSourceSha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+}

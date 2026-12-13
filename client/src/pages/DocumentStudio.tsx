@@ -1,3 +1,4 @@
+import { workspaceDraftScope } from "@/lib/workspaceSelection";
 import { WaiverDesigner } from "./WaiverSuite";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
@@ -173,7 +174,7 @@ function Editor({search}:{search:string}){
       <label>Document title<input value={title} maxLength={255} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Service agreement" disabled={save.isPending}/></label>
       {suggestedSigners&&<div className="fd-studio-signer-summary"><span><Check size={14}/> Kai suggested {suggestedSigners.length} signer{suggestedSigners.length===1?"":"s"}</span><small>{suggestedSigners.map(s=>s.role).join(" · ")}. {draftId?"Existing routing preserved.":"Review in the next step."}</small></div>}
       {expandedFill&&<div className="fd-fill-manual-note"><span>A fuller agreement is available. Keep your existing answers and review the additional terms before designing.</span><button type="button" disabled={busy} onClick={()=>{updateFill(expandedFill);toast.info("Expanded wording loaded. Review all terms and complete any new sections.")}}>Upgrade to full agreement</button></div>}
-      {fill?.mode==="guided"?<TemplateFillForm key={fill.templateId+":"+fill.source} form={fill} onChange={updateFill} onManual={openManual} company={company} contacts={contacts.data??[]} recoveredNotes={user?.id&&!fill.kaiNotes?.length?recoverKaiNotes(user.id,draftId,title,fill.templateId):[]} askKaiSignal={askKaiSignal} disabled={busy}/>:<>
+      {fill?.mode==="guided"?<TemplateFillForm key={fill.templateId+":"+fill.source} form={fill} onChange={updateFill} onManual={openManual} company={company} contacts={contacts.data??[]} recoveredNotes={user?.id&&!fill.kaiNotes?.length?recoverKaiNotes(workspaceDraftScope(user),draftId,title,fill.templateId):[]} askKaiSignal={askKaiSignal} disabled={busy}/>:<>
       {fill&&<div className="fd-fill-manual-note"><span>Manual editing mode. Your existing text is preserved.</span><button type="button" onClick={resumeFill}>Resume guided fill</button></div>}
       <div className="fd-studio-format"><button title="Format line as heading" onClick={()=>insert("## ")}><Heading2 size={18}/> Heading</button><button title="Format line as a bullet" onClick={()=>insert("- ")}><List size={18}/> Bullet</button><button onClick={()=>chooseSource("kai")}><Sparkles size={16}/> Draft with Kai</button></div>
       <label>Document text<textarea ref={input} value={body} maxLength={60000} onChange={e=>setBody(e.target.value)} disabled={save.isPending} placeholder="Enter the agreement text. Start a line with ## for a section heading."/></label>

@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { workspacePreferences } from "../drizzle/schema";
 import { defaultWorkspacePreferences, sendingPausedMessage, workspaceProfileInput, workspaceSecurityInput } from "../shared/workspacePreferences";
 import { getDb } from "./db";
-import { protectedProcedure, router } from "./_core/trpc";
+import { workspaceProcedure as protectedProcedure, workspaceAdminProcedure, router } from "./_core/trpc";
 
 export async function getWorkspacePreferences(userId: number) {
   const db = await getDb();
@@ -16,13 +16,13 @@ export async function assertWorkspaceSendingAllowed(userId:number) {
 }
 export const workspaceRouter = router({
   preferences: protectedProcedure.query(({ctx})=>getWorkspacePreferences(ctx.user.id)),
-  updateProfile: protectedProcedure.input(workspaceProfileInput).mutation(async ({ctx,input})=>{
+  updateProfile: workspaceAdminProcedure.input(workspaceProfileInput).mutation(async ({ctx,input})=>{
     const db = await getDb();
     if (!db) throw new Error("Workspace unavailable");
     await db.insert(workspacePreferences).values({userId:ctx.user.id,...input}).onDuplicateKeyUpdate({set:input});
     return getWorkspacePreferences(ctx.user.id);
   }),
-  updateSecurity: protectedProcedure.input(workspaceSecurityInput).mutation(async ({ctx,input})=>{
+  updateSecurity: workspaceAdminProcedure.input(workspaceSecurityInput).mutation(async ({ctx,input})=>{
     const db = await getDb();
     if (!db) throw new Error("Workspace unavailable");
     await db.insert(workspacePreferences).values({userId:ctx.user.id,...input}).onDuplicateKeyUpdate({set:input});

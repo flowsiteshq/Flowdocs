@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { expressFingerprint, readExpressSession, writeExpressSession, type ExpressSession } from "../client/src/lib/expressDraft";
+import { workspaceDraftScope } from "../client/src/lib/workspaceSelection";
 
 function storage() {
   const data = new Map<string, string>();
@@ -20,6 +21,15 @@ describe("Express draft recovery", () => {
   it("does not expose another account's draft", () => {
     const saved = storage(); writeExpressSession(saved, 1, session);
     expect(readExpressSession(saved, 2)).toBeNull();
+  });
+  it("separates personal, shared-workspace and other teammates' unfinished drafts", () => {
+    const saved = storage();
+    const shared = workspaceDraftScope({ id: 2, workspaceScopeId: 1 });
+    writeExpressSession(saved, shared, session);
+    expect(readExpressSession(saved, shared)).toMatchObject(session);
+    expect(readExpressSession(saved, workspaceDraftScope({ id: 2, workspaceScopeId: 2 }))).toBeNull();
+    expect(readExpressSession(saved, workspaceDraftScope({ id: 3, workspaceScopeId: 1 }))).toBeNull();
+    expect(workspaceDraftScope({ id: 2, workspaceScopeId: 2 })).toBe(2);
   });
   it("rejects malformed renderable values instead of crashing the editor", () => {
     const saved = storage();

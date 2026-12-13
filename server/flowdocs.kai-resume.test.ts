@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clearKaiResume, kaiResumePath, latestKaiResume, readKaiResume, saveKaiResume } from "../client/src/lib/kaiResume";
+import { workspaceDraftScope } from "../client/src/lib/workspaceSelection";
 function storage(): Storage {
   const values=new Map<string,string>();
   return {get length(){return values.size},clear(){values.clear()},getItem:k=>values.get(k)??null,key:i=>[...values.keys()][i]??null,removeItem:k=>{values.delete(k)},setItem:(k,v)=>{values.set(k,v)}};
@@ -34,5 +35,12 @@ describe("Kai resume across navigation and checkout",()=>{
     const store=storage();store.setItem=()=>{throw Error("blocked")};
     expect(saveKaiResume(1,undefined,thread,store)).toBe(false);
     expect(latestKaiResume(1,store)).toBeNull();
+  });
+  it("keeps shared-workspace conversations separate from personal conversations",()=>{
+    const store=storage(),scope=workspaceDraftScope({id:2,workspaceScopeId:1});
+    saveKaiResume(scope,undefined,thread,store);
+    expect(latestKaiResume(scope,store)?.state).toMatchObject(thread);
+    expect(latestKaiResume(2,store)).toBeNull();
+    expect(latestKaiResume(workspaceDraftScope({id:3,workspaceScopeId:1}),store)).toBeNull();
   });
 });

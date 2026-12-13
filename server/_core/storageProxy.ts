@@ -1,3 +1,5 @@
+import { workspaceAccessForRequest } from "../teamAccess";
+import { TRPCError } from "@trpc/server";
 import type { Express } from "express";
 import { storageConfigured, storageGetSignedUrl, storageRead } from "../storage";
 import { sdk } from "./sdk";
@@ -10,8 +12,11 @@ export function registerStorageProxy(app: Express) {
     res.set("Referrer-Policy", "no-referrer");
     res.set("X-Content-Type-Options", "nosniff");
     let ownerId: number;
-    try { ownerId = (await sdk.authenticateRequest(req)).id; }
+    let actor;
+    try { actor = await sdk.authenticateRequest(req); }
     catch { res.status(401).send("Sign in to view this document"); return; }
+    try { ownerId = (await workspaceAccessForRequest(actor, req)).ownerId; }
+    catch (error) { res.status(error instanceof TRPCError && ["FORBIDDEN", "CONFLICT"].includes(error.code) ? 403 : 503).send("This workspace is unavailable. Return to FlowDocs and select an available workspace."); return; }
     const id = Number(req.params.id);
     const version = req.query.version ?? "original";
     if (!Number.isSafeInteger(id) || id < 1 || (version !== "original" && version !== "signed" && version !== "prepare")) {
@@ -42,7 +47,7 @@ export function registerStorageProxy(app: Express) {
     }
 
     let ownerId: number | undefined;
-    try { ownerId = (await sdk.authenticateRequest(req)).id; } catch { /* public signing links use their own token */ }
+    try { ownerId = (await workspaceAccessForRequest(await sdk.authenticateRequest(req), req)).ownerId; } catch { /* public signing links use their own token */ }
     const token = typeof req.query.token === "string" ? req.query.token : undefined;
     try {
       if (!(await canAccessStoredFile(key, ownerId, token))) {

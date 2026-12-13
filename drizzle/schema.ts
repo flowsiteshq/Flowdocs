@@ -141,6 +141,13 @@ export const teamMembers = mysqlTable("teamMembers", {
   email: varchar("email", { length: 320 }).notNull(),
   role: mysqlEnum("role", ["owner", "admin", "member"]).default("member").notNull(),
   inviteStatus: mysqlEnum("inviteStatus", ["active", "invited"]).default("invited").notNull(),
+  userId: int("userId"),
+  inviteTokenHash: varchar("inviteTokenHash", { length: 64 }),
+  inviteExpiresAt: timestamp("inviteExpiresAt"),
+  invitedAt: timestamp("invitedAt"),
+  acceptedAt: timestamp("acceptedAt"),
+  revokedAt: timestamp("revokedAt"),
+  deliveryStatus: mysqlEnum("deliveryStatus", ["pending", "sent", "failed", "manual"]).default("manual").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 

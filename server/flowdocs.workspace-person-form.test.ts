@@ -18,6 +18,6 @@ describe("Workspace person forms", () => {
     const contact = renderToStaticMarkup(createElement(WorkspacePersonForm, { ...actions, kind: "contact" }));
     expect(contact).toContain("Add a contact"); expect(contact).toContain("Full name"); expect(contact).toContain("Email address"); expect(contact).toContain("Company"); expect(contact).toContain("Save contact"); expect(contact).toContain("Cancel"); expect(contact).toContain("required");
     const team = renderToStaticMarkup(createElement(WorkspacePersonForm, { ...actions, kind: "team" }));
-    expect(team).toContain("Invite a team member"); expect(team).toContain("Create invitation"); expect(team).toContain("pending invitation record"); expect(team).toContain("No administrative role"); expect(team).not.toContain("Company or organization");
+    expect(team).toContain("Invite a team member"); expect(team).toContain("Send invitation"); expect(team).toContain("expires in 7 days"); expect(team).toContain("matching verified Google account"); expect(team).toContain('value="member" selected=""'); expect(team).toContain("team access stay with the owner"); expect(team).not.toContain("Company or organization");
   });
 });

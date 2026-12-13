@@ -1,3 +1,4 @@
+import { workspaceDraftScope } from "@/lib/workspaceSelection";
 import { latestKaiResume, kaiResumePath } from "@/lib/kaiResume";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -183,7 +184,7 @@ export function SubscriptionSuccessPage() {
   const checkoutStatus = trpc.subscriptions.session.useQuery({ sessionId }, { enabled: Boolean(sessionId && user), retry: 2, retryDelay: attempt=>Math.min(2000*(attempt+1),5000) });
   useEffect(() => { if (checkoutStatus.data?.active && sessionId) sessionStorage.setItem("flowdocs_subscription_session", sessionId); }, [checkoutStatus.data?.active, sessionId]);
   const ready = checkoutStatus.data?.active;
-  const resume=user?latestKaiResume(user.id):null;
+  const resume=user?latestKaiResume(workspaceDraftScope(user)):null;
   return <div className="success-page"><FlowMark /><section>
     {authLoading || checkoutStatus.isLoading && Boolean(user && sessionId) ? <><span className="success-mark">…</span><p className="eyebrow">VERIFYING SUBSCRIPTION</p><h1>Confirming your FlowDocs activation.</h1><p>Please wait while we verify your existing checkout. Do not purchase again.</p></> :
     ready ? <><span className="success-mark"><CheckCircle2 size={27} /></span><p className="eyebrow">SUBSCRIPTION ACTIVE</p><h1>Your workspace is ready to send.</h1><p>{checkoutStatus.data?.planId ? "FlowDocs " + FLOWDOCS_PLANS[checkoutStatus.data.planId].name : "Your FlowDocs plan"} is active for this workspace. Continue to your document and send it when ready.</p><Button className="flow-button flow-button-dark" onClick={() => setLocation(documentId ? `/send/${documentId}` : "/dashboard")}>Continue to FlowDocs <ArrowRight size={16} /></Button>{resume&&<Button className="flow-button flow-button-dark" onClick={()=>setLocation(kaiResumePath(resume.documentId))}>Continue with Kai <ArrowRight size={16}/></Button>}</> :

@@ -28,7 +28,7 @@ describe("read-only prepared document preview",()=>{
  it("uses the same compositor in the ownership-scoped preview and save paths without publishing",()=>{
   const routes=readFileSync(new URL("./routers.ts",import.meta.url),"utf8");
   const db=readFileSync(new URL("./db.ts",import.meta.url),"utf8");
-  const body=routes.slice(routes.indexOf("previewLayout: protectedProcedure"),routes.indexOf("fields: protectedProcedure"));
+  const body=routes.slice(routes.indexOf("previewLayout: workspaceProcedure"),routes.indexOf("fields: workspaceProcedure"));
   expect(body).toContain("getDocumentDetail(ctx.user.id,input.id)");
   expect(body).toContain('detail.document.status!=="draft"');
   expect(body).toContain("renderDraftLayoutPreview");

@@ -2,7 +2,7 @@ export type KaiMode = "draft" | "review" | "help";
 export type KaiMessage = {role: "user" | "assistant"; content: string};
 export type KaiResume = {mode: KaiMode; messages: KaiMessage[]; input: string; workflowId?: string; completed?: boolean; pendingVoiceDraft?: boolean; pendingVoiceRevision?: boolean; signingRequested?: boolean; signingRecipients?: import("../../../shared/kaiSigning").KaiSigner[]; signingCollect?: boolean; jurisdictionState?: import("../../../shared/jurisdictionReview").StateCode; jurisdictionSkipped?: boolean; jurisdictionPending?: {action:"generate"|"revise";prompt:string}; stateReview?: import("../../../shared/jurisdictionReview").JurisdictionResearchResult | null; stateReviewUnavailable?: boolean; updatedAt: number};
 const PREFIX = "flowdocs_kai_resume_v1:";
-export function kaiResumeKey(userId: number, documentId?: number) {
+export function kaiResumeKey(userId: number | string, documentId?: number) {
   return PREFIX + userId + ":" + (documentId ?? "workspace");
 }
 export function kaiResumePath(documentId?: number) {
@@ -18,10 +18,10 @@ function parseResume(value: string | null): KaiResume | null {
     return x;
   } catch { return null; }
 }
-export function readKaiResume(userId: number, documentId?: number, storage: Storage = sessionStorage) {
+export function readKaiResume(userId: number | string, documentId?: number, storage: Storage = sessionStorage) {
   try { return parseResume(storage.getItem(kaiResumeKey(userId, documentId))); } catch { return null; }
 }
-export function saveKaiResume(userId: number, documentId: number | undefined, state: Omit<KaiResume,"updatedAt">, storage: Storage = sessionStorage) {
+export function saveKaiResume(userId: number | string, documentId: number | undefined, state: Omit<KaiResume,"updatedAt">, storage: Storage = sessionStorage) {
   try {
     const key = kaiResumeKey(userId, documentId);
     if (!state.messages.length && !state.input.trim()) storage.removeItem(key);
@@ -29,7 +29,7 @@ export function saveKaiResume(userId: number, documentId: number | undefined, st
     return true;
   } catch { return false; }
 }
-export function latestKaiResume(userId: number, storage: Storage = sessionStorage): {documentId?: number; state: KaiResume} | null {
+export function latestKaiResume(userId: number | string, storage: Storage = sessionStorage): {documentId?: number; state: KaiResume} | null {
   try {
     let latest: {documentId?: number; state: KaiResume} | null = null;
     const prefix = PREFIX + userId + ":";
@@ -45,6 +45,6 @@ export function latestKaiResume(userId: number, storage: Storage = sessionStorag
     return latest;
   } catch { return null; }
 }
-export function clearKaiResume(userId: number, documentId?: number, storage: Storage = sessionStorage) {
+export function clearKaiResume(userId: number | string, documentId?: number, storage: Storage = sessionStorage) {
   try { storage.removeItem(kaiResumeKey(userId, documentId)); } catch {}
 }

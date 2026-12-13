@@ -3,7 +3,7 @@ import {TRPCError} from "@trpc/server";
 import {z} from "zod";
 import {waiverForms,waiverPortals} from "../drizzle/schema";
 import {getDb} from "./db";
-import {protectedProcedure,publicProcedure,router} from "./_core/trpc";
+import {workspaceProcedure as protectedProcedure,publicProcedure,router} from "./_core/trpc";
 import {validateBrandLogo} from "./brandKit";
 import {portalSlugSchema,publicPortalCards,waiverPortalSchema} from "../shared/waiverPortal";
 

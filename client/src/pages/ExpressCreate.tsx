@@ -1,3 +1,4 @@
+import { workspaceDraftScope } from "@/lib/workspaceSelection";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ArrowRight, ArrowLeft, Check, CheckCircle2, ChevronDown, Download, FileText, FileUp, Loader2, Mic, Plus, Save, Sparkles, Timer, Trash2, Wand2, X } from "lucide-react";
@@ -24,10 +25,10 @@ function downloadPdf(base64: string, title: string) {
 
 export default function ExpressCreate() {
   const { user } = useAuth();
-  return user ? <ExpressWorkspace key={user.id} userId={user.id} /> : null;
+  return user ? <ExpressWorkspace key={workspaceDraftScope(user)} userId={workspaceDraftScope(user)} /> : null;
 }
 
-function ExpressWorkspace({ userId }: { userId: number }) {
+function ExpressWorkspace({ userId }: { userId: number | string }) {
   const [, navigate] = useLocation();
   const [initial] = useState(() => { try { return readExpressSession(sessionStorage, userId); } catch { return null; } });
   const [prompt, setPrompt] = useState(initial?.prompt ?? "");

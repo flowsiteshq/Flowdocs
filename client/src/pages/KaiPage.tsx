@@ -1,3 +1,4 @@
+import { workspaceDraftScope } from "@/lib/workspaceSelection";
 import {useEffect,useRef,useState} from "react";
 import {clearKaiResume, readKaiResume, saveKaiResume, type KaiMode as Mode, type KaiMessage as Message} from "@/lib/kaiResume";
 import "@/components/kai-resume.css";
@@ -23,9 +24,9 @@ export default function KaiPage(){
  const params=new URLSearchParams(search);
  const rawId=Number(params.get("document"));
  const documentId=Number.isSafeInteger(rawId)&&rawId>0?rawId:undefined;
- return <KaiConversation key={String(user?.id)+":"+String(documentId??"workspace")+":"+search} userId={user?.id} documentId={documentId} requestedMode={params.get("mode")} voiceRequested={params.get("voice")==="1"} />;
+ return <KaiConversation key={String(user ? workspaceDraftScope(user) : undefined)+":"+String(documentId??"workspace")+":"+search} userId={user ? workspaceDraftScope(user) : undefined} documentId={documentId} requestedMode={params.get("mode")} voiceRequested={params.get("voice")==="1"} />;
 }
-function KaiConversation({userId,documentId,requestedMode,voiceRequested}:{userId?:number;documentId?:number;requestedMode:string|null;voiceRequested:boolean}){
+function KaiConversation({userId,documentId,requestedMode,voiceRequested}:{userId?:number|string;documentId?:number;requestedMode:string|null;voiceRequested:boolean}){
  const initial=()=>{
    const saved=userId?readKaiResume(userId,documentId):null;
    const fallback:Mode=requestedMode==="review"||requestedMode==="help"?requestedMode:"draft";
@@ -200,7 +201,7 @@ function KaiConversation({userId,documentId,requestedMode,voiceRequested}:{userI
           <span>{input.length.toLocaleString()} / 12,000</span>
         </div>
         <p className="fd-kai-disclaimer">{completed?"This task has already used its document credit. Revise the same deliverable without another credit, or start a new task for a different document.":"Discuss the details at no credit cost. Generate when ready; a credit is used only for a completed draft or review."}</p>
-        {chat.error&&!requestBusy&&<p role="alert" className="fd-kai-notice fd-kai-warning">{chat.error.message}</p>}
+        {chat.error&&!requestBusy&&<div role="alert" className="fd-kai-notice fd-kai-warning"><div><p>{chat.error.message}</p><Link className="fd-kai-plan-link" href="/create">Use an instant starter <ArrowRight size={15}/></Link></div></div>}
       </form>
     </section>
     <aside className="fd-kai-allowance-card"><div className="fd-kai-card-head"><Crown size={21}/><h2>AI document credits</h2></div><p className="fd-kai-plan-type">{allowance?.tier==="free"?"Free workspace":allowance?.tier==="paid"?"Paid subscription":allowance?.tier==="owner"?"Owner testing access":"Your workspace"}</p><div className="fd-kai-remaining"><strong>{available.isSuccess?remaining:"—"}</strong><span>credits remaining</span></div>{allowance&&allowance.limit>0&&<><div className="fd-kai-progress" role="progressbar" aria-label="AI document credits used" aria-valuenow={Math.min(allowance.used,allowance.limit)} aria-valuemin={0} aria-valuemax={allowance.limit}><span style={{width:Math.min(100,allowance.used/allowance.limit*100)+"%"}}/></div><p>{allowance.used} used / {allowance.limit} monthly credits</p></>}
