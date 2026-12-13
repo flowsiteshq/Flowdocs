@@ -3,6 +3,7 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
 import { requireWorkspaceRole, workspaceAccessForRequest } from "../teamAccess";
+import { runWithWorkspaceActor } from "../workspaceActor";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -32,7 +33,7 @@ export const protectedProcedure = t.procedure.use(requireUser);
 // received-by-email documents and invitation acceptance keep the real actor.
 export const workspaceProcedure = protectedProcedure.use(async ({ ctx, next }) => {
   const workspace = await workspaceAccessForRequest(ctx.user, ctx.req);
-  return next({ ctx: { ...ctx, actor: ctx.user, user: workspace.owner, workspace } });
+  return runWithWorkspaceActor(ctx.user, workspace.ownerId, () => next({ ctx: { ...ctx, actor: ctx.user, user: workspace.owner, workspace } }));
 });
 export const workspaceAdminProcedure = workspaceProcedure.use(({ ctx, next }) => {
   requireWorkspaceRole(ctx.workspace, "admin");

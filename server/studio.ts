@@ -1,3 +1,4 @@
+import { workspaceActorName } from "./workspaceActor";
 import {kaiSignersSchema} from "../shared/kaiSigning";
 import {draftSignersSchema} from "../shared/draftSigners";
 import { and, eq } from "drizzle-orm";
@@ -71,7 +72,7 @@ export const studioRouter=router({
         await tx.insert(documentFields).values(pdf.signingFields.map(f=>({...f,documentId:id})));
         await tx.update(documents).set({draftSigners:input.quickSigners.map(r=>({role:r.name.slice(0,60)})),signingMode:"parallel"}).where(eq(documents.id,id));
       }
-      await tx.insert(documentEvents).values({documentId:id,actorName:"You",eventType:"file_uploaded",detail:input.quickSigners?"Kai prepared signature and date fields for review; not sent.":"Document Studio PDF generated; signing fields need preparation."});
+      await tx.insert(documentEvents).values({documentId:id,actorName:workspaceActorName(ownerId),eventType:"file_uploaded",detail:input.quickSigners?"Kai prepared signature and date fields for review; not sent.":"Document Studio PDF generated; signing fields need preparation."});
     });
     return {id,pageCount:pdf.pageCount,url:stored.url};
   }),

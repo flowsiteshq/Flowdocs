@@ -1,3 +1,4 @@
+import { workspaceActorName } from "./workspaceActor";
 import { enqueueCompletionEmails, processCompletionEmails } from "./completionEmails";
 import { remainingTemplateMarkers } from "../shared/studioTemplateFill";
 import { findExpressPlaceholders } from "../shared/expressDocuments";
@@ -132,7 +133,7 @@ export async function createDocument(input: InsertDocument) {
   if (!db) return undefined;
   const result = await db.insert(documents).values(input);
   const documentId = Number(result[0].insertId);
-  await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "created", detail: "Document created" });
+  await db.insert(documentEvents).values({ documentId, actorName: workspaceActorName(input.ownerId), eventType: "created", detail: "Document created" });
   await createFlowdocsNotification(input.ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "created", detail: "Document created" }, documentId) });
   return createdRow<typeof documents.$inferSelect>(documents, documentId);
 }
@@ -143,7 +144,7 @@ export async function createGuidedDocument(input: InsertDocument & { intent?: st
   const db = await getDb();
   if (!db) return document;
   if (input.intent?.trim()) {
-    await db.insert(documentEvents).values({ documentId: document.id, actorName: "You", eventType: "brief_captured", detail: `Document brief captured: ${input.intent.trim()}` });
+    await db.insert(documentEvents).values({ documentId: document.id, actorName: workspaceActorName(input.ownerId), eventType: "brief_captured", detail: `Document brief captured: ${input.intent.trim()}` });
     await createFlowdocsNotification(input.ownerId, { documentId: document.id, ...notificationForDocumentEvent({ eventType: "brief_captured", detail: "Document brief captured" }, document.id) });
   }
   if (input.firstRecipient) {
@@ -182,7 +183,7 @@ export async function resendDocument(ownerId: number, documentId: number) {
   const existing = await getDocumentDetail(ownerId, documentId);
   if (!existing) return undefined;
   if (existing.document.status !== "pending") throw new Error("Only pending requests can be resent");
-  await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "resent", detail: "Signature request delivery requested for outstanding recipients" });
+  await db.insert(documentEvents).values({ documentId, actorName: workspaceActorName(ownerId), eventType: "resent", detail: "Signature request delivery requested for outstanding recipients" });
   await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "resent", detail: "Signature request delivery requested for outstanding recipients" }, documentId) });
   return getDocumentDetail(ownerId, documentId);
 }
@@ -204,7 +205,7 @@ export async function attachDocumentFile(ownerId: number, documentId: number, fi
     await tx.delete(documentSealLayouts).where(eq(documentSealLayouts.documentId,documentId));
     await tx.update(documents).set(file).where(and(eq(documents.id,documentId),eq(documents.ownerId,ownerId)));
   });
-  await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "file_uploaded", detail: "Document PDF uploaded" });
+  await db.insert(documentEvents).values({ documentId, actorName: workspaceActorName(ownerId), eventType: "file_uploaded", detail: "Document PDF uploaded" });
   await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "file_uploaded", detail: "Document PDF uploaded" }, documentId) });
   return getDocumentDetail(ownerId, documentId);
 }
@@ -249,11 +250,11 @@ export async function saveDocumentFields(ownerId: number, documentId: number, fi
         await tx.update(documents).set({fileKey:prior.baseKey,fileUrl:prior.baseUrl}).where(eq(documents.id,documentId));
         await tx.delete(documentSealLayouts).where(eq(documentSealLayouts.documentId,documentId));
       }
-      if(placements.length||prior)await tx.insert(documentEvents).values({documentId,actorName:"You",eventType:"fields_updated",detail:`${placements.length} decorative branding placement(s) saved`});
+      if(placements.length||prior)await tx.insert(documentEvents).values({documentId,actorName:workspaceActorName(ownerId),eventType:"fields_updated",detail:`${placements.length} decorative branding placement(s) saved`});
     }
     await tx.delete(documentFields).where(eq(documentFields.documentId,documentId));
     if(fields.length)await tx.insert(documentFields).values(fields.map(field=>({...field,documentId})));
-    await tx.insert(documentEvents).values({documentId,actorName:"You",eventType:"fields_updated",detail:`${fields.length} signing field(s) prepared`});
+    await tx.insert(documentEvents).values({documentId,actorName:workspaceActorName(ownerId),eventType:"fields_updated",detail:`${fields.length} signing field(s) prepared`});
     return tx.select().from(documentFields).where(eq(documentFields.documentId,documentId));
   });
   try{await createFlowdocsNotification(ownerId,{documentId,...notificationForDocumentEvent({eventType:"fields_updated",detail:`${fields.length} signing field(s) prepared`},documentId)});}catch{console.warn("Fields saved; notification projection deferred")}
@@ -275,7 +276,7 @@ export async function addRecipients(ownerId: number, documentId: number, recipie
     if (recipients.length) await tx.insert(documentRecipients).values(recipients.map(recipient => ({ ...recipient, documentId, signingToken: crypto.randomUUID().replace(/-/g, "") })));
     const savedRecipients = await tx.select().from(documentRecipients).where(eq(documentRecipients.documentId, documentId)).orderBy(asc(documentRecipients.signingOrder));
     if (savedRecipients[0]) await tx.update(documentFields).set({ recipientId: savedRecipients[0].id }).where(eq(documentFields.documentId, documentId));
-    await tx.insert(documentEvents).values({ documentId, actorName: "You", eventType: "recipients_updated", detail: `${recipients.length} recipient${recipients.length === 1 ? "" : "s"} configured` });
+    await tx.insert(documentEvents).values({ documentId, actorName: workspaceActorName(ownerId), eventType: "recipients_updated", detail: `${recipients.length} recipient${recipients.length === 1 ? "" : "s"} configured` });
     return savedRecipients;
   });
   if (!saved) return [];
@@ -358,7 +359,7 @@ export async function sendDocument(ownerId: number, documentId: number, message:
       await tx.update(documentFields).set({ recipientId: recipientByOrder.get(assignment.signingOrder)! }).where(and(eq(documentFields.id, assignment.fieldId), eq(documentFields.documentId, documentId)));
     }
     await tx.update(documents).set({ status: "pending", message, sentAt: now, signingMode }).where(eq(documents.id, documentId));
-    await tx.insert(documentEvents).values({ documentId, actorName: "You", eventType: "sent", detail: message ? `Signature request created — message: ${message}` : "Signature request created" });
+    await tx.insert(documentEvents).values({ documentId, actorName: workspaceActorName(ownerId), eventType: "sent", detail: message ? `Signature request created — message: ${message}` : "Signature request created" });
     return true;
   });
   if (!sent) return undefined;

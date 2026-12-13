@@ -18,6 +18,8 @@ Migration `0028_team_invitations.sql` adds membership, expiry, delivery and hash
 
 Evidence: `server/flowdocs.team.test.ts` contains 30 lifecycle, authorization and HTTP PDF-access tests. They cover token rotation/replay/expiry, wrong email, unverified identity, acceptance/revocation races, owner-only settings, stale tabs and per-request membership checks. `qa/team-browser.mjs` covers the rendered workflow with synthetic APIs.
 
+Shared-workspace document events now identify the authenticated person by name, email and stable account ID. Request-local AsyncLocalStorage keeps concurrent teammate actions isolated, checks the workspace owner scope, and restores nested contexts. Explicit signer and automated FlowDocs actor labels remain intact. Five new regressions cover interleaved real create routes, the void route, nested and cross-workspace scopes, failure cleanup, and calls without an authenticated request.
+
 ### Generated PDF language coverage
 
 Generated PDFs now embed local Noto fallback fonts when text needs them. The identified Chinese and Arabic failures are fixed. Arabic and Hebrew use OpenType joining, positioned combining marks, bidi run order, mirrored punctuation and paragraph alignment. Unspaced Chinese wraps within the page width. Non-Latin signer names are preserved in signed PDF values and records instead of being transliterated or replaced with question marks.
@@ -57,8 +59,9 @@ Provider references:
 
 | Check | Result |
 |---|---|
-| Full automated suite | 82 test files; 436 tests passed |
+| Full automated suite | 83 test files; 441 tests passed |
 | TypeScript | Passed |
+| Production client/server build and packaged fonts | Passed |
 | Express rendered browser harness | 13 scenarios passed |
 | Waiver/kiosk rendered browser harness | 11 scenarios passed |
 | Team rendered browser harness | 13 scenarios passed |
@@ -66,7 +69,7 @@ Provider references:
 | Desktop/mobile review | Express, waiver and Team views checked; mobile role-selector clipping fixed |
 | Whitespace validation | `git diff --check` passed |
 
-The initial integrated run exposed two stale expectations: logout previously cleared one cookie but now correctly clears the authentication and workspace cookies, and a preview source assertion referenced the old procedure name. Both expectations were updated to require the intended behavior. The subsequent complete suite passed all 436 tests.
+The initial integrated run exposed two stale expectations: logout previously cleared one cookie but now correctly clears the authentication and workspace cookies, and a preview source assertion referenced the old procedure name. Both expectations were updated to require the intended behavior. The subsequent complete suite passed all 436 tests. After the five actor-attribution regressions were added, the final complete suite passed all 441 tests across 83 files.
 
 The 37 browser scenarios run only on localhost with synthetic API responses. Their timings do not establish live model performance. A synthetic waiver submission tests completion and kiosk clearing; it applies no real signature. The harnesses do not create real users, send invitations or signature requests, publish waivers, charge cards, or alter production memberships.
 
@@ -79,7 +82,13 @@ The 37 browser scenarios run only on localhost with synthetic API responses. The
 
 ## Production verification
 
-The commit, Railway terminal deployment state, migration outcome and live browser checks are recorded here after deployment. A successful local build or queued deployment alone is not treated as a live release.
+The main completion release `9ab9161dd38f2e4cbce3e67772d6412bda1e5f0c` reached Railway **SUCCESS** on December 13, 2026 at 3:26 p.m. America/Chicago. Deployment `d887e6f5-817f-4d24-bd7b-e974fb116821` logged verified database migrations, verified private storage, and a successful `/api/health` check. Its Git tree matched the tested local tree, including every font asset.
+
+The refreshed authenticated production UI showed the workspace selector and owner role, the Team page and invitation form, and Waiver Suite's Create with Kai action opening the composer in waiver mode. No invitation or waiver was submitted.
+
+A private draft named `QA TEST — Multilingual PDF Verification` was saved through production Express using English, Chinese and Arabic text. Its 43,762-byte, one-page PDF downloaded successfully. Extracted font metadata confirmed embedded Noto Chinese and Arabic subsets. The rendered production PDF was visually inspected: Chinese glyphs and connected, right-aligned Arabic were visible and within page bounds. The draft uses fictional test text, has no recipients and was not sent or signed; no AI credit was used.
+
+The focused actor-attribution follow-up is verified separately below once its deployment finishes. A successful local build or queued deployment alone is not treated as a live release.
 
 ## Performance interpretation
 

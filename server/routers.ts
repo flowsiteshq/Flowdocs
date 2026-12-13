@@ -1,3 +1,4 @@
+import { workspaceActorName } from "./workspaceActor";
 import { teamRouter } from "./team";
 import { requestedWorkspaceOwner, requireWorkspaceRole, WORKSPACE_COOKIE } from "./teamAccess";
 import { expressRouter } from "./expressDocuments";
@@ -149,7 +150,7 @@ export const appRouter = router({
       const delivery = await deliverSignatureRequests(detail.document, detail.recipients);
       return { ...detail, delivery };
     }),
-    void: workspaceProcedure.input(documentId).mutation(({ ctx, input }) => updateDocumentStatus(ctx.user.id, input.id, "void", { actorName: "You", eventType: "voided", detail: "Document voided" })),
+    void: workspaceProcedure.input(documentId).mutation(({ ctx, input }) => updateDocumentStatus(ctx.user.id, input.id, "void", { actorName: workspaceActorName(ctx.user.id), eventType: "voided", detail: "Document voided" })),
     resend: workspaceProcedure.input(documentId).mutation(async ({ ctx, input }) => {
       await assertWorkspaceSendingAllowed(ctx.user.id);
       const detail = await resendDocument(ctx.user.id, input.id);
