@@ -88,7 +88,11 @@ The refreshed authenticated production UI showed the workspace selector and owne
 
 A private draft named `QA TEST — Multilingual PDF Verification` was saved through production Express using English, Chinese and Arabic text. Its 43,762-byte, one-page PDF downloaded successfully. Extracted font metadata confirmed embedded Noto Chinese and Arabic subsets. The rendered production PDF was visually inspected: Chinese glyphs and connected, right-aligned Arabic were visible and within page bounds. The draft uses fictional test text, has no recipients and was not sent or signed; no AI credit was used.
 
-The focused actor-attribution follow-up is verified separately below once its deployment finishes. A successful local build or queued deployment alone is not treated as a live release.
+The final actor-attribution release is **`6efbc84ece5adb98e51fc547635909aadac453a0`**, Git tree `b0f66960a3e6c94eef70c57b0b7e4041ed8e6249`, matching the fully tested local tree. Railway deployment **`76c4afc9-fa86-44d5-a88f-0f351ee0bbf0`** reached **SUCCESS** on December 13 at approximately 3:31 p.m. America/Chicago. Its predeploy step again verified database migrations and private storage; the server started normally.
+
+After refreshing production to that release, the same private QA draft was edited and saved successfully. The document's Activity section recorded its PDF generation under the authenticated person's name, email and stable account ID. The document remained a draft with no recipients. Historical events still have their original labels; they were not rewritten to invent attribution. The final in-app PDF viewer rendered the updated English, Chinese and Arabic text on one page with normal pagination and zoom controls. The live QA document is available to the authorized owner at `https://myflowdoc.com/documents/19`.
+
+All identified engineering gaps in this follow-up are closed. The provider and performance limitations described in this report remain measurement boundaries, not claims of universal coverage or live transactions that were not performed.
 
 ## Performance interpretation
 
