@@ -62,7 +62,7 @@ export function WaiverDesigner({id}:{id?:number}){
  return <main className="wv-suite"><div className="wv-heading"><div><span className="wv-kicker">DESIGN STUDIO · WAIVER MODE</span><h1>{id?"Edit waiver form":"Create a waiver form"}</h1><p>Use your business's approved waiver text. Editing a published form requires republishing a new revision.</p></div><Link href="/waivers" className="wv-button"><ArrowLeft size={16}/> Waiver Suite</Link></div><nav className="wv-tabs"><Link href="/studio">Document mode</Link><button aria-pressed="true">Waiver mode</button></nav>
  {initialized&&<div style={{marginBottom:18}}>
  <button type="button" className="wv-button wv-primary" aria-expanded={showKai} onClick={()=>setShowKai(!showKai)}><Sparkles size={16}/>{showKai?"Hide Kai":"Draft with Kai"}</button>
- <div hidden={!showKai} className="fd-studio" style={{marginTop:12}}>
+ <div hidden={!showKai} className="fd-studio" style={{marginTop:12,display:showKai?"grid":"none"}}>
  <KaiStudioComposer waiver draftId={id} disabled={busy} onApply={plan=>{
    if(plan.kind!=="document"||!plan.reply.trim()||plan.reply.length>60000){toast.error("Ask Kai for a shorter custom waiver draft.");return;}
    if(body.trim()&&!window.confirm("Replace the waiver text in this editor with Kai’s draft?"))return;
