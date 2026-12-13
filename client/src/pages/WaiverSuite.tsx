@@ -1,6 +1,7 @@
+import KaiStudioComposer from "@/components/KaiStudioComposer";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {Link,useLocation,useSearch} from "wouter";
-import {ClipboardCheck,FilePenLine,ExternalLink,Copy,Tablet,Search,ShieldCheck,CalendarClock,Plus,QrCode,ArrowLeft,Download} from "lucide-react";
+import {Sparkles,ClipboardCheck,FilePenLine,ExternalLink,Copy,Tablet,Search,ShieldCheck,CalendarClock,Plus,QrCode,ArrowLeft,Download} from "lucide-react";
 import {trpc} from "@/lib/trpc";
 import {toast} from "sonner";
 import {WaiverPortalDesigner} from "./WaiverPortal";
@@ -33,7 +34,7 @@ export default function WaiverSuite(){
  const voidRecord=trpc.waivers.void.useMutation({onSuccess:()=>{setVoidConfirm(false);utils.waivers.lookup.invalidate();utils.waivers.stats.invalidate();utils.waivers.record.invalidate();toast.success("Record marked void; original retained")},onError:e=>toast.error(e.message)});
  const pdf=trpc.waivers.pdf.useMutation({onError:e=>toast.error(e.message)});
  const selectedForm=forms.data?.find(f=>f.id===record.data?.formId);
- return <main className="wv-suite"><header className="wv-hero"><span className="wv-kicker"><ShieldCheck size={17}/> FLOWDOCS WAIVER SUITE</span><h1>Waivers, ready for check-in.</h1><p>Create reusable digital waivers, build your branded waiver portal, and verify participation records from any device.</p><Link href="/studio?mode=waiver" className="wv-button wv-primary"><Plus size={18}/> Create waiver</Link></header>
+ return <main className="wv-suite"><header className="wv-hero"><span className="wv-kicker"><ShieldCheck size={17}/> FLOWDOCS WAIVER SUITE</span><h1>Waivers, ready for check-in.</h1><p>Create reusable digital waivers, build your branded waiver portal, and verify participation records from any device.</p><div style={{display:"flex",gap:12,flexWrap:"wrap"}}><Link href="/studio?mode=waiver" className="wv-button wv-primary"><Plus size={18}/> Create waiver</Link><Link href="/studio?mode=waiver&assistant=kai" className="wv-button wv-primary"><Sparkles size={18}/> Create with Kai</Link></div></header>
  <div className="wv-stats">{[{label:"Signed records",value:stats.data?.total,icon:ClipboardCheck},{label:"Valid waivers",value:stats.data?.valid,icon:ShieldCheck},{label:"Expired waivers",value:stats.data?.expired,icon:CalendarClock}].map(({label,value,icon:Icon})=><div key={label} className="wv-card"><Icon size={20}/><strong>{value??"—"}</strong><span>{label}</span></div>)}</div>
  <nav className="wv-tabs" aria-label="Waiver suite sections"><button aria-pressed={tab==="forms"} onClick={()=>{setTab("forms");setSelected(null)}}>My waivers</button><button aria-pressed={tab==="portal"} onClick={()=>{setTab("portal");setSelected(null)}}><Tablet size={16}/> Portal Designer</button><button aria-pressed={tab==="records"} onClick={()=>setTab("records")}><Search size={16}/> Participant lookup</button></nav>
  {tab==="portal"?<WaiverPortalDesigner forms={forms.data??[]}/>:tab==="forms"?<section className="wv-panel"><div className="wv-heading"><div><h2>Your waiver forms</h2><p>Publish a form once and collect signatures using a reusable link or kiosk.</p></div><Link href="/studio?mode=waiver" className="wv-button wv-primary"><Plus size={17}/> New form</Link></div>
@@ -46,6 +47,8 @@ export default function WaiverSuite(){
  </main>
 }
 export function WaiverDesigner({id}:{id?:number}){
+ const search=useSearch();
+ const [showKai,setShowKai]=useState(()=>new URLSearchParams(search).get("assistant")==="kai");
  const [,navigate]=useLocation();
  const query=trpc.waivers.form.useQuery({id:id??0},{enabled:!!id});
  const [title,setTitle]=useState(""),[organization,setOrganization]=useState(""),[body,setBody]=useState(""),[validityDays,setValidity]=useState(365),[retentionDays,setRetention]=useState(365),[approved,setApproved]=useState(false),[useBusinessLogo,setUseBusinessLogo]=useState(false),[signerPolicy,setSignerPolicy]=useState<"either"|"self"|"guardian">("either");
@@ -57,6 +60,17 @@ export function WaiverDesigner({id}:{id?:number}){
  const busy=save.isPending||publish.isPending;
  async function persist(makePublic:boolean){try{const saved=await save.mutateAsync({id,expectedRevision:revision,title,organization,body,validityDays,retentionDays,useBusinessLogo,signerPolicy});if(makePublic)await publish.mutateAsync({id:saved.id,revision:saved.revision,active:true,reviewed:approved});utils.waivers.forms.invalidate();toast.success(makePublic?"Waiver published":"Draft saved");navigate("/waivers")}catch{}}
  return <main className="wv-suite"><div className="wv-heading"><div><span className="wv-kicker">DESIGN STUDIO · WAIVER MODE</span><h1>{id?"Edit waiver form":"Create a waiver form"}</h1><p>Use your business's approved waiver text. Editing a published form requires republishing a new revision.</p></div><Link href="/waivers" className="wv-button"><ArrowLeft size={16}/> Waiver Suite</Link></div><nav className="wv-tabs"><Link href="/studio">Document mode</Link><button aria-pressed="true">Waiver mode</button></nav>
+ {initialized&&<div style={{marginBottom:18}}>
+ <button type="button" className="wv-button wv-primary" aria-expanded={showKai} onClick={()=>setShowKai(!showKai)}><Sparkles size={16}/>{showKai?"Hide Kai":"Draft with Kai"}</button>
+ <div hidden={!showKai} className="fd-studio" style={{marginTop:12}}>
+ <KaiStudioComposer waiver draftId={id} disabled={busy} onApply={plan=>{
+   if(plan.kind!=="document"||!plan.reply.trim()||plan.reply.length>60000){toast.error("Ask Kai for a shorter custom waiver draft.");return;}
+   if(body.trim()&&!window.confirm("Replace the waiver text in this editor with Kai’s draft?"))return;
+   if(!title.trim())setTitle(plan.title.slice(0,255));
+   setBody(plan.reply);setApproved(false);setShowKai(false);
+   toast.success("Draft added. Review the text and signer settings before publishing.");
+ }}/>
+ </div></div>}
  {id&&query.isError?<p role="alert">{query.error.message}</p>:!initialized?<p>Loading waiver…</p>:<div className="wv-designer"><form className="wv-panel" onSubmit={e=>{e.preventDefault();void persist(false)}}><h2>Waiver details</h2><label>Form title<input required maxLength={255} value={title} onChange={e=>{setTitle(e.target.value);setApproved(false)}} placeholder="e.g. Participation waiver"/></label><label>Business or venue<input required maxLength={255} value={organization} onChange={e=>{setOrganization(e.target.value);setApproved(false)}} placeholder="Your organization name"/></label><label>Who can sign this waiver?<select value={signerPolicy} onChange={e=>{setSignerPolicy(e.target.value as typeof signerPolicy);setApproved(false)}}><option value="either">Adult participant or parent / guardian</option><option value="self">Adult participant only</option><option value="guardian">Parent or legal guardian only (child waiver)</option></select></label><div className="wv-filters"><label>Validity (days)<input type="number" min={1} max={3650} required value={validityDays} onChange={e=>{setValidity(Number(e.target.value));setApproved(false)}}/></label><label>Minimum retention (days)<input type="number" min={365} max={3650} required value={retentionDays} onChange={e=>{setRetention(Number(e.target.value));setApproved(false)}}/></label></div><p className="wv-muted">Original records are retained even after expiration. No automatic deletion. Retention is at least one year and never shorter than validity.</p>
  <div className="wv-brand-setting"><h3>Guest-facing branding</h3>{availableLogo?<><BusinessWaiverBrand name={organization} logo={availableLogo}/><label className="wv-check"><input type="checkbox" checked={useBusinessLogo} onChange={e=>{setUseBusinessLogo(e.target.checked);setApproved(false)}}/> Use my business logo on public signing pages, kiosks and signed receipts</label><p className="wv-muted">Publishing shares only your selected logo with guests. Signed records preserve the published branding.</p></>:<p className="wv-muted">No business logo uploaded. Your business name will appear instead.</p>}<Link href="/settings/branding" className="wv-button">Manage business logo</Link></div><label>Waiver text<textarea required minLength={10} maxLength={60000} rows={12} value={body} onChange={e=>{setBody(e.target.value);setApproved(false)}} placeholder="Paste your legally reviewed waiver text here."/></label>
  <label className="wv-file">Import Word document<input type="file" accept=".docx" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;try{const text=await importWordText(file);if(body&&!window.confirm("Replace the current waiver text with the imported text?"))return;setBody(text);setApproved(false)}catch{toast.error("Unable to import this document")}}}/></label>
