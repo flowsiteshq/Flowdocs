@@ -58,10 +58,21 @@ export function serveStatic(app: Express) {
     );
   }
 
-  app.use(express.static(distPath));
+  app.use(express.static(distPath, {
+    setHeaders(res, filePath) {
+      const normalized = filePath.replaceAll("\\", "/");
+      if (normalized.endsWith("/index.html")) {
+        res.setHeader("Cache-Control", "no-cache, max-age=0, must-revalidate");
+      } else if (normalized.includes("/assets/")) {
+        // Vite assets contain a content hash and are safe to cache permanently.
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      }
+    },
+  }));
 
   // fall through to index.html if the file doesn't exist
   app.use("*", (_req, res) => {
+    res.setHeader("Cache-Control", "no-cache, max-age=0, must-revalidate");
     res.sendFile(path.resolve(distPath, "index.html"));
   });
 }

@@ -6,7 +6,16 @@ import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import App from "./App";
 import { startLogin } from "./const";
+import { recoverFromDeploymentUpdate } from "./lib/deploymentRecovery";
 import "./index.css";
+
+// Vite emits this event when an open tab references a code chunk from a prior
+// deployment. Refresh once so the browser receives the current application
+// shell instead of leaving the customer on a technical error screen.
+window.addEventListener("vite:preloadError", event => {
+  event.preventDefault();
+  recoverFromDeploymentUpdate();
+});
 
 const queryClient = new QueryClient();
 
