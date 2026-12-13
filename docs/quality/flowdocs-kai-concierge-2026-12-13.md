@@ -86,3 +86,16 @@ The live check also exposed a semantic issue beyond the synthetic data: a multi-
 The multi-signer update regression passed in the complete 17-scenario concierge harness. Its synthetic provider intentionally leaves the canonical body unchanged for discussion responses, so it fails with the former classification and requires the free revision path. It checks both printed names in canonical/saved text, both exact recipient inputs, the same document/workflow, unchanged credit and resumed listening. Combined with the 37 existing browser scenarios, 54 rendered scenarios passed. The 53 relevant allowance/concierge server tests, TypeScript, frozen production build and whitespace checks also passed after this change.
 
 The live final-review voice controls reported `Natural voice · ElevenLabs active`. No physical microphone recording was started; the route-continuity microphone tests remain synthetic.
+
+
+## Final production result
+
+The signer-text correction deployed as commit `03adefd3e6fd9a7f3d6c32a103f77420c26ab575`, Railway deployment `4eed6111-0334-4b14-bc1e-f9b158fe9acc`, with terminal **SUCCESS** at 5:18:56 p.m. America/New_York on December 13, 2026. Git tree `0350640d66c8b510436cd92be25e38b23697cb9c` matched the tested local tree. Database migrations and private file storage passed their startup checks.
+
+After loading the deployed application again, the same private test conversation and document 20 were recovered. Repeating the two-signer instruction updated the canonical document's printed names to Alex Example and Jamie Example while preserving both company names, the four-year confidentiality term, effective date and other wording. The application automatically returned to final review for that same document with both correct recipient rows and four regenerated signature/date fields. The review checkbox remained unchecked and Send disabled. Returning to Kai showed the corrected canonical body and **13 AI credits**, unchanged from the first completed test draft.
+
+The final live revision/PDF-saving request returned HTTP 200 in **4,623 ms**. Final field preparation returned HTTP 200 in **221 ms**. No warning/error runtime events were returned for the final verification interval. The PDF's branded layout and separate two-signer signature page were visually checked in the authenticated document preview. The prepared review remained available after returning through browser history.
+
+Final test state: fictional private document `QA TEST — Kai Concierge Verification`, document 20, draft status. Two fictional example.invalid recipients, four prepared fields, no signature, no email send, no agreement accepted, no payment, and one AI credit used across the complete tested workflow.
+
+This report and the compact browser evidence are retained on the `fix/kai-concierge-2026-12-13` branch. The production code is commit `03adefd3e6fd9a7f3d6c32a103f77420c26ab575`; the final report update does not require another application deployment.
