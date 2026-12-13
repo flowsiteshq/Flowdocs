@@ -1,5 +1,6 @@
 import { kaiVoiceRouter } from "./kaiVoice";
 import { waiversRouter } from "./waivers";
+import { waiverPortalRouter } from "./waiverPortal";
 import { adminRouter, feedbackRouter } from "./admin";
 import { completionEmailStatus, queueExistingCompletion } from "./completionEmails";
 import { completionDownloadAvailable } from "../shared/completionAccess";
@@ -61,6 +62,7 @@ const recipientInput = z.object({ name: z.string().min(1), email: z.string().ema
 export const appRouter = router({
   system: systemRouter,
   waivers: waiversRouter,
+  waiverPortal: waiverPortalRouter,
   admin: adminRouter,
   feedback: feedbackRouter,
   kai: kaiRouter,

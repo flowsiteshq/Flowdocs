@@ -6,6 +6,7 @@ export const waiverFormInput=z.object({
  body:z.string().trim().min(10).max(60000),
  validityDays:z.number().int().min(1).max(3650),
  retentionDays:z.number().int().min(365).max(3650),
+ signerPolicy:z.enum(["either","self","guardian"]).optional(),
 });
 export const publicWaiverSigningInput=z.object({
  token:z.string().regex(/^[a-f0-9]{48}$/),

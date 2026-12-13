@@ -53,7 +53,7 @@ describe("waiver lifecycle and evidence",()=>{
  it("returns only public form contents, not owner identifiers or records",async()=>{
   mocked.getDb.mockResolvedValue({select:()=>({from:()=>({where:async()=>[form]})})});
   const result=await waiversRouter.createCaller(ctx(null)).publicForm({token});
-  expect(result).toEqual({title:form.title,body:form.body,organization:form.organization,revision:2,validityDays:365,businessLogo:null});
+  expect(result).toEqual({title:form.title,body:form.body,organization:form.organization,revision:2,validityDays:365,businessLogo:null,signerPolicy:"either"});
  });
  it("signs a public form and stores immutable version, signature, expiration and hash",async()=>{
   const values=vi.fn().mockResolvedValue([{insertId:9}]);
@@ -75,6 +75,15 @@ describe("waiver lifecycle and evidence",()=>{
    await expect(waiversRouter.createCaller(ctx(null)).sign(signing)).rejects.toMatchObject({code:f.active?"CONFLICT":"NOT_FOUND"});
    expect(insert).not.toHaveBeenCalled();
   }
+ });
+ it("enforces adult-only and guardian-only signer requirements on the server",async()=>{
+  const insert=vi.fn();
+  for(const [policy,attempt] of [["self",signing],["guardian",{...signing,signerType:"self",signer:signing.participant,signature:signing.participant}]] as const){
+   const tx={select:vi.fn().mockReturnValueOnce({from:()=>({where:()=>({for:async()=>[{...form,signerPolicy:policy}]})})}).mockReturnValueOnce({from:()=>({where:async()=>[]})}),insert};
+   mocked.getDb.mockResolvedValue({transaction:async(fn:any)=>fn(tx)});
+   await expect(waiversRouter.createCaller(ctx(null)).sign(attempt)).rejects.toMatchObject({code:"BAD_REQUEST"});
+  }
+  expect(insert).not.toHaveBeenCalled();
  });
  it("returns the existing receipt for a retried submission",async()=>{
   const insert=vi.fn(),tx={select:vi.fn().mockReturnValueOnce({from:()=>({where:()=>({for:async()=>[form]})})}).mockReturnValueOnce({from:()=>({where:async()=>[{id:9,formId:4}]})}),insert};

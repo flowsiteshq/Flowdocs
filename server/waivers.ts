@@ -29,7 +29,7 @@ function limitSigning(ip:string){
 export function waiverRecordDigest(row:{formId:number;revision:number;title:string;body:string;organization:string;businessLogo?:string|null;participant:string;signer:string;email:string;signerType:string;signature:string;signatureDrawing?:number[][][]|null;consent:string;signedAt:Date;expiresAt:Date;retainUntil:Date}){
  return hash(JSON.stringify([row.formId,row.revision,row.title,row.body,row.organization,row.participant,row.signer,row.email,row.signerType,row.signature,row.signatureDrawing??null,row.consent,row.signedAt.toISOString(),row.expiresAt.toISOString(),row.retainUntil.toISOString(),...(row.businessLogo?[hash(row.businessLogo)]:[])]));
 }
-const publicView=(form:typeof waiverForms.$inferSelect)=>({title:form.title,organization:form.organization,body:form.body,revision:form.revision,validityDays:form.validityDays,businessLogo:form.businessLogo??null});
+const publicView=(form:typeof waiverForms.$inferSelect)=>({title:form.title,organization:form.organization,body:form.body,revision:form.revision,validityDays:form.validityDays,businessLogo:form.businessLogo??null,signerPolicy:form.signerPolicy??"either"});
 const recordView=(row:typeof waiverRecords.$inferSelect)=>{const {receiptHash,ownerId,...data}=row;return {...data,status:waiverStatus(row)}};
 async function receiptPdf(row:typeof waiverRecords.$inferSelect){
  const body=row.body+"\n\n## Electronic signature record\nOrganization: "+row.organization+"\nParticipant: "+row.participant+"\nSigner: "+row.signer+" ("+row.signerType+")\nEmail: "+row.email+"\nSignature: "+row.signature+"\nSigned (UTC): "+row.signedAt.toISOString()+"\nValid until (UTC): "+row.expiresAt.toISOString()+"\nRetain at least until (UTC): "+row.retainUntil.toISOString()+"\n"+(row.voidedAt?"VOIDED on "+row.voidedAt.toISOString()+"\n":"")+"Record ID: "+row.id+" · Form revision: "+row.revision+"\nConsent: "+row.consent+"\nRecord SHA-256: "+row.digest;
@@ -47,7 +47,7 @@ async function receiptPdf(row:typeof waiverRecords.$inferSelect){
 export const waiversRouter=router({
  forms:protectedProcedure.query(async({ctx})=>{
   const db=await database();
-  return db.select({id:waiverForms.id,title:waiverForms.title,organization:waiverForms.organization,active:waiverForms.active,publicToken:waiverForms.publicToken,revision:waiverForms.revision,validityDays:waiverForms.validityDays,retentionDays:waiverForms.retentionDays,updatedAt:waiverForms.updatedAt}).from(waiverForms).where(eq(waiverForms.ownerId,ctx.user.id)).orderBy(desc(waiverForms.updatedAt));
+  return db.select({id:waiverForms.id,title:waiverForms.title,organization:waiverForms.organization,active:waiverForms.active,publicToken:waiverForms.publicToken,revision:waiverForms.revision,validityDays:waiverForms.validityDays,retentionDays:waiverForms.retentionDays,signerPolicy:waiverForms.signerPolicy,updatedAt:waiverForms.updatedAt}).from(waiverForms).where(eq(waiverForms.ownerId,ctx.user.id)).orderBy(desc(waiverForms.updatedAt));
  }),
  form:protectedProcedure.input(idInput).query(async({ctx,input})=>{const db=await database();const [form]=await db.select().from(waiverForms).where(formOwner(input.id,ctx.user.id));if(!form)throw missing();return form;}),
  save:protectedProcedure.input(waiverFormInput.extend({id:z.number().int().positive().optional(),expectedRevision:z.number().int().positive().optional(),useBusinessLogo:z.boolean().optional()})).mutation(async({ctx,input})=>{
@@ -60,7 +60,7 @@ export const waiversRouter=router({
    if(expectedRevision!==old.revision)throw new TRPCError({code:"CONFLICT",message:"This form changed. Open it again before saving."});
    const logo=useBusinessLogo===undefined?old.businessLogo:useBusinessLogo?(currentLogo??old.businessLogo):null;
    if(useBusinessLogo&&!logo)throw new TRPCError({code:"BAD_REQUEST",message:"Upload a business logo in Brand & Seal Studio first."});
-   const values={...fields,businessLogo:logo};
+   const values={...fields,signerPolicy:fields.signerPolicy??old.signerPolicy??"either",businessLogo:logo};
    if(Object.entries(values).every(([key,value])=>old[key as keyof typeof values]===value))return {id,revision:old.revision};
    // Changes create a new revision and require the owner to republish. Old signatures remain immutable.
    await tx.update(waiverForms).set({...values,revision:old.revision+1,active:false}).where(formOwner(id,ctx.user.id));
@@ -96,6 +96,7 @@ export const waiversRouter=router({
    if(prior&&prior.formId===form.id)return {id:prior.id,receipt:input.token+":"+input.submissionId};
    if(!form.active)throw missing();
    if(form.revision!==input.revision)throw new TRPCError({code:"CONFLICT",message:"The waiver was updated. Reload and review the latest version before signing."});
+   if(form.signerPolicy&&form.signerPolicy!=="either"&&form.signerPolicy!==input.signerType)throw new TRPCError({code:"BAD_REQUEST",message:form.signerPolicy==="guardian"?"This waiver must be signed by a parent or legal guardian.":"This waiver must be signed by the adult participant."});
    const signedAt=new Date(Math.floor(Date.now()/1000)*1000);
    const row={formId:form.id,ownerId:form.ownerId,receiptHash,revision:form.revision,title:form.title,body:form.body,organization:form.organization,businessLogo:form.businessLogo??null,participant:input.participant,signer:input.signer,email:input.email.toLowerCase(),signerType:input.signerType,signature:input.signature,signatureDrawing:input.signatureDrawing?.length?input.signatureDrawing:null,consent:WAIVER_CONSENT,signedAt,...waiverDates(signedAt,form.validityDays,form.retentionDays)};
    const [created]=await tx.insert(waiverRecords).values({...row,digest:waiverRecordDigest(row)});

@@ -1,3 +1,4 @@
+import type { WaiverPortalConfig } from "../shared/waiverPortal";
 import type { TemplateFill } from "../shared/studioTemplateFill";
 import {
   boolean,
@@ -321,6 +322,7 @@ export const waiverForms = mysqlTable("waiverForms", {
   body: mediumtext("body").notNull(),
   organization: varchar("organization",{length:255}).notNull(),
   businessLogo: mediumtext("businessLogo"),
+  signerPolicy: mysqlEnum("signerPolicy",["either","self","guardian"]).notNull().default("either"),
   validityDays: int("validityDays").notNull().default(365),
   retentionDays: int("retentionDays").notNull().default(365),
   revision: int("revision").notNull().default(1),
@@ -350,4 +352,12 @@ export const waiverRecords = mysqlTable("waiverRecords", {
   expiresAt: timestamp("expiresAt").notNull(),
   retainUntil: timestamp("retainUntil").notNull(),
   voidedAt: timestamp("voidedAt"),
+});
+
+export const waiverPortals = mysqlTable("waiverPortals", {
+  ownerId: int("ownerId").primaryKey().notNull(),
+  slug: varchar("slug",{length:48}).notNull().unique(),
+  config: json("config").$type<WaiverPortalConfig>().notNull(),
+  revision: int("revision").notNull().default(1),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
