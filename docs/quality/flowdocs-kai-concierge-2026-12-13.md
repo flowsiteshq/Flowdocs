@@ -38,7 +38,7 @@ Studio preparation rechecks draft status and the expected PDF file key inside it
 | Full automated suite | 479 tests passed across 87 files |
 | TypeScript | Passed with no diagnostics |
 | Frozen production client/server/migration build and packaged fonts | Passed |
-| Persistent concierge rendered harness | 16 scenarios passed |
+| Persistent concierge rendered harness | 17 scenarios passed |
 | Existing Express browser scenarios | 13 passed |
 | Existing waiver/kiosk browser scenarios | 11 passed |
 | Existing Team browser scenarios | 13 passed |
@@ -61,3 +61,28 @@ No material party details, recipient addresses, legal terms or signatures are fa
 Production verification uses a clearly labeled fictional private draft. No real agreement is sent or signed, and no payment, invitation or access change is part of this verification.
 
 Provider reference: https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=chat
+
+
+## Initial live deployment and verification
+
+Commit `6a3143041ed225046ec393781361310a94fe031e` deployed successfully on Railway as `987fa7ac-cf80-4faa-b741-1bbfa3c9053d` at 5:10:52 p.m. America/New_York. Its Git tree `4a12c6d6772f6d4b47d194fc61e4491782dd03b9` exactly matched the tested local tree. Migration and private-storage verification passed before startup.
+
+The authenticated production UI recovered an earlier completed plain-text Kai draft from the existing ledger without using another credit. A separate fictional task then exercised:
+
+1. `mydojo nda` returned a focused question without a credit charge.
+2. Supplied fictional terms produced private draft 20, automatically opened in populated Studio. The explicit word “today” became December 13, 2026.
+3. A three-to-four-year revision updated the actual Studio textarea and retained the same document.
+4. Two explicitly supplied fictional signers appeared on final review with their exact emails and four prepared signature/date fields. The review checkbox remained unchecked and Send disabled.
+5. Reloading the saved review retained the document and recipient information. Kai's saved history and canonical document remained available.
+6. The account's AI balance moved from 14 to 13 and remained 13 through the revision and preparation.
+
+Observed production HTTP durations (including server work) were 2,992 ms for clarification, 5,330 ms for complete drafting and PDF saving, 3,861 ms for revision, and 4,917 ms for recipient interpretation plus 429 ms for PDF/field preparation. All returned HTTP 200. These are individual live observations, not a universal latency guarantee or physical speech measurement. No warning/error runtime events were returned for the checked live-test interval.
+
+The live check also exposed a semantic issue beyond the synthetic data: a multi-signer instruction could be classified as a discussion, and the model could describe changed printed names in its answer without changing the canonical body. The follow-up routes substantive signer updates through a free same-document revision and explicitly requires confirmed printed names to be reflected in the canonical body. Its targeted regression and final deployment are recorded next.
+
+
+## Follow-up validation
+
+The multi-signer update regression passed in the complete 17-scenario concierge harness. Its synthetic provider intentionally leaves the canonical body unchanged for discussion responses, so it fails with the former classification and requires the free revision path. It checks both printed names in canonical/saved text, both exact recipient inputs, the same document/workflow, unchanged credit and resumed listening. Combined with the 37 existing browser scenarios, 54 rendered scenarios passed. The 53 relevant allowance/concierge server tests, TypeScript, frozen production build and whitespace checks also passed after this change.
+
+The live final-review voice controls reported `Natural voice · ElevenLabs active`. No physical microphone recording was started; the route-continuity microphone tests remain synthetic.

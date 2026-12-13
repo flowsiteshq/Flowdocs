@@ -6,82 +6,87 @@
       {
         "name": "Legacy notes and same workflow import when opening plain Studio",
         "status": "passed",
-        "elapsedMs": 2379
+        "elapsedMs": 2172
       },
       {
         "name": "One request opens the populated Studio and keeps Kai present",
         "status": "passed",
-        "elapsedMs": 283
+        "elapsedMs": 226
       },
       {
         "name": "Revision remains on the same document and credit",
         "status": "passed",
-        "elapsedMs": 279
+        "elapsedMs": 153
       },
       {
         "name": "A new Kai revision preserves unsaved manual edits until explicitly replaced",
         "status": "passed",
-        "elapsedMs": 390
+        "elapsedMs": 437
       },
       {
         "name": "Send stays usable while the input autosave response is in flight",
         "status": "passed",
-        "elapsedMs": 1420
+        "elapsedMs": 1381
       },
       {
         "name": "Input autosaves and reload restores the server conversation",
         "status": "passed",
-        "elapsedMs": 2402
+        "elapsedMs": 2333
       },
       {
         "name": "Failed turn retains the request and retry after reload reuses its turn ID",
         "status": "passed",
-        "elapsedMs": 1498
+        "elapsedMs": 1453
       },
       {
         "name": "Kai refreshes cached review details and fills exact recipients without sending",
         "status": "passed",
-        "elapsedMs": 1549
+        "elapsedMs": 1350
       },
       {
         "name": "Same-page preparation refreshes recipients while background updates preserve manual input",
         "status": "passed",
-        "elapsedMs": 1083
+        "elapsedMs": 771
       },
       {
         "name": "Voice stays mounted and listening across workspace navigation",
         "status": "passed",
-        "elapsedMs": 438
+        "elapsedMs": 401
+      },
+      {
+        "name": "Two signers in one spoken instruction revise the saved document and prepare exact recipients",
+        "status": "passed",
+        "elapsedMs": 283
       },
       {
         "name": "A dictated revision preserves the same workflow and resumes listening in Studio",
         "status": "passed",
-        "elapsedMs": 1274
+        "elapsedMs": 215
       },
       {
         "name": "A failed voice turn keeps its words and spoken retry reuses the same request",
         "status": "passed",
-        "elapsedMs": 1527
+        "elapsedMs": 1303
       },
       {
         "name": "Desktop and mobile concierge fit the viewport",
         "status": "passed",
-        "elapsedMs": 842
+        "elapsedMs": 341
       },
       {
         "name": "An explicit new-document voice command creates a separate workflow without restarting Kai",
         "status": "passed",
-        "elapsedMs": 1113
+        "elapsedMs": 580
       },
       {
         "name": "A delayed response cannot restore the previous workspace's conversation",
         "status": "passed",
-        "elapsedMs": 2738
+        "elapsedMs": 1311
       },
       {
         "name": "A Studio-only failed legacy job is recovered under its exact workspace scope",
         "status": "passed",
-        "elapsedMs": 4402
+        "elapsedMs": 2016
       }
     ],
     "errors": [],

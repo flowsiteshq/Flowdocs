@@ -23,6 +23,8 @@ await mkdir(output,{recursive:true});
 const pdf=await PDFDocument.create();pdf.addPage().drawText("Synthetic concierge PDF — no real agreement.");
 const pdfBytes=Buffer.from(await pdf.save());
 const now=new Date("2026-12-13T20:00:00Z"),legacyWorkflow="11111111-1111-4111-8111-111111111111";
+const combinedSignerPrompt="Use Avery Chen, avery.chen@example.invalid, and Morgan Lee, morgan.lee@example.invalid, as the signers and print their full names on the signature page.";
+const combinedSigners=[{name:"Avery Chen",email:"avery.chen@example.invalid"},{name:"Morgan Lee",email:"morgan.lee@example.invalid"}];
 let actorId=901,ownerId=901,credits=0,nextDocumentId=9701,failNextTurn=false;
 let delayNextInputSave=false,inputSaveWaiting=false,holdNextTurn=false,releaseHeldTurn,delayNextPreparedDetail=false;
 const sessions=new Map(),documents=new Map(),turnCache=new Map();
@@ -83,11 +85,17 @@ function respond(procedure,input,headers){
    s.messages.push({role:"user",content:input.prompt});s.input="";s.lastError=null;
    const already=s.creditUsed;
    let reply,kind,navigate;
-   if(/clarify|ask me|what else/i.test(input.prompt)&&!s.completed){reply="Who should receive the confidential information?";kind="clarification";s.status="collecting";}
+   if(input.prompt===combinedSignerPrompt&&input.action==="discuss"){
+    // An answer does not revise the canonical body. This fixture reproduces
+    // the lost-update consequence of misclassifying a substantive signer turn.
+    reply="I can use Avery Chen and Morgan Lee as the signers.";kind="answer";
+   }
+   else if(/clarify|ask me|what else/i.test(input.prompt)&&!s.completed){reply="Who should receive the confidential information?";kind="clarification";s.status="collecting";}
    else{
     s.title=s.title||"MyDojo NDA";
     s.body=s.body||"## Parties\nMyDojo and Example Supplier are evaluating a partnership.\n\n## Confidentiality\nKeep the supplied training manuals confidential for three years.\n\n## Acceptance\nSignatures will be requested after review.";
     if(already)s.body+="\n\n## Updated term\n"+input.prompt;
+    if(input.prompt===combinedSignerPrompt){s.signers=structuredClone(combinedSigners);s.body+="\n\n## Printed signer names\nAvery Chen\nMorgan Lee";}
     s.completed=true;s.creditUsed=true;s.status="draft";if(!already)credits++;
     kind=already?"revision":"document";reply=already?"I updated this same document. Your original credit covers the revision.":"Your MyDojo draft is saved. I’ll stay with you while we prepare it.";
     saveDocument(s);navigate=`/studio?draft=${s.documentId}`;
@@ -148,6 +156,12 @@ await context.route("**/*",async route=>{
 const page=await context.newPage();page.setDefaultTimeout(15000);
 const count=procedure=>calls.filter(c=>c.procedure===procedure).length;
 const concierge=()=>page.getByRole("complementary",{name:"Kai document concierge",exact:true});
+async function showConcierge(){
+ const launcher=page.getByRole("button",{name:"Open Kai concierge",exact:true});
+ await launcher.or(concierge()).first().waitFor();
+ if(await launcher.isVisible())try{await launcher.click({timeout:1000});}catch(error){if(!await concierge().isVisible())throw error;}
+ await concierge().waitFor();
+}
 async function until(condition,message){const deadline=performance.now()+5000;while(!condition()){assert(performance.now()<deadline,message);await new Promise(resolve=>setTimeout(resolve,20));}}
 async function check(name,task){const start=performance.now();await task();checks.push({name,status:"passed",elapsedMs:Math.round(performance.now()-start)});process.stdout.write(`PASS ${name}\n`);}
 async function submit(text){await concierge().getByRole("textbox",{name:"Message Kai",exact:true}).fill(text);await concierge().getByRole("button",{name:"Send to Kai",exact:true}).click();}
@@ -157,7 +171,7 @@ try{
   await page.goto(new URL("/studio",base).href);
   await page.evaluate(({workflow})=>sessionStorage.setItem("flowdocs_kai_resume_v1:901:workspace",JSON.stringify({mode:"draft",messages:[{role:"user",content:"MyDojo and Example Supplier are evaluating a partnership. Keep the training manuals confidential for three years."},{role:"assistant",content:"I have those details. What would you like next?"}],input:"Prepare the MyDojo NDA from those notes.",workflowId:workflow,completed:false,jurisdictionSkipped:true,updatedAt:Date.now()})),{workflow:legacyWorkflow});
   sessions.clear();await page.reload();
-  await page.getByRole("button",{name:"Open Kai concierge",exact:true}).click();
+  await showConcierge();
   await concierge().waitFor();
   await concierge().getByText("MyDojo and Example Supplier are evaluating a partnership. Keep the training manuals confidential for three years.",{exact:true}).waitFor();
   assert.equal(scopedSessions().at(-1).workflowId,legacyWorkflow);
@@ -209,7 +223,7 @@ try{
   await page.waitForTimeout(1200);
   assert.equal(scopedSessions()[0].input,"Keep these additional notes for my next instruction.");
   await page.evaluate(()=>{sessionStorage.clear();localStorage.clear();});await page.reload();
-  await page.getByRole("button",{name:"Open Kai concierge",exact:true}).click();
+  await showConcierge();
   await concierge().getByRole("textbox",{name:"Message Kai",exact:true}).waitFor();
   assert.equal(await concierge().getByRole("textbox",{name:"Message Kai",exact:true}).inputValue(),"Keep these additional notes for my next instruction.");
   assert.equal(scopedSessions().length,1);
@@ -219,7 +233,7 @@ try{
   await concierge().getByText(/Synthetic provider failure/).waitFor();
   const first=calls.filter(c=>c.procedure==="kaiConcierge.turn").at(-1).input;
   await page.reload();
-  await page.getByRole("button",{name:"Open Kai concierge",exact:true}).click();
+  await showConcierge();
   await concierge().getByText(/Synthetic provider failure/).waitFor();
   assert.equal(await concierge().getByRole("textbox",{name:"Message Kai",exact:true}).inputValue(),first.prompt);
   await concierge().getByRole("button",{name:"Send to Kai",exact:true}).click();
@@ -293,6 +307,25 @@ try{
   await concierge().getByText("Listening… speak naturally.",{exact:true}).waitFor();
   const after=await page.evaluate(()=>({starts:window.__qaVoice.starts,aborts:window.__qaVoice.aborts}));
   assert.deepEqual(after,before);
+ });
+ await check("Two signers in one spoken instruction revise the saved document and prepare exact recipients",async()=>{
+  const id=scopedSessions()[0].documentId,workflow=scopedSessions()[0].workflowId,priorTurns=count("kaiConcierge.turn"),priorStarts=await page.evaluate(()=>window.__qaVoice.starts);
+  await page.evaluate(text=>{const voice=window.__qaVoice.current;voice.onresult({resultIndex:0,results:[{isFinal:true,0:{transcript:text}}]});voice.stop();},combinedSignerPrompt);
+  await until(()=>count("kaiConcierge.turn")>priorTurns,"The combined signer instruction should reach Kai.");
+  const turn=calls.filter(c=>c.procedure==="kaiConcierge.turn").at(-1).input;
+  assert.equal(turn.prompt,combinedSignerPrompt);assert.equal(turn.voice,true);
+  assert.equal(turn.action,"revise","Substantive signer instructions must update the canonical document, not become a discussion-only answer.");
+  await page.waitForURL(new RegExp(`/send/${id}\\?kai=1`));
+  await page.getByRole("textbox",{name:"Signer 1 · Avery Chen name",exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('.recipient-form input')?.value==="Avery Chen"&&document.querySelectorAll('.recipient-form input')[2]?.value==="Morgan Lee");
+  assert.equal(await page.getByRole("textbox",{name:"Signer 1 · Avery Chen name",exact:true}).inputValue(),"Avery Chen");
+  assert.equal(await page.getByRole("textbox",{name:"Signer 2 · Morgan Lee name",exact:true}).inputValue(),"Morgan Lee");
+  assert.deepEqual(await page.getByPlaceholder("email@company.com",{exact:true}).evaluateAll(elements=>elements.map(element=>element.value)),combinedSigners.map(signer=>signer.email));
+  assert(scopedSessions()[0].body.includes("## Printed signer names\nAvery Chen\nMorgan Lee"));
+  assert.equal(documents.get(id).body,scopedSessions()[0].body);assert.deepEqual(documents.get(id).signers,combinedSigners);
+  assert.equal(scopedSessions()[0].workflowId,workflow);assert.equal(scopedSessions()[0].documentId,id);assert.equal(credits,1);assert.equal(documents.size,1);assert.equal(count("documents.send"),0);
+  await page.waitForFunction(previous=>window.__qaVoice.starts>previous,priorStarts);
+  await concierge().getByText("Listening… speak naturally.",{exact:true}).waitFor();
  });
  await check("A dictated revision preserves the same workflow and resumes listening in Studio",async()=>{
   const id=scopedSessions()[0].documentId,prior=await page.evaluate(()=>window.__qaVoice.starts);

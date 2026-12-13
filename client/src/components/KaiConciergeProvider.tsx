@@ -388,7 +388,7 @@ function ConciergeSessionProvider({ children, scope }: { children: ReactNode; sc
         lastTurn.current = null;
         navigate("/kai");
       }
-      const action = options.action ?? (signerDiscussion || current.mode === "help" || questionOnly(text) ? "discuss" : current.completed ? "revise" : "generate");
+      const action = options.action ?? (current.mode === "help" || questionOnly(text) ? "discuss" : current.completed ? "revise" : "generate");
       const state = options.jurisdictionState ?? (skipJurisdictionAnswer(text) ? undefined : explicitReviewStates(text, true).length === 1 ? explicitReviewStates(text, true)[0] : current.jurisdictionState);
       const previous = lastTurn.current;
       const sameTurn = previous && previous.id === current.id && previous.prompt === text && previous.action === action;
