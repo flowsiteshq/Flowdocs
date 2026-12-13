@@ -11,6 +11,6 @@ describe("workspace sign-out",()=>{
  it("uses session logout and a full login-page navigation",()=>{
   expect(shell).toContain('await logout();');
   expect(shell).toContain('window.location.replace("/login")');
-  expect(app).toContain('<Route path="/admin">{()=><AuthenticatedPage><AdminCenter/></AuthenticatedPage>}</Route>');
+  expect(app.replace(/\s+/g, "")).toContain('<Routepath="/admin">{()=><AuthenticatedPage><AdminCenter/></AuthenticatedPage>}</Route>');
  });
 });

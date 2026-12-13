@@ -1,3 +1,4 @@
+import { expressRouter } from "./expressDocuments";
 import { kaiVoiceRouter } from "./kaiVoice";
 import { waiversRouter } from "./waivers";
 import { waiverPortalRouter } from "./waiverPortal";
@@ -68,6 +69,7 @@ export const appRouter = router({
   kai: kaiRouter,
   kaiVoice: kaiVoiceRouter,
   studio: studioRouter,
+  express: expressRouter,
   pay: payRouter,
   reminders: remindersRouter,
   workspace: workspaceRouter,
@@ -102,7 +104,10 @@ export const appRouter = router({
       try { pageCount = (await PDFDocument.load(bytes)).getPageCount(); } catch { throw new Error("Upload an unencrypted, valid PDF file"); }
       if (!pageCount || pageCount > 250) throw new Error("PDF must have between 1 and 250 pages");
       const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
-      const stored = await storagePut(`${ctx.user.id}/documents/${input.id}/${safeName}`, bytes, input.mimeType);
+      // A replacement must never overwrite the previous source: it may have
+      // been sent while this upload was in flight. The transaction below decides
+      // whether this new, immutable object can still be attached to the draft.
+      const stored = await storagePut(`${ctx.user.id}/documents/${input.id}/upload-${crypto.randomUUID()}-${safeName}`, bytes, input.mimeType);
       return attachDocumentFile(ctx.user.id, input.id, { fileKey: stored.key, fileUrl: stored.url, pageCount });
     }),
     sealLayout: protectedProcedure.input(documentId).query(async({ctx,input})=>{

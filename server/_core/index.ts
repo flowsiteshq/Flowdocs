@@ -89,6 +89,11 @@ async function startServer() {
     startReminderScheduler();
     startCompletionEmailScheduler();
     startWelcomeEmailScheduler();
+    if (process.env.KAI_EXPRESS_SMOKE_TEST === "true") {
+      void import("../expressSmoke").then(module => module.runExpressSmokeTest()).catch(() => {
+        console.warn("KAI_EXPRESS_SMOKE " + JSON.stringify({ caseId: "startup", status: "incomplete", elapsedMs: 0, characterCount: 0, requiredFactChecks: { diagnosticStarted: false } }));
+      });
+    }
   });
 }
 

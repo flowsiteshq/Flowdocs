@@ -93,14 +93,14 @@ export function MarketingHeader() {
       <nav className="fd-home-nav-links" aria-label="Main navigation">
         <a href="/platform">Platform <ChevronDown size={13}/></a><a href="/workflow">How it works</a><a href="/solutions/industries">Industries</a><a href="/#waivers">Waivers</a><a href="/pricing">Pricing</a><a href="/security">Security</a>
       </nav>
-      <div className="fd-home-nav-actions"><button type="button" className="fd-home-signin" onClick={()=>startLogin("/dashboard")}>Sign in</button><button className="fd-cta fd-cta-primary fd-cta-nav" onClick={()=>setLocation("/start")}>Get started <ArrowRight size={15}/></button>
+      <div className="fd-home-nav-actions"><button type="button" className="fd-home-signin" onClick={()=>startLogin("/dashboard")}>Sign in</button><button className="fd-cta fd-cta-primary fd-cta-nav" onClick={()=>setLocation("/create")}>Get started <ArrowRight size={15}/></button>
         <details className="fd-mobile-menu"><summary aria-label="Open navigation"><Menu size={23}/></summary><nav aria-label="Mobile navigation"><a href="/platform">Platform</a><a href="/workflow">How it works</a><a href="/solutions/industries">Industries</a><a href="/#waivers">Waivers</a><a href="/pricing">Pricing</a><a href="/security">Security</a><a href="/resources">Resources</a><a href="/login">Sign in</a></nav></details>
       </div>
     </header>;
 }
 
 export function MarketingFooter() {
-  return <footer className="ml-footer"><div className="ml-footer-intro"><a className="ml-brand" href="/" aria-label="FlowDocs home"><img src="/flowdocs-icon.svg" alt="" width={38} height={38}/><span>FlowDocs</span></a><p>Less paperwork. More business.</p><a className="ml-button ml-button-light" href="/start">Explore FlowDocs</a></div><nav className="ml-footer-grid" aria-label="Explore FlowDocs">{marketingFooterGroups.map(group=><div className="ml-footer-group" key={group.group}><h2>{group.group}</h2>{group.links.map(link=><a key={link.path} href={link.path}>{link.label}</a>)}</div>)}</nav><div className="ml-footer-bottom"><span>© {new Date().getFullYear()} FlowDocs</span><span><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/support">Support</a></span></div></footer>;
+  return <footer className="ml-footer"><div className="ml-footer-intro"><a className="ml-brand" href="/" aria-label="FlowDocs home"><img src="/flowdocs-icon.svg" alt="" width={38} height={38}/><span>FlowDocs</span></a><p>Less paperwork. More business.</p><a className="ml-button ml-button-light" href="/create">Explore FlowDocs</a></div><nav className="ml-footer-grid" aria-label="Explore FlowDocs">{marketingFooterGroups.map(group=><div className="ml-footer-group" key={group.group}><h2>{group.group}</h2>{group.links.map(link=><a key={link.path} href={link.path}>{link.label}</a>)}</div>)}</nav><div className="ml-footer-bottom"><span>© {new Date().getFullYear()} FlowDocs</span><span><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/support">Support</a></span></div></footer>;
 }
 
 export default function LandingPage() {
@@ -109,9 +109,9 @@ export default function LandingPage() {
   const startFromPrompt = (event: FormEvent) => {
     event.preventDefault();
     const intent = prompt.trim();
-    if (!intent) { setLocation("/start"); return; }
-    sessionStorage.setItem("flowdocs_start_prompt", intent);
-    setLocation("/start?intent="+encodeURIComponent(intent));
+    if (!intent) { setLocation("/create"); return; }
+    try { sessionStorage.setItem("flowdocs_express_entry", JSON.stringify({ prompt: intent, createdAt: Date.now() })); } catch { /* The creation screen still works without browser storage. */ }
+    setLocation("/create");
   };
   return <div className="fd-home fd-home-streamlined">
     <MarketingHeader/>
@@ -121,7 +121,7 @@ export default function LandingPage() {
           <span className="fd-kicker"><span/> THE MODERN DOCUMENT WORKSPACE</span>
           <h1 id="fd-hero-title">Less paperwork.<br/>More business.</h1>
           <p>Draft with Kai AI, edit your agreements, collect signatures and stay on top of every document — in one workspace.</p>
-          <div className="fd-hero-actions"><button className="fd-cta fd-cta-primary" onClick={()=>setLocation("/start")}>Get started free <ArrowRight size={17}/></button><a className="fd-cta fd-cta-outline" href="/workflow"><span className="fd-play-icon"><Play size={12} fill="currentColor"/></span> See how it works</a></div>
+          <div className="fd-hero-actions"><button className="fd-cta fd-cta-primary" onClick={()=>setLocation("/create")}>Get started free <ArrowRight size={17}/></button><a className="fd-cta fd-cta-outline" href="/workflow"><span className="fd-play-icon"><Play size={12} fill="currentColor"/></span> See how it works</a></div>
           <div className="fd-hero-note"><LockKeyhole size={14}/> Three introductory signature requests for eligible verified Google accounts — no card required.</div>
         </div>
         <SampleSigningPreview/>
@@ -145,7 +145,7 @@ export default function LandingPage() {
       <section className="fd-home-explore" aria-labelledby="fd-home-explore-title"><div className="fd-section-intro"><span className="fd-kicker"><span/> EXPLORE FLOWDOCS</span><h2 id="fd-home-explore-title">Built for the way you work.</h2><p>Find the right tools, starting points and guidance for your business.</p></div><div className="fd-home-explore-grid">
         {[{Icon:Layers3,id:"document-studio",title:"The platform",desc:"Explore Document Studio, signatures, branding and more.",href:"/platform"},{Icon:LayoutGrid,id:"industries",title:"Industries",desc:"Discover agreement workflows for your type of business.",href:"/solutions/industries"},{Icon:FileText,id:"template-library",title:"Templates",desc:"Find ready-to-edit starting points for everyday agreements.",href:"/resources/document-templates"},{Icon:ShieldCheck,id:"security",title:"Security",desc:"Learn how FlowDocs protects your documents and signing records.",href:"/security"}].map(({Icon,id,title,desc,href})=><a className="fd-home-explore-card" id={id} key={id} href={href}><span className="fd-home-explore-icon"><Icon size={25}/></span><h3>{title}</h3><p>{desc}</p><span className="fd-home-explore-link">Explore <ArrowRight size={16}/></span></a>)}
       </div></section>
-      <section className="fd-final"><div><span className="fd-kicker"><span/> YOUR NEXT AGREEMENT STARTS HERE</span><h2>Make paperwork flow.</h2></div><button className="fd-cta fd-cta-primary" onClick={()=>setLocation("/start")}>Get started free <ArrowRight size={16}/></button></section>
+      <section className="fd-final"><div><span className="fd-kicker"><span/> YOUR NEXT AGREEMENT STARTS HERE</span><h2>Make paperwork flow.</h2></div><button className="fd-cta fd-cta-primary" onClick={()=>setLocation("/create")}>Get started free <ArrowRight size={16}/></button></section>
     </main>
     <MarketingFooter/>
   </div>;

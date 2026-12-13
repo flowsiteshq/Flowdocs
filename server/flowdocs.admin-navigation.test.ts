@@ -6,8 +6,8 @@ describe("Admin Center workspace layout",()=>{
  const shell=readFileSync(new URL("../client/src/components/FlowdocsShell.tsx",import.meta.url),"utf8");
  const admin=readFileSync(new URL("../client/src/pages/AdminCenter.tsx",import.meta.url),"utf8");
  it("uses the same authenticated workspace shell as the other pages",()=>{
-  expect(app).toContain('<Route path="/admin">{()=><AuthenticatedPage><AdminCenter/></AuthenticatedPage>}</Route>');
-  expect(app).toContain('return <FlowdocsShell>{children}</FlowdocsShell>');
+  expect(app.replace(/\s+/g, "")).toContain('<Routepath="/admin">{()=><AuthenticatedPage><AdminCenter/></AuthenticatedPage>}</Route>');
+  expect(app).toMatch(/function AuthenticatedPage[\s\S]*?<FlowdocsShell>[\s\S]*?\{children\}[\s\S]*?<\/FlowdocsShell>/);
  });
  it("keeps the admin sidebar item and data access restricted to admins",()=>{
   expect(shell).toContain('label: "Admin Center", path: "/admin"');

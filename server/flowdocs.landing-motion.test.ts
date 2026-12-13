@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 const component = readFileSync(new URL("../client/src/pages/LandingPage.tsx", import.meta.url), "utf8");
 const stylesheet = readFileSync(new URL("../client/src/pages/landing-redesign.css", import.meta.url), "utf8");
 describe("FlowDocs marketing homepage", () => {
-  it("preserves guided intake and protected sign-in, with pricing on its dedicated page", () => {
-    expect(component).toContain('setLocation("/start?intent="+encodeURIComponent(intent))');
+  it("opens Express creation without putting the user's prompt in a URL, preserving protected sign-in and pricing", () => {
+    expect(component).toContain('setLocation("/create")');
+    expect(component).toContain('sessionStorage.setItem("flowdocs_express_entry"');
+    expect(component).not.toContain('encodeURIComponent(intent)');
     expect(component).toContain('startLogin("/dashboard")');
     expect(component).not.toContain('PricingPlans');
     expect(component).not.toContain('id="pricing"');

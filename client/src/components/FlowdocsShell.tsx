@@ -91,18 +91,6 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
   ].slice(0,8);
   const plan=status.data?.active&&status.data.planId?FLOWDOCS_PLANS[status.data.planId]:null;
   const usage=status.data?.usage;
-  const utils = trpc.useUtils();
-  const createDocument = trpc.documents.create.useMutation({
-    onSuccess: document => {
-      utils.documents.list.invalidate();
-      if (document) {
-        toast.success("New document draft created.");
-        setLocation(`/prepare/${document.id}`);
-        setMenuOpen(false);
-      }
-    },
-    onError: () => toast.error("We couldn't create a new document draft."),
-  });
 
   if (loading) return <div className="app-loading"><span className="loader-dot" /> Loading your workspace</div>;
   if (!user) {
@@ -120,7 +108,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
     );
   }
 
-  const utilityLabels: Record<string, string> = { "/help": "Guides & resources", "/notifications": "Notifications", "/activity": "Activity" };
+  const utilityLabels: Record<string, string> = { "/create": "Create document", "/help": "Guides & resources", "/notifications": "Notifications", "/activity": "Activity" };
   const activePath = navItems.filter(item=>location===item.path||location.startsWith(item.path+"/")).sort((a,b)=>b.path.length-a.path.length)[0]?.path;
   const activeLabel = navItems.find(item=>item.path===activePath)?.label ?? utilityLabels[location] ?? "Workspace";
   const navigate = (path: string) => { setLocation(path); setMenuOpen(false); setSearch(""); };
@@ -138,7 +126,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
     <div className={`app-frame fd-workspace ${sidebarCollapsed?"fd-sidebar-collapsed":""} ${dark?"fd-workspace-dark":""} ${location==="/dashboard"?"fd-workspace-overview":""}`}>
       <aside id="flowdocs-workspace-nav" className={`app-sidebar ${menuOpen ? "app-sidebar-open" : ""}`}>
         <div className="sidebar-head"><div><FlowMark inverse/><div className="workspace-context"><span title={workspace.data?.organizationName||undefined}>{workspace.data?.organizationName||"ORGANIZATION WORKSPACE"}</span><button type="button" title="Edit workspace profile" aria-label={`Edit workspace profile: ${workspace.data?.workspaceName??"Default workspace"}`} onClick={()=>navigate("/settings")}><span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{workspace.data?.workspaceName??"Default workspace"}</span><Settings2 size={14} aria-hidden="true" style={{flexShrink:0}} /></button></div></div><button className="mobile-menu-close" aria-label="Close navigation" onClick={() => setMenuOpen(false)}><X size={18} /></button></div>
-        <button className="new-document-button" title="New document" aria-label={createDocument.isPending ? "Creating document" : "New document"} disabled={createDocument.isPending} onClick={() => createDocument.mutate({ title: "Untitled Flowdocs agreement" })}><Plus size={17} /><span>{createDocument.isPending ? "Creating…" : "New document"}</span></button>
+        <button className="new-document-button" title="New document" aria-label="New document" onClick={() => navigate("/create")}><Plus size={17} /><span>New document</span></button>
         <nav className="main-nav" aria-label="Main navigation">
           <span className="nav-label">WORKSPACE</span>
           {navItems.map(({ label, path, icon: Icon }) => {

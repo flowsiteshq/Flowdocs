@@ -1,5 +1,6 @@
 import { enqueueCompletionEmails, processCompletionEmails } from "./completionEmails";
 import { remainingTemplateMarkers } from "../shared/studioTemplateFill";
+import { findExpressPlaceholders } from "../shared/expressDocuments";
 import { draftAssignmentError, draftSignersSchema, resolveFieldSigner, missingSignerFields, type DraftSigner } from "../shared/draftSigners";
 import { brandKitSchema } from "../shared/brandKit";
 import { sealPlacementsSchema, type SealPlacement } from "../shared/sealPlacement";
@@ -196,6 +197,10 @@ export async function attachDocumentFile(ownerId: number, documentId: number, fi
     const [draft]=await tx.select().from(documents).where(and(eq(documents.id,documentId),eq(documents.ownerId,ownerId))).for("update");
     if(!draft||draft.status!=="draft")throw new Error("Only draft documents can be edited");
     await tx.update(payRequests).set({enabled:false,stripeAccountId:null}).where(and(eq(payRequests.documentId,documentId),eq(payRequests.ownerId,ownerId)));
+    // Coordinates, source text, and artwork belong to the old PDF. Keeping them
+    // after a replacement could send fields on the wrong page or stale content.
+    await tx.delete(documentFields).where(eq(documentFields.documentId,documentId));
+    await tx.delete(documentStudioDrafts).where(and(eq(documentStudioDrafts.documentId,documentId),eq(documentStudioDrafts.ownerId,ownerId)));
     await tx.delete(documentSealLayouts).where(eq(documentSealLayouts.documentId,documentId));
     await tx.update(documents).set(file).where(and(eq(documents.id,documentId),eq(documents.ownerId,ownerId)));
   });
@@ -258,18 +263,25 @@ export async function saveDocumentFields(ownerId: number, documentId: number, fi
 export async function addRecipients(ownerId: number, documentId: number, recipients: Array<{ name: string; email: string; signingOrder: number }>) {
   const db = await getDb();
   if (!db) return [];
-  const existing = await getDocumentDetail(ownerId, documentId);
-  if (!existing) return [];
-  if (existing.document.status !== "draft") throw new Error("Only draft documents can be edited");
   const routingError = recipientRoutingError(recipients);
   if (routingError) throw new Error(routingError);
-  await db.delete(documentRecipients).where(eq(documentRecipients.documentId, documentId));
-  if (recipients.length) await db.insert(documentRecipients).values(recipients.map(recipient => ({ ...recipient, documentId, signingToken: crypto.randomUUID().replace(/-/g, "") })));
-  const savedRecipients = await db.select().from(documentRecipients).where(eq(documentRecipients.documentId, documentId)).orderBy(asc(documentRecipients.signingOrder));
-  if (savedRecipients[0]) await db.update(documentFields).set({ recipientId: savedRecipients[0].id }).where(eq(documentFields.documentId, documentId));
-  await db.insert(documentEvents).values({ documentId, actorName: "You", eventType: "recipients_updated", detail: `${recipients.length} recipient${recipients.length === 1 ? "" : "s"} configured` });
-  await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "recipients_updated", detail: `${recipients.length} recipient${recipients.length === 1 ? "" : "s"} configured` }, documentId) });
-  return savedRecipients;
+  const saved = await db.transaction(async tx => {
+    // Share the same document lock as sending. A late recipient edit must never
+    // replace live signing tokens after a send has made the request active.
+    const [document] = await tx.select().from(documents).where(and(eq(documents.id, documentId), eq(documents.ownerId, ownerId))).for("update");
+    if (!document) return null;
+    if (document.status !== "draft") throw new Error("Only draft documents can be edited");
+    await tx.delete(documentRecipients).where(eq(documentRecipients.documentId, documentId));
+    if (recipients.length) await tx.insert(documentRecipients).values(recipients.map(recipient => ({ ...recipient, documentId, signingToken: crypto.randomUUID().replace(/-/g, "") })));
+    const savedRecipients = await tx.select().from(documentRecipients).where(eq(documentRecipients.documentId, documentId)).orderBy(asc(documentRecipients.signingOrder));
+    if (savedRecipients[0]) await tx.update(documentFields).set({ recipientId: savedRecipients[0].id }).where(eq(documentFields.documentId, documentId));
+    await tx.insert(documentEvents).values({ documentId, actorName: "You", eventType: "recipients_updated", detail: `${recipients.length} recipient${recipients.length === 1 ? "" : "s"} configured` });
+    return savedRecipients;
+  });
+  if (!saved) return [];
+  try { await createFlowdocsNotification(ownerId, { documentId, ...notificationForDocumentEvent({ eventType: "recipients_updated", detail: `${recipients.length} recipient${recipients.length === 1 ? "" : "s"} configured` }, documentId) }); }
+  catch { console.warn("Recipients saved; notification projection deferred"); }
+  return saved;
 }
 
 export async function assignDocumentFields(ownerId: number, documentId: number, assignments: Array<{ fieldId: number; signingOrder: number }>) {
@@ -315,7 +327,7 @@ export async function sendDocument(ownerId: number, documentId: number, message:
     if (document.status !== "draft") throw new Error("Only a draft document can be sent; use resend for an existing request");
     if(document.fileKey?.includes("/studio-")){
       const [studio]=await tx.select().from(documentStudioDrafts).where(and(eq(documentStudioDrafts.documentId,documentId),eq(documentStudioDrafts.ownerId,ownerId))).limit(1);
-      if(studio&&remainingTemplateMarkers(studio.body,studio.templateFill?.templateId).length)throw new Error("Complete the template information in Document Studio before sending.");
+      if(studio&&(remainingTemplateMarkers(studio.body,studio.templateFill?.templateId).length||findExpressPlaceholders(studio.body).length))throw new Error("Complete the marked document details in Document Studio before sending.");
     }
     const [payment]=await tx.select().from(payRequests).where(and(eq(payRequests.documentId,documentId),eq(payRequests.ownerId,ownerId))).for("update");
     if(payment?.enabled&&(!paymentAccountId||payment.stripeAccountId!==paymentAccountId||!recipients.some(r=>normalizePayerEmail(r.email)===payment.payerEmail)))throw new Error("Payment terms changed. Review the document before sending.");

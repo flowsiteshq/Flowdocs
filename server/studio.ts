@@ -11,6 +11,7 @@ import { protectedProcedure, router } from "./_core/trpc";
 import { getBrandKit } from "./brandKit";
 import { templateFillSchema, renderTemplateFill, remainingTemplateMarkers, missingTemplateAnswers } from "../shared/studioTemplateFill";
 import { buildStudioPdf } from "./studioPdf";
+import { findExpressPlaceholders } from "../shared/expressDocuments";
 
 export const studioInput=z.object({id:z.number().int().positive().optional(),title:z.string().trim().min(1).max(255),body:z.string().trim().min(1).max(60_000),templateFill:templateFillSchema.nullish(),prepare:z.boolean().optional(),suggestedSigners:draftSignersSchema.optional(),quickSigners:kaiSignersSchema.optional()}).refine(v=>!v.quickSigners||(!v.id&&v.prepare===true),"Quick signing creates a new draft only.").refine(v=>Buffer.byteLength(v.body,"utf8")<=60000,"Document text exceeds 60 KB.");
 export const studioRouter=router({
@@ -29,7 +30,7 @@ export const studioRouter=router({
     const db=await getDb();if(!db)throw new Error("Workspace unavailable");
     const ownerId=ctx.user.id;
     if(input.templateFill?.mode==="guided"&&renderTemplateFill(input.templateFill).trim()!==input.body)throw new TRPCError({code:"BAD_REQUEST",message:"Template answers do not match the document."});
-    if(input.prepare&&(remainingTemplateMarkers(input.body,input.templateFill?.templateId).length||(input.templateFill?.mode==="guided"&&missingTemplateAnswers(input.templateFill).length)))throw new TRPCError({code:"BAD_REQUEST",message:"Complete all template placeholders before preparing signatures."});
+    if(input.prepare&&(findExpressPlaceholders(input.body).length||remainingTemplateMarkers(input.body,input.templateFill?.templateId).length||(input.templateFill?.mode==="guided"&&missingTemplateAnswers(input.templateFill).length)))throw new TRPCError({code:"BAD_REQUEST",message:"Complete all document placeholders before preparing signatures."});
     if(input.id){
       const existing=await getDocumentDetail(ownerId,input.id);
       if(!existing||existing.document.status!=="draft")throw new TRPCError({code:"NOT_FOUND",message:"Draft not found"});

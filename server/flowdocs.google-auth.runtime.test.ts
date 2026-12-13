@@ -1,7 +1,21 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import type { AddressInfo } from "node:net";
 import { request, type Server } from "node:http";
+
+// Exercise real OAuth routing with synthetic configuration. These tests should
+// neither depend on deployment secrets nor contact the Google token endpoint.
+vi.mock("./_core/env", () => ({ ENV: {
+  cookieSecret: "synthetic-test-secret",
+  databaseUrl: "",
+  ownerOpenId: "",
+  isProduction: false,
+  forgeApiUrl: "",
+  forgeApiKey: "",
+  googleClientId: "synthetic-client.apps.googleusercontent.com",
+  googleClientSecret: "synthetic-client-secret",
+  publicUrl: "https://myflowdoc.com",
+} }));
 import { registerOAuthRoutes } from "./_core/oauth";
 
 let server: Server | undefined;
