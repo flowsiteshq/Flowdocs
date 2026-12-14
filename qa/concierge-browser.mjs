@@ -194,13 +194,15 @@ try{
   await viewport.waitFor();
   await page.getByRole("button",{name:"Open Kai concierge"}).waitFor();
   assert(!await concierge().isVisible());
-  for(let i=0;i<5 && !await viewport.evaluate(el=>el.scrollHeight>el.clientHeight+30);i++){
-   await page.getByRole("button",{name:"Zoom in",exact:true}).click();
+  for(const zoomed of [false,true]){
+   if(zoomed) await page.getByRole("button",{name:"Zoom in",exact:true}).click();
+   await viewport.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+   await viewport.hover();
+   assert(await viewport.evaluate(el=>el.scrollHeight<=el.clientHeight+1),"PDF must not have an inner vertical scroll range");
+   const top=await viewport.evaluate(el=>el.getBoundingClientRect().top);
+   await page.mouse.wheel(0,-140);
+   await page.waitForFunction(y=>document.querySelector(".fd-prepare-viewport").getBoundingClientRect().top>y+20,top);
   }
-  await viewport.evaluate(el=>{el.scrollTop=0;el.scrollIntoView({block:"center"});});
-  await viewport.hover();
-  await page.mouse.wheel(0,150);
-  await page.waitForFunction(()=>document.querySelector(".fd-prepare-viewport")?.scrollTop>0);
   await showConcierge();
   assert.equal(await concierge().getByRole("log").innerText(),conversation);
   await concierge().getByRole("button",{name:"Minimize Kai"}).click();

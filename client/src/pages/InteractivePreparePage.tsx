@@ -67,9 +67,14 @@ export function DocumentPlacementEditor({documentId,inStudio=false}:{documentId:
   const [viewportSize,setViewportSize]=useState({width:555,height:720});
   useEffect(()=>{
     const viewport=viewportRef.current;if(!viewport)return;
-    const measure=()=>setViewportSize({width:Math.max(1,viewport.clientWidth-16),height:Math.max(1,viewport.clientHeight-20)});
+    // The canvas grows with the PDF. Fit against the window to avoid a resize loop.
+    const measure=()=>{
+      const height=window.innerWidth<=520 ? window.innerHeight*0.6 : Math.min(1050,Math.max(320,window.innerHeight*0.72));
+      setViewportSize({width:Math.max(1,viewport.clientWidth-16),height:Math.max(1,height-20)});
+    };
     measure();const observer=new ResizeObserver(measure);observer.observe(viewport);
-    return()=>observer.disconnect();
+    window.addEventListener("resize",measure);
+    return()=>{observer.disconnect();window.removeEventListener("resize",measure);};
   },[documentId,detailQuery.data?.document.status]);
 
   const activeField = useRef<FieldInteraction | null>(null);
@@ -143,7 +148,12 @@ export function DocumentPlacementEditor({documentId,inStudio=false}:{documentId:
     const target=clampDocumentPage(next,pageCount);
     if(target===page)return;
     setPreviewReady(false);setPage(target);setSelectedField(null);activeField.current=null;
-    window.requestAnimationFrame(()=>viewportRef.current?.scrollTo({top:0,left:0,behavior:"smooth"}));
+    window.requestAnimationFrame(()=>{
+      const viewport=viewportRef.current;
+      if(!viewport)return;
+      viewport.scrollLeft=0;
+      if(viewport.getBoundingClientRect().top<80) viewport.scrollIntoView({block:"start"});
+    });
   };
   const uploadFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
