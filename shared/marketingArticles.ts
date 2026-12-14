@@ -1,11 +1,345 @@
 /** Original FlowDocs editorial articles. Examples are fictional and educational. */
 export type EditorialArticle = {
   slug:string; category:string; title:string; description:string; intro:string;
+  publishedAt?:string; sources?:[string,string][];
   sections:{heading:string; paragraphs:string[]; checklist?:string[]}[];
   related:[string,string][]; action:[string,string];
 };
 const section=(heading:string,paragraphs:string[],checklist?:string[])=>({heading,paragraphs,checklist});
 export const editorialArticles:EditorialArticle[]=[
+{
+  "slug": "what-is-a-conformed-signature",
+  "category": "Electronic signatures",
+  "title": "What Is a Conformed Signature? Meaning, Examples and When to Use One",
+  "description": "Understand what a conformed signature such as /s/ means, how it differs from a signature image, and what to check before using one.",
+  "intro": "You open a PDF and find /s/ Avery Morgan instead of a handwritten mark. Is it a missing signature, a typed approval or a copy of a signed record? The answer depends on the procedure that produced the document. A conformed signature is a way of representing a person's signature in text, often on an electronic filing or a copy. It is not a shortcut around obtaining that person's actual authorization.",
+  "sections": [
+    {
+      "heading": "Read the signature block in context",
+      "paragraphs": [
+        "A typical fictional example is /s/ Avery Morgan, followed by Avery Morgan, Operations Director, and the organization name. The slash notation indicates that the name is being represented as a signature rather than shown in handwritten form. You may also encounter other typed conventions. Do not infer the date of approval, the signer's identity or whether a signed original exists from that notation alone.",
+        "If the PDF is a copy, ask how the signed record was created and who maintains it. If it is a filing, check the filing authority's own instructions. A name printed underneath an empty signature line is not necessarily a conformed signature."
+      ]
+    },
+    {
+      "heading": "Compare three common signature representations",
+      "paragraphs": [
+        "A conformed signature is principally text. A scanned signature is an image of handwriting. An electronic signing workflow is the process through which someone reviews and intentionally approves a specific document using an electronic method. A typed name or drawn mark can be part of that workflow, but the mark and the approval process are distinct.",
+        "A certificate-based digital signature is a different technical mechanism that can help verify integrity and associated certificate information. Do not treat an ordinary typed name, a PNG or a decorative seal as a cryptographic signature."
+      ]
+    },
+    {
+      "heading": "Check the rules before using /s/",
+      "paragraphs": [
+        "Some electronic filing systems explicitly prescribe typed signature formats and additional procedures. For example, the U.S. District Court for the Northern District of Florida explains that its typed signature convention accompanies the filing user's account credentials. That is an example of a specific court process, not a general rule for business contracts or every court.",
+        "Before using a conformed signature, establish whether the recipient permits it, whether an original or other evidence must be retained, and who is authorized to apply it. Ask your legal or records team about the exact document rather than copying notation from another form."
+      ],
+      "checklist": [
+        "Confirm the receiving organization's current instructions.",
+        "Identify the person authorized to sign and the role they are signing in.",
+        "Retain the underlying approval or original if required.",
+        "Do not insert another person's name as a signature without authorization."
+      ]
+    },
+    {
+      "heading": "Choose a sensible workflow for everyday agreements",
+      "paragraphs": [
+        "Suppose a fictional design agency needs its customer's acceptance of a revised statement of work. Instead of typing the customer's name onto the PDF, the agency prepares the approved version, assigns a signature field to the customer and sends a recipient-specific request. The customer reviews and completes the request themselves.",
+        "If you only want a visual signature for your own documents, the FlowDocs signature generator can create a typed design. Use that design separately from the act of approving an agreement. For a document that must satisfy a formal filing procedure, use the prescribed system and confirm its requirements first."
+      ]
+    }
+  ],
+  "related": [
+    [
+      "Electronic signatures",
+      "/products/electronic-signature"
+    ],
+    [
+      "Electronic signature considerations",
+      "/resources/esignature-legality"
+    ],
+    [
+      "Free signature design tool",
+      "/tools/signature-generator"
+    ]
+  ],
+  "action": [
+    "Explore electronic signing",
+    "/products/electronic-signature"
+  ],
+  "sources": [
+    [
+      "U.S. District Court, Northern District of Florida: electronic signature FAQ",
+      "https://www.flnd.uscourts.gov/faq/what-constitutes-electronic-signature"
+    ]
+  ],
+  "publishedAt": "2026-12-14"
+},
+{
+  "slug": "contract-approval-workflow-template",
+  "category": "Document automation",
+  "title": "Contract Approval Workflow Template for Small Teams",
+  "description": "Build a repeatable contract approval workflow with owners, review gates, exception handling and a copyable tracking template.",
+  "intro": "When a contract moves between sales, operations, finance and a customer, the most expensive delay can be uncertainty about who owns the next step. A contract approval workflow makes that responsibility visible. Start with a process that fits on one page, then automate only the steps you can describe consistently.",
+  "sections": [
+    {
+      "heading": "Separate internal approval from customer signing",
+      "paragraphs": [
+        "Internal approval answers whether your organization is ready to offer the terms. Signing records a party's decision about the agreement. A finance reviewer who approves a discount is not automatically an authorized contract signer. Give each step a named owner and a clear outcome.",
+        "For a small team, the simplest sequence is request, draft, commercial review, exception review if needed, final approval, signature request and completed-record handoff. A document can return to the draft stage whenever a reviewer identifies a substantive issue."
+      ]
+    },
+    {
+      "heading": "Copy this workflow template into your tracker",
+      "paragraphs": [
+        "Request: assign an agreement ID, customer, business owner, document type and target date. Draft: identify the approved template and the person responsible for filling its variables. Review: record the reviewer, decision, date and unresolved exceptions.",
+        "Approval: record the final version reference and the person authorized to release it. Send: record the intended recipients, their roles and the required order. Complete: record the signed document reference, owner of follow-up obligations and any review or renewal date.",
+        "Keep the tracker free of unnecessary private details. Link to the approved document in an access-controlled location rather than copying full contract text into a shared spreadsheet."
+      ],
+      "checklist": [
+        "One named owner for each stage.",
+        "An explicit approve, revise or decline decision.",
+        "A clear version reference at release.",
+        "A handoff owner for obligations after signing."
+      ]
+    },
+    {
+      "heading": "Set exception rules before a busy sales week",
+      "paragraphs": [
+        "Imagine a fictional agency normally quotes a fixed project scope and a standard payment schedule. Its sales lead can use the approved template, but changes to payment milestones go to finance, and changes to liability wording go to the designated legal reviewer. A deal with neither exception proceeds through the ordinary route.",
+        "Define your own thresholds with the people who actually have approval authority. Do not let an automated template silently waive a required review. If the customer changes the document after approval, return it to the affected reviewer and release a new final version before requesting signatures."
+      ]
+    },
+    {
+      "heading": "Use automation where it removes repetitive work",
+      "paragraphs": [
+        "Start by standardizing intake questions and reusable templates, then prepare PDF fields and recipient assignments. Keep unusual contracts in a manual review queue. FlowDocs provides agreement preparation and signing workflows; use your own approved tracker or review system for internal gates that are not available in your workspace.",
+        "Measure the process for a month using time from request to approval, number of rework loops and requests waiting for a named owner. Do not measure speed alone: a fast process that sends the wrong version creates more work later."
+      ]
+    }
+  ],
+  "related": [
+    [
+      "Contract lifecycle workflows",
+      "/products/contract-lifecycle"
+    ],
+    [
+      "Agreement workspace",
+      "/solutions/agreement-core"
+    ],
+    [
+      "Document templates",
+      "/resources/document-templates"
+    ]
+  ],
+  "action": [
+    "Explore contract workflows",
+    "/products/contract-lifecycle"
+  ],
+  "publishedAt": "2026-12-14"
+},
+{
+  "slug": "how-to-verify-signer-identity-before-esignature",
+  "category": "Security",
+  "title": "How to Verify a Signer's Identity Before Sending an Electronic Signature Request",
+  "description": "Distinguish identity proofing, account access and signing authority, then choose verification steps appropriate to the risk of an agreement.",
+  "intro": "A signature request can reach the correct email address and still be opened by someone who is not authorized to accept the agreement. Before sending an important document, decide what you actually need to establish: the identity of the person, their control of a communication channel, their authority to act, or all three.",
+  "sections": [
+    {
+      "heading": "Understand the three different questions",
+      "paragraphs": [
+        "Identity proofing aims to establish who a person is. Authentication checks whether someone can demonstrate control of an account or authenticator. Signing authority concerns whether that person is permitted to approve the specific transaction on behalf of themselves or an organization. These checks solve related but different problems.",
+        "NIST's Digital Identity Guidelines provide a technical framework for identity proofing and authentication. They are a helpful vocabulary for planning, not evidence that any particular commercial signing product has met a NIST assurance level."
+      ]
+    },
+    {
+      "heading": "Match the checks to the agreement's risk",
+      "paragraphs": [
+        "For a routine acknowledgment involving an established customer, verify contact details through the existing customer relationship and send to the agreed private address. For an unfamiliar counterparty or a material financial obligation, consult the organization's risk policy to determine whether independent identity proofing, stronger authentication or a specialist service is necessary.",
+        "If someone requests an unexpected change to the signer, company account or payment instructions, contact a trusted representative using independently obtained contact information. Do not use the new contact details supplied in the suspicious message as your only verification channel."
+      ]
+    },
+    {
+      "heading": "Confirm authority as a separate step",
+      "paragraphs": [
+        "Consider a fictional supplier whose account manager asks a purchasing assistant to sign a two-year service contract. Even if the assistant is correctly identified, the purchasing organization may require a manager or another officer to accept that commitment. Ask for the authorized signatory and record the verification outcome through your approved process.",
+        "Before releasing the request, check the recipient name, role, address, agreement version and appropriate approval route. Do not ask a colleague to forward their personal signing link to the person who is actually meant to sign."
+      ],
+      "checklist": [
+        "Verify contact details through a trusted channel.",
+        "Establish whether the signer has authority for this agreement.",
+        "Use verification methods approved for the transaction's risk.",
+        "Stop and escalate if the signer or instructions unexpectedly change."
+      ]
+    },
+    {
+      "heading": "Collect evidence without creating unnecessary privacy risk",
+      "paragraphs": [
+        "Record what was checked, when and by whom in the appropriate business system. Do not collect identity document images just because the form has an upload field. The FTC's business guidance recommends limiting sensitive personal information to legitimate needs and protecting retained data.",
+        "FlowDocs supports recipient-specific signing requests and document review. Evaluate its current signer-access features against your requirements; a link delivered to an inbox alone is not proof of government-issued identity or authority. For regulated or high-risk transactions, use the process your legal and security teams approve."
+      ]
+    }
+  ],
+  "related": [
+    [
+      "Signer access and verification",
+      "/products/signer-verification"
+    ],
+    [
+      "FlowDocs trust center",
+      "/trust"
+    ],
+    [
+      "Safety center",
+      "/safety"
+    ]
+  ],
+  "action": [
+    "Review signer access options",
+    "/products/signer-verification"
+  ],
+  "sources": [
+    [
+      "NIST SP 800-63A-4: Identity Proofing and Enrollment",
+      "https://csrc.nist.gov/pubs/sp/800/63/a/4/final"
+    ],
+    [
+      "Federal Trade Commission: Protecting Personal Information",
+      "https://www.ftc.gov/business-guidance/resources/protecting-personal-information-guide-business"
+    ]
+  ],
+  "publishedAt": "2026-12-14"
+},
+{
+  "slug": "prepare-pdf-for-multiple-signers",
+  "category": "PDF preparation",
+  "title": "How to Prepare a PDF for Multiple Signers Without Mixing Up Their Fields",
+  "description": "Map recipients to PDF signature, initial and date fields, choose a signing order, and test the final layout before sending.",
+  "intro": "A PDF with three signature lines is not necessarily ready for three recipients. The sender must decide which person completes each field, whether their actions depend on one another, and what happens if a field or recipient is wrong. A short field map makes this preparation much easier to repeat.",
+  "sections": [
+    {
+      "heading": "Make a field map before opening the editor",
+      "paragraphs": [
+        "Read the approved PDF and record each field by page, purpose, recipient and whether it is required. For a fictional three-page supplier agreement, page one may contain the customer reference, page two an acknowledgment for the buyer, and page three separate signature and date blocks for the buyer and supplier.",
+        "Use specific labels such as Buyer signature and Supplier signature, rather than two unlabeled boxes called Signature. If both parties must initial page two, give each a separate field. Assign business details to the party responsible for providing them rather than assuming any signer can fill them in."
+      ]
+    },
+    {
+      "heading": "Choose sequential or independent signing",
+      "paragraphs": [
+        "Use sequential signing when the next person's approval depends on the previous person's action or when your business process requires that order. Independent signing is suitable only when the parties can review and approve the same final text without waiting for someone else.",
+        "For the supplier example, if the supplier must countersign after the buyer, assign that order when the available signing workflow supports it. If no order is needed, do not create extra waiting just because there are multiple recipients. Confirm the plan's recipient limits before preparing a large request."
+      ]
+    },
+    {
+      "heading": "Place fields on the final PDF",
+      "paragraphs": [
+        "Open the approved source in FlowDocs preparation, identify each recipient, and position fields beside the relevant text. Check each page at ordinary zoom, especially pages with different sizes or landscape orientation. Leave enough room for longer names, dates and handwriting without covering existing words.",
+        "Review rotated or scanned pages carefully. If the original is difficult to read, fix the source before adding fields. Avoid replacing the source file after placing fields unless you can recheck every field against the new page geometry."
+      ],
+      "checklist": [
+        "Check the page count and orientation.",
+        "Confirm every required field has exactly the intended recipient.",
+        "Verify each field fits within its signing block.",
+        "Test a fictional copy on a phone-sized screen before using a real agreement."
+      ]
+    },
+    {
+      "heading": "Handle corrections and retain a complete record",
+      "paragraphs": [
+        "If you discover the wrong recipient or substantive text after sending, stop the affected request using the supported process and consult your organization's correction policy. Do not instruct someone to sign in another person's place or to edit a completed PDF to conceal a mistake.",
+        "After completion, review the signed PDF against the approved source. Confirm that the expected signature and date blocks are present and the document is associated with the right transaction. Keep the completed record distinct from reusable templates, then note any required follow-up in your own tracking system."
+      ]
+    }
+  ],
+  "related": [
+    [
+      "PDF agreement preparation",
+      "/products/agreement-preparation"
+    ],
+    [
+      "Document Studio",
+      "/products/document-studio"
+    ],
+    [
+      "Sample agreement",
+      "/resources/sample-agreement"
+    ]
+  ],
+  "action": [
+    "Practice preparing a sample agreement",
+    "/resources/sample-agreement"
+  ],
+  "publishedAt": "2026-12-14"
+},
+{
+  "slug": "trampoline-park-waiver-check-in-workflow",
+  "category": "Activity venues",
+  "title": "Trampoline Park Waiver Check-In: A Practical Workflow for Families and Groups",
+  "description": "Plan a waiver check-in process for families, birthday parties and returning jumpers, including guardian review, record lookup and exception handling.",
+  "intro": "A Saturday birthday party can bring a dozen participants to the front desk at once. A waiver process that works for one adult may become confusing when guardians, siblings and returning guests arrive together. The aim is to identify the right participant, use the approved waiver and verify completion before admission, without displaying another family's private information.",
+  "sections": [
+    {
+      "heading": "Design the registration around participants, not just bookings",
+      "paragraphs": [
+        "Start by identifying the participant and the person authorized to complete the paperwork. A booking name is not necessarily the name of every jumper. A parent registering two children may need separate participant records even when the visit has one booking reference.",
+        "Have the venue's legal adviser approve the adult and minor waiver language, guardian requirements and participation policy. Do not assume that a birthday party organizer is authorized to sign for every child. A digital waiver does not replace supervision, equipment checks, safety instructions or other venue obligations."
+      ]
+    },
+    {
+      "heading": "Offer advance registration and an on-site option",
+      "paragraphs": [
+        "Include a clearly labeled waiver link in the venue's booking instructions, if your chosen system supports public registration. Explain who needs to complete the paperwork and what a returning guest should bring to help staff locate their record. Keep a staffed tablet or another accessible alternative for guests who cannot complete it beforehand.",
+        "Before opening, test the tablet with fictional participants. Verify that the next guest cannot see the previous guest's answers, that the waiver is legible without excessive zooming, and that a failed submission does not appear as completed. FlowDocs describes waiver and kiosk workflows on its trampoline park industry page; confirm the features in your workspace before relying on them."
+      ],
+      "checklist": [
+        "Provide the approved waiver and clear instructions.",
+        "Confirm the participant and guardian relationship as required.",
+        "Check completion for every participant before admission.",
+        "Reset the shared device between guests."
+      ]
+    },
+    {
+      "heading": "Build an exception process for returning families",
+      "paragraphs": [
+        "Imagine a fictional family returns with two siblings and a visiting cousin. Staff locate the family's records using approved identifiers, check the waiver version and validity for each sibling, and handle the cousin separately. A matching last name alone is not enough to establish identity or authorization.",
+        "Define what staff should do if a record cannot be found, the waiver version has changed, the guardian is not present or the validity period has ended. Keep those cases out of the ordinary ready-to-enter queue until an authorized staff member resolves them. Never guess whether an existing record covers a new participant."
+      ]
+    },
+    {
+      "heading": "Set review, retention and privacy policies deliberately",
+      "paragraphs": [
+        "A venue may choose a renewal interval, but the time a waiver remains acceptable for admission and the time a signed record must be retained are separate questions. Ask your insurer and qualified legal adviser to establish appropriate rules for your location and activity. Do not delete historical records automatically just because a new waiver is needed.",
+        "Limit access to staff with a legitimate need, avoid displaying sensitive answers in the lobby and collect only what your approved process requires. Track missing records and unresolved exceptions, not merely the number of signed waivers. A successful front-desk workflow is one where staff know which participant is ready and which case needs attention."
+      ]
+    }
+  ],
+  "related": [
+    [
+      "Trampoline park waiver workflows",
+      "/solutions/industries/trampoline-parks"
+    ],
+    [
+      "Web forms and intake",
+      "/products/web-forms"
+    ],
+    [
+      "Fitness and wellness workflows",
+      "/solutions/industries/fitness-wellness"
+    ]
+  ],
+  "action": [
+    "Explore trampoline park waiver workflows",
+    "/solutions/industries/trampoline-parks"
+  ],
+  "sources": [
+    [
+      "Federal Trade Commission: Protecting Personal Information",
+      "https://www.ftc.gov/business-guidance/resources/protecting-personal-information-guide-business"
+    ]
+  ],
+  "publishedAt": "2026-12-14"
+},
 {slug:"how-to-sign-a-pdf-online",category:"Electronic signatures",title:"How to Sign a PDF Online: A Step-by-Step Guide",description:"Learn how to review a PDF, add your electronic signature, complete assigned fields and keep the signed document organized.",intro:"A good digital signing experience begins long before the signature appears on the page. Whether you are signing a client agreement or preparing a PDF for someone else, the objective is the same: everyone should know what document they are approving and be able to retrieve the completed version afterward.",
 sections:[
  section("1. Start with the right PDF",["Check the document title, the parties, dates and the page count. Read every page before signing, including appendices and terms referenced near the signature block. If a draft is missing information, ask the sender for a corrected copy rather than filling gaps with assumptions.","If you are preparing the file in FlowDocs, create a draft and upload the final source PDF. Open it in the preparation editor, then position the fields beside their intended labels."]),
@@ -101,4 +435,5 @@ sections:[
 ];
 export const articlePath=(slug:string)=>"/blog/"+slug;
 export const ARTICLE_PUBLISHED="2026-12-10";
+export const articlePublishedDate=(a:EditorialArticle)=>a.publishedAt??ARTICLE_PUBLISHED;
 export const articleReadingMinutes=(a:EditorialArticle)=>Math.max(2,Math.ceil([a.intro,...a.sections.flatMap(s=>[s.heading,...s.paragraphs,...(s.checklist||[])])].join(" ").split(/\s+/).length/210));

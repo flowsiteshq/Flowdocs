@@ -2,14 +2,17 @@ import { afterEach,describe,expect,it } from "vitest";
 import express from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { articlePath,articleReadingMinutes,editorialArticles,ARTICLE_PUBLISHED } from "../shared/marketingArticles";
+import { articlePath,articleReadingMinutes,editorialArticles,ARTICLE_PUBLISHED,articlePublishedDate } from "../shared/marketingArticles";
 import { marketingPages,allMarketingPages,publicMarketingPaths } from "../shared/marketingLibrary";
 import { registerMarketingLibrary,renderMarketingPage,marketingSitemap } from "./marketingLibrary";
 let server:Server|undefined;
 afterEach(async()=>{if(server){await new Promise<void>(resolve=>server!.close(()=>resolve()));server=undefined}});
 describe("FlowDocs editorial library",()=>{
  it("has distinct long-form articles with real public related destinations",()=>{
-  expect(editorialArticles).toHaveLength(13);
+  expect(editorialArticles.length).toBeGreaterThanOrEqual(18);
+  expect(editorialArticles.filter(a=>articlePublishedDate(a)===ARTICLE_PUBLISHED)).toHaveLength(13);
+  expect(new Set(editorialArticles.map(a=>a.title)).size).toBe(editorialArticles.length);
+  expect(new Set(editorialArticles.map(a=>a.description)).size).toBe(editorialArticles.length);
   expect(new Set(editorialArticles.map(a=>a.slug)).size).toBe(editorialArticles.length);
   for(const a of editorialArticles){
    expect(a.sections.length).toBeGreaterThanOrEqual(4);
@@ -25,7 +28,7 @@ describe("FlowDocs editorial library",()=>{
   for(const a of editorialArticles){
    const path=articlePath(a.slug);
    expect(hub).toContain('href="'+path+'"');
-   expect(marketingSitemap()).toContain('<loc>https://myflowdoc.com'+path+'</loc><lastmod>'+ARTICLE_PUBLISHED+'</lastmod>');
+   expect(marketingSitemap()).toContain('<loc>https://myflowdoc.com'+path+'</loc><lastmod>'+articlePublishedDate(a)+'</lastmod>');
    const page=allMarketingPages.find(p=>p.path===a.related[0][1]);
    expect(page).toBeTruthy();
    expect(renderMarketingPage(page!)).toContain('href="'+path+'"');
@@ -44,7 +47,13 @@ describe("FlowDocs editorial library",()=>{
    expect(html).toContain('id="section-4"');
    expect(html).toContain('href="/blog"');
    const data=html.match(/<script type="application\/ld\+json">(.*?)<\/script>/);
-   expect(JSON.parse(data![1])["@type"]).toBe("BlogPosting");
+   const schema=JSON.parse(data![1]);
+   expect(schema["@type"]).toBe("BlogPosting");
+   expect(schema.datePublished).toBe(articlePublishedDate(article));
+   expect(schema.dateModified).toBe(articlePublishedDate(article));
+   expect(html).toContain('<time datetime="'+articlePublishedDate(article)+'">');
+   expect(html).toContain('<meta name="viewport" content="width=device-width,initial-scale=1">');
+   for(const [,url] of article.sources??[])expect(html).toContain('href="'+url+'"');
   }
   expect((await fetch(base+"/blog/unknown-article")).status).toBe(404);
  });
