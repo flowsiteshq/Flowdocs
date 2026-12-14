@@ -187,6 +187,27 @@ try{
   await page.getByRole("textbox",{name:"Document text",exact:true}).waitFor();
   assert((await page.getByRole("textbox",{name:"Document text",exact:true}).inputValue()).includes("MyDojo and Example Supplier"));
  });
+ await check("Field placement starts with Kai closed and preserves the conversation",async()=>{
+  const conversation=await concierge().getByRole("log").innerText();
+  await page.getByRole("button",{name:"Continue to design"}).first().click();
+  const viewport=page.locator(".fd-prepare-viewport");
+  await viewport.waitFor();
+  await page.getByRole("button",{name:"Open Kai concierge"}).waitFor();
+  assert(!await concierge().isVisible());
+  for(let i=0;i<5 && !await viewport.evaluate(el=>el.scrollHeight>el.clientHeight+30);i++){
+   await page.getByRole("button",{name:"Zoom in",exact:true}).click();
+  }
+  await viewport.evaluate(el=>{el.scrollTop=0;el.scrollIntoView({block:"center"});});
+  await viewport.hover();
+  await page.mouse.wheel(0,150);
+  await page.waitForFunction(()=>document.querySelector(".fd-prepare-viewport")?.scrollTop>0);
+  await showConcierge();
+  assert.equal(await concierge().getByRole("log").innerText(),conversation);
+  await concierge().getByRole("button",{name:"Minimize Kai"}).click();
+  await page.getByRole("button",{name:"Back to writing"}).click();
+  await page.getByRole("textbox",{name:"Document text",exact:true}).waitFor();
+  await showConcierge();
+ });
  await check("Revision remains on the same document and credit",async()=>{
   const id=scopedSessions()[0].documentId;
   await submit("Change confidentiality duration to four years.");

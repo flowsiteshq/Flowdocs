@@ -1,7 +1,7 @@
 import { workspaceDraftScope } from "@/lib/workspaceSelection";
 import { useKaiConcierge } from "@/components/KaiConciergeProvider";
 import { WaiverDesigner } from "./WaiverSuite";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { ArrowRight, ArrowLeft, BookOpen, FilePenLine, FileText, Heading2, List, Save, Upload, Sparkles, Eye, Download, X, Check, Search, ChevronRight } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -37,6 +37,11 @@ export default function DocumentStudio(){
   const params=new URLSearchParams(search),id=Number(params.get("draft"));
   const workflow=params.get("kai")??"";
   const waiver=params.get("mode")==="waiver";
+  const placementId=!waiver&&params.get("design")==="1"&&Number.isSafeInteger(id)&&id>0?id:null;
+  // Only minimize on entry. Reopening Kai must survive chat and editor updates.
+  useLayoutEffect(()=>{
+    if(placementId!==null) concierge.minimize();
+  },[placementId]);
   useEffect(()=>{
     if(waiver||concierge.loading||concierge.busy||!concierge.session||params.has("template")||params.get("new")==="1")return;
     const session=concierge.session;
@@ -54,7 +59,7 @@ export default function DocumentStudio(){
     }
   },[search,id,workflow,waiver,concierge.loading,concierge.busy,concierge.session?.id,concierge.session?.documentId,concierge.session?.body]);
   if(params.get("mode")==="waiver"){const waiverId=Number(params.get("id"));return <WaiverDesigner key={search} id={Number.isSafeInteger(waiverId)&&waiverId>0?waiverId:undefined}/>;}
-  if(params.get("design")==="1"&&Number.isSafeInteger(id)&&id>0)return <div className="fd-studio fd-studio-focused"><StudioHeading title="Place signing fields" description="Arrange signer fields, logos and seals on your document." active={3}/><DocumentPlacementEditor key={id} documentId={id} inStudio/></div>;
+  if(placementId!==null)return <div className="fd-studio fd-studio-focused"><StudioHeading title="Place signing fields" description="Arrange signer fields, logos and seals on your document." active={3}/><DocumentPlacementEditor key={id} documentId={id} inStudio/></div>;
   return <Editor key={search} search={search}/>;
 }
 function Editor({search}:{search:string}){

@@ -163,7 +163,7 @@ function ConciergeSessionProvider({ children, scope }: { children: ReactNode; sc
   const interactivePending = useRef(0);
   const latestSubmit = useRef<() => Promise<void>>(async () => {});
   const lastTurn = useRef<PendingTurn | null>(null);
-  const messageEnd = useRef<HTMLDivElement>(null);
+  const chatScroll = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const allowance = trpc.kai.available.useQuery(undefined, { retry: false });
   const remaining = allowance.data ? Math.max(0, allowance.data.limit - allowance.data.used) : null;
@@ -273,7 +273,8 @@ function ConciergeSessionProvider({ children, scope }: { children: ReactNode; sc
   };
   useEffect(() => { if (!booted.current) void resume(); }, []);
   useEffect(() => { if (location === "/kai") setOpened(true); }, [location]);
-  useEffect(() => { if (opened) messageEnd.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [session?.messages.length, busy, opened]);
+  useEffect(() => { const chat = chatScroll.current;
+    if (opened && chat) chat.scrollTo({ top: chat.scrollHeight, behavior: "smooth" }); }, [session?.messages.length, busy, opened]);
 
   const save = (patch: SaveInput) => enqueue(async requestEpoch => {
     const current = sessionRef.current;
@@ -417,7 +418,7 @@ function ConciergeSessionProvider({ children, scope }: { children: ReactNode; sc
   const open = (options?: { voice?: boolean }) => {
     setOpened(true);
     if (options?.voice) { setVoiceMounted(true); setVoiceOpen(true); }
-    else window.setTimeout(() => composer.current?.focus(), 0);
+    else window.setTimeout(() => composer.current?.focus({ preventScroll: true }), 0);
   };
   const startNew = async (mode: ConciergeMode = "draft") => {
     setPauseSignal(value => value + 1);
@@ -439,14 +440,13 @@ function ConciergeSessionProvider({ children, scope }: { children: ReactNode; sc
       <aside className={"fd-concierge-panel " + (opened ? "is-open" : "is-minimized")} aria-label="Kai document concierge" aria-hidden={!opened}>
         <header className="fd-concierge-head"><div className="fd-concierge-avatar"><Sparkles size={23}/><span /></div><div><span className="fd-concierge-eyebrow">YOUR DOCUMENT CONCIERGE</span><h2>Kai <small>Stays with you.</small></h2></div><button type="button" aria-label="Minimize Kai" title="Minimize Kai; an active voice conversation continues" onClick={() => setOpened(false)}><Minus size={20}/></button></header>
         <div className="fd-concierge-context"><div><FileCheck2 size={16}/><strong>{session?.title || (session?.mode === "review" ? "Contract review" : session?.mode === "help" ? "Ask Kai" : "Your next document")}</strong></div><span>{session?.creditUsed ? "Credit already covered" : "One document · one credit"}</span></div>
-        <div className="fd-concierge-scroll">
+        <div ref={chatScroll} className="fd-concierge-scroll">
           <div className="fd-concierge-voice-toggle"><button type="button" aria-expanded={voiceOpen} onClick={() => { setVoiceMounted(true); setVoiceOpen(value => !value); }}><AudioLines size={18}/>{voiceActive ? "Conversation active" : "Talk to Kai"}<ChevronDown size={16}/></button>{voiceActive && <button type="button" aria-label="End Kai voice conversation" onClick={() => setPauseSignal(value => value + 1)}><X size={17}/></button>}</div>
           {voiceMounted && <div className={voiceOpen ? "" : "fd-concierge-voice-hidden"}><KaiVoicePanel disabled={loading || busy || allowance.data?.configured === false} onTranscript={receiveVoice} reply={voiceReply} replyId={voiceReplyId} continueAfterReply={voiceContinue} speakResponses={spoken} onSpeakResponses={setSpoken} onSessionChange={setVoiceActive} pauseSignal={pauseSignal}/></div>}
           {!session?.messages.length && !loading && <div className="fd-concierge-welcome"><MessageCircle size={25}/><h3>Tell me what’s happening.</h3><p>I’ll keep the details, ask what’s missing, create your document, and prepare its signature fields.</p><small>You can keep speaking as I move between pages.</small></div>}
           <div className="fd-concierge-messages" role="log" aria-label="Conversation with Kai" aria-live="polite">
             {(session?.messages ?? []).map((message, index) => <article key={index} className={message.role === "user" ? "fd-concierge-message is-user" : "fd-concierge-message"}><strong>{message.role === "user" ? "You" : "Kai"}</strong>{message.content.length > 1800 ? <details><summary>{message.role === "assistant" ? "Document draft and details" : "Your full notes"}</summary><p>{message.content}</p></details> : <p>{message.content}</p>}</article>)}
             {busy && <article className="fd-concierge-message fd-concierge-thinking"><Loader2 size={16}/><span>Keeping your document moving…</span></article>}
-            <div ref={messageEnd}/>
           </div>
           {session?.completed && <div className="fd-concierge-next"><button disabled={busy} onClick={() => void navigateToStudio()}><FileCheck2 size={16}/> Open saved document</button>{session.mode === "draft" && <button disabled={busy} onClick={() => void submit("Prepare this document for signatures.", { signingRequested: true })}>Prepare signatures</button>}</div>}
         </div>
