@@ -1,0 +1,24 @@
+name: Temporary editorial validation
+on:
+  push:
+    branches:
+      - editorial/validate-2026-12-14
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 487ef41809d0d531b03bf4ced87fb02dd266ed73
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+      - run: pnpm build
