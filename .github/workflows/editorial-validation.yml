@@ -1,4 +1,4 @@
-name: Temporary editorial validation
+name: Verify live FlowDocs editorial batch
 on:
   push:
     branches:
@@ -6,19 +6,76 @@ on:
 permissions:
   contents: read
 jobs:
-  verify:
+  verify-live:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 487ef41809d0d531b03bf4ced87fb02dd266ed73
-          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      - run: pnpm test
-      - run: pnpm build
+      - name: Verify live journal, metadata, sitemap and related links
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const origin = 'https://myflowdoc.com';
+          const entries = [
+            ['what-is-a-conformed-signature','What Is a Conformed Signature? Meaning, Examples and When to Use One',['/products/electronic-signature','/resources/esignature-legality','/tools/signature-generator']],
+            ['contract-approval-workflow-template','Contract Approval Workflow Template for Small Teams',['/products/contract-lifecycle','/solutions/agreement-core','/resources/document-templates']],
+            ['how-to-verify-signer-identity-before-esignature',"How to Verify a Signer's Identity Before Sending an Electronic Signature Request",['/products/signer-verification','/trust','/safety']],
+            ['prepare-pdf-for-multiple-signers','How to Prepare a PDF for Multiple Signers Without Mixing Up Their Fields',['/products/agreement-preparation','/products/document-studio','/resources/sample-agreement']],
+            ['trampoline-park-waiver-check-in-workflow','Trampoline Park Waiver Check-In: A Practical Workflow for Families and Groups',['/solutions/industries/trampoline-parks','/products/web-forms','/solutions/industries/fitness-wellness']]
+          ];
+          async function get(path) {
+            const r=await fetch(origin+path,{headers:{'Cache-Control':'no-cache','User-Agent':'FlowDocs editorial verification'},signal:AbortSignal.timeout(20000)});
+            assert.equal(r.status,200,path); return await r.text();
+          }
+          let sitemap,journal;
+          for(let attempt=0;attempt<12;attempt++){
+            try { sitemap=await get('/sitemap.xml');journal=await get('/blog');assert(entries.every(([s])=>sitemap.includes('/blog/'+s)&&journal.includes('/blog/'+s)));break; }
+            catch(e){if(attempt===11)throw e;await new Promise(r=>setTimeout(r,15000));}
+          }
+          const locations=[...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(x=>x[1]);
+          assert.equal(new Set(locations).size,locations.length);
+          assert.equal(locations.filter(p=>p.includes('/blog/')).length,18);
+          console.log('SITEMAP URL COUNT:',locations.length,'ARTICLE COUNT:',locations.filter(p=>p.includes('/blog/')).length);
+          assert.equal((sitemap.match(/<lastmod>2026-12-10<\/lastmod>/g)||[]).length,13);
+          const descriptions=new Set();
+          for(const [slug,title,related] of entries){
+            const path='/blog/'+slug;
+            const html=await get(path);
+            assert(html.includes('<link rel="canonical" href="'+origin+path+'">'));
+            assert(html.includes('<meta name="viewport" content="width=device-width,initial-scale=1">'));
+            assert(html.includes('<time datetime="2026-12-14">'));
+            assert(html.includes('December 14, 2026'));
+            assert(html.includes('href="/blog"'));
+            assert(html.includes('<h1>'));
+            const desc=html.match(/<meta name="description" content="([^"]+)"/)?.[1];assert(desc);assert(!descriptions.has(desc));descriptions.add(desc);
+            const schema=[...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map(x=>JSON.parse(x[1])).find(x=>x['@type']==='BlogPosting');
+            assert(schema);assert.equal(schema.headline,title);assert.equal(schema.datePublished,'2026-12-14');assert.equal(schema.mainEntityOfPage['@id'],origin+path);
+            assert(sitemap.includes('<loc>'+origin+path+'</loc><lastmod>2026-12-14</lastmod>'));
+            assert(journal.includes('href="'+path+'"'));
+            for(const p of related){assert(html.includes('href="'+p+'"'));await get(p);}
+            console.log('HTTP 200, canonical, unique description, BlogPosting, dates, related links and discovery PASS:',origin+path);
+          }
+          NODE
+      - name: Install browser automation library
+        run: npm install --prefix /tmp/editorial-browser playwright-core
+      - name: Verify mobile rendering on every article
+        run: |
+          cat > /tmp/editorial-browser/verify.mjs <<'NODE'
+          import { chromium } from 'playwright-core';
+          import assert from 'node:assert/strict';
+          const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
+          try {
+            for(const slug of ['what-is-a-conformed-signature','contract-approval-workflow-template','how-to-verify-signer-identity-before-esignature','prepare-pdf-for-multiple-signers','trampoline-park-waiver-check-in-workflow']){
+              const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+              const r=await page.goto('https://myflowdoc.com/blog/'+slug,{waitUntil:'domcontentloaded',timeout:30000});
+              assert.equal(r.status(),200);await page.locator('h1').waitFor({state:'visible'});
+              const layout=await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,heading:document.querySelector('h1').getBoundingClientRect().width,columns:getComputedStyle(document.querySelector('.ml-editorial-layout')).gridTemplateColumns,body:document.querySelector('.ml-editorial-body').getBoundingClientRect().width}));
+              assert(layout.heading>0 && layout.body>0);assert(layout.scroll<=layout.width+2,JSON.stringify(layout));
+              console.log('Mobile 390px no horizontal overflow:',slug,JSON.stringify(layout));
+              await page.close();
+            }
+          } finally { await browser.close(); }
+          NODE
+          node /tmp/editorial-browser/verify.mjs
