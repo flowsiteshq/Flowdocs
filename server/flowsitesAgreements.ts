@@ -44,6 +44,12 @@ async function ownerWorkspace() {
 
 /** Internal service API. Never sends documents or creates charges; normal FlowDocs review/send remains mandatory. */
 export function registerFlowSitesAgreements(app: Express) {
+  app.get("/api/integrations/flowsites/health", async (req,res) => {
+    res.set("Cache-Control","no-store");
+    if(!authorizedFlowSitesRequest(req))return res.status(401).json({error:"Unauthorized"});
+    try { await ownerWorkspace(); return res.json({status:"ready"}); }
+    catch { return res.status(503).json({status:"workspace_unavailable"}); }
+  });
   app.post("/api/integrations/flowsites/agreement", async (req, res) => {
     res.set("Cache-Control", "no-store");
     if (!authorizedFlowSitesRequest(req)) return res.status(401).json({error:"Unauthorized"});
