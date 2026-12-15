@@ -33,7 +33,7 @@ export function signaturesMatch(detail: Awaited<ReturnType<typeof getDocumentDet
 }
 
 async function ownerWorkspace() {
-  const email = (process.env.FLOWSITES_AGREEMENT_OWNER_EMAIL || process.env.FLOWDOCS_OWNER_EMAIL || "").trim().toLowerCase();
+  const email = (process.env.FLOWSITES_AGREEMENT_OWNER_EMAIL || process.env.FLOWDOCS_PLATFORM_ADMIN_EMAIL || process.env.FLOWDOCS_OWNER_EMAIL || "").trim().toLowerCase();
   const db = await getDb();
   if (!db || !email) throw new Error("Integration workspace not configured");
   const matching = await db.select().from(users).where(eq(users.email, email));

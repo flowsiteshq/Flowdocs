@@ -24,6 +24,7 @@ const request={reference:"FS-9-"+createHash("sha256").update(body).digest("hex")
 const headers={"Content-Type":"application/json",Authorization:"Bearer "+secret};
 beforeAll(async()=>{
  vi.stubEnv("FLOWSITES_AGREEMENT_SECRET",secret);vi.stubEnv("FLOWSITES_AGREEMENT_OWNER_EMAIL","owner@example.invalid");
+ vi.stubEnv("FLOWDOCS_PLATFORM_ADMIN_EMAIL","owner@example.invalid");
  fake.rows.set(users,[{id:5,email:"owner@example.invalid",role:"admin"}]);
  const app=express();app.use(express.json());registerFlowSitesAgreements(app);
  await new Promise<void>(resolve=>{server=app.listen(0,"127.0.0.1",()=>resolve());});
@@ -34,6 +35,11 @@ describe("FlowDocs service integration HTTP workflow (isolated database/storage)
  it("checks private health and rejects unauthenticated calls",async()=>{
   expect((await fetch(origin+"health")).status).toBe(401);
   expect(await (await fetch(origin+"health",{headers})).json()).toEqual({status:"ready"});
+ });
+ it("supports the configured Google platform administrator when no explicit integration override exists",async()=>{
+  vi.stubEnv("FLOWSITES_AGREEMENT_OWNER_EMAIL","");
+  expect(await (await fetch(origin+"health",{headers})).json()).toEqual({status:"ready"});
+  vi.stubEnv("FLOWSITES_AGREEMENT_OWNER_EMAIL","owner@example.invalid");
  });
  it("imports a real PDF with both signing routes, then reuses its exact draft",async()=>{
   const result=await fetch(origin+"agreement",{method:"POST",headers,body:JSON.stringify(request)});
