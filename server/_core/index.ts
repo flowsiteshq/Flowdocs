@@ -1,3 +1,4 @@
+import { registerFlowSitesAgreements } from "../flowsitesAgreements";
 import { registerReceivedDocuments } from "../receivedDocuments";
 import { startWelcomeEmailScheduler } from "../welcomeEmails";
 import { startCompletionEmailScheduler } from "../completionEmails";
@@ -62,6 +63,7 @@ async function startServer() {
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  registerFlowSitesAgreements(app);
   registerStorageProxy(app);
   registerReceivedDocuments(app);
   registerOAuthRoutes(app);
