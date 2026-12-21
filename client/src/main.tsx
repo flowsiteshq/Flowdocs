@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import App from "./App";
 import { startLogin } from "./const";
-import { recoverFromDeploymentUpdate } from "./lib/deploymentRecovery";
+import { isDeploymentChunkError, recoverFromDeploymentUpdate } from "./lib/deploymentRecovery";
 import "./index.css";
 import { workspaceRequestHeaders } from "./lib/workspaceSelection";
 
@@ -14,6 +14,7 @@ import { workspaceRequestHeaders } from "./lib/workspaceSelection";
 // deployment. Refresh once so the browser receives the current application
 // shell instead of leaving the customer on a technical error screen.
 window.addEventListener("vite:preloadError", event => {
+  if (!isDeploymentChunkError((event as Event & {payload?:unknown}).payload)) return;
   event.preventDefault();
   recoverFromDeploymentUpdate();
 });
