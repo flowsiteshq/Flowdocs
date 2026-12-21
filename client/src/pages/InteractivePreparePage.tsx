@@ -142,6 +142,14 @@ function findBlanks(data:Uint8ClampedArray,w:number,h:number,hints:Hint[],occupi
     if(![...occupied,...found].some(a=>overlaps(a,field)))found.push({...field,page,label,include:true});
     
   }
+  // Compensate for rounding to whole percentage positions on tight grids.
+  for(const f of found)for(const g of [...found,...occupied]){
+    if(f===g)continue;
+    const dx=(g.x-f.x)*6,dy=(g.y-f.y)*8;
+    if(dx>=f.width||dy>=f.height||dx<=-g.width||dy<=-g.height)continue;
+    if(dx>=MIN_FIELD_WIDTH&&f.width-dx<=6)f.width=Math.max(MIN_FIELD_WIDTH,dx-1);
+    else if(dy>=MIN_FIELD_HEIGHT&&f.height-dy<=8)f.height=Math.max(MIN_FIELD_HEIGHT,dy-1);
+  }
   return found;
 }
 
