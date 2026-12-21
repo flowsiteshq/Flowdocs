@@ -33,7 +33,7 @@ const tools = [
 
 
 type Blank = FieldGeometry & {page:number;label:string;include:boolean};
-type Hint = {right:number;y:number;str:string};
+type Hint = {x:number;right:number;y:number;str:string};
 function findBlanks(data:Uint8ClampedArray,w:number,h:number,hints:Hint[],occupied:FieldGeometry[],page:number,seeds:{x:number;y:number;r:number;label?:string;height?:number;native?:boolean}[]=[]){
   const ink=new Uint8Array(w*h), found:Blank[]=[];
   for(let i=0;i<ink.length;i++) ink[i]=+(data[4*i+3]>100 && data[4*i]+data[4*i+1]+data[4*i+2]<691);
@@ -58,11 +58,65 @@ function findBlanks(data:Uint8ClampedArray,w:number,h:number,hints:Hint[],occupi
       spans.push({x:left,r:last,y});
     }
   }
-  const overlaps=(a:FieldGeometry,b:FieldGeometry)=>a.x+.95<b.x+b.width/6&&b.x+.95<a.x+a.width/6&&a.y+.95<b.y+b.height/8&&b.y+.95<a.y+a.height/8;
+  const overlaps=(a:FieldGeometry,b:FieldGeometry)=> (a.x===b.x&&a.y===b.y)||a.x+.95<b.x+b.width/6&&b.x+.95<a.x+a.width/6&&a.y+.95<b.y+b.height/8&&b.y+.95<a.y+a.height/8;
+
+  // Identify ruled rows before looking for individual underlines.
+  const rules:number[]=[];
+  for(let y=0;y<h;y++){
+    let n=0;for(let x=0;x<w;x++)n+=ink[y*w+x];
+    if(n>w*.73&&y-(rules.at(-1)??-10)>4)rules.push(y);
+  }
+  const bands:{top:number;bottom:number}[]=[];
+  function suggest(x:number,y:number,right:number,bottom:number,label="Text field"){
+    if(right-x<5||bottom-y<6)return;
+    const field=normalizeFieldGeometry({x:Math.round(x*100/w),y:Math.round(y*100/h),width:Math.max(8,(right-Math.round(x*100/w)*w/100)*600/w-1),height:Math.min(46,(bottom-Math.round(y*100/h)*h/100)*800/h-1)});
+    if(![...occupied,...found].some(a=>overlaps(a,field)))found.push({...field,page,label,include:true});
+  }
+  for(const a of hints)if(/^[!☐□]$/.test(a.str.trim())&&hints.some(b=>b.x>=a.right-2&&b.x<a.right+14&&Math.abs(b.y-a.y)<4))suggest(a.x,a.y-12,a.x+14,a.y+2,"Checkbox");
+  for(let i=1;i<rules.length;i++){
+    const top=rules[i-1],bottom=rules[i],dy=bottom-top;
+    if(dy<12||dy>164)continue;
+    const cuts:number[]=[];
+    for(let x=1;x<w-1;x++){
+      let n=0;for(let y=top+2;y<bottom-1;y++)if(ink[y*w+x])n++;
+      if(n>(dy-3)*.85&&x-(cuts.at(-1)??-10)>5)cuts.push(x);
+    }
+    if(cuts.length<2||cuts[cuts.length-1]-cuts[0]<w*.65)continue;
+    bands.push({top,bottom});
+    for(let j=1;j<cuts.length;j++){
+      const left=cuts[j-1],right=cuts[j];
+      const words=hints.filter(a=>a.y>top+2&&a.y<bottom&&a.x>=left-2&&a.x<right-2&&a.str.trim()&&!/^[()]$/.test(a.str.trim()));
+      if(!words.length){
+        let pixels=0;
+        for(let yy=top+4;yy<bottom-3;yy++)for(let xx=left+4;xx<right-3;xx++)pixels+=ink[yy*w+xx];
+        if(pixels<12)suggest(left+3,top+2,right,bottom);
+        continue;
+      }
+      const base=Math.max(...words.map(a=>a.y));
+      const line=words.filter(a=>a.y>=base-4).sort((a,b)=>a.x-b.x);
+      if(line.some(a=>/^[!☐□]$/.test(a.str.trim()))){
+        const last=line[line.length-1];
+        if(last.str.includes("?")&&right-last.right>80)suggest(last.right+6,top,right,bottom);
+        continue;
+      }
+      if(dy<26&&cuts.length>=5&&j===1&&line[0].str.includes("%"))continue;
+      if(dy<26&&cuts.length>=5&&!hints.some(a=>a.y>top&&a.y<bottom&&a.str.includes("%")))continue;
+      
+      if(cuts.length>5&&hints.some(a=>a.y>top&&a.y<bottom&&/^(GPA|from|to|attended)$/i.test(a.str.trim()))&&words.some(a=>a.y>bottom-16))continue;
+      for(let t=0;t<line.length;t++){
+        const a=line[t],end=line[t+1]?.x??right;
+        if(/^(From|To|Begin|End)$/i.test(a.str.trim())||bottom-base<12){
+          if(end-a.right>35)suggest(a.right+6,Math.max(top,base-15),end,bottom);
+        }else if(end-a.x>=46){
+          suggest(a.x,base+3,end,bottom,/^(full |applicant )?name$/i.test(a.str)?"Full name":"Text field");
+        }
+      }
+    }
+  }
   const rows=new Map<number,typeof spans>();
   for(const s of spans){const bucket=Math.floor(s.x/8);if(!rows.has(bucket))rows.set(bucket,[]);rows.get(bucket)!.push(s)}
   for(const s of [...seeds,...spans]){
-    const k=Math.floor(s.x/8),near=[...(rows.get(k-1)||[]),...(rows.get(k)||[]),...(rows.get(k+1)||[])].filter(t=>Math.abs(t.y-s.y)<=110).sort((a,b)=>Math.abs(a.y-s.y)-Math.abs(b.y-s.y));
+    if(!s.native&&bands.some(b=>s.y>=b.top-3&&s.y<=b.bottom+3))continue;const k=Math.floor(s.x/8),near=[...(rows.get(k-1)||[]),...(rows.get(k)||[]),...(rows.get(k+1)||[])].filter(t=>Math.abs(t.y-s.y)<=110).sort((a,b)=>Math.abs(a.y-s.y)-Math.abs(b.y-s.y));
     const len=s.r-s.x;
     const top=near.find(t=>s.y-t.y>=13&&s.y-t.y<=86&&Math.abs(t.x-s.x)<5&&Math.abs(t.r-s.r)<5);
     const box=top&&[s.x,s.r].every(x=>{
@@ -83,7 +137,7 @@ function findBlanks(data:Uint8ClampedArray,w:number,h:number,hints:Hint[],occupi
       if(marks>Math.max(4,len*height*.01))continue;
     }
     const hint=hints.filter(a=>a.right<=s.x+10&&a.right>s.x-210&&a.y>=s.y-height-4&&a.y<s.y+10).sort((a,b)=>b.right-a.right)[0]?.str.toLowerCase()||"";
-    const label=s.label?s.label:square?"Checkbox":/signature|sign here|signed by/.test(hint)?"Signature":/initial/.test(hint)?"Initials":/date signed|signing date/.test(hint)?"Date signed":/e-?mail/.test(hint)?"Email":/company|organization/.test(hint)?"Company name":/name/.test(hint)?"Full name":"Text field";
+    const below=hints.find(a=>Math.abs(a.x-s.x)<20&&a.y>s.y&&a.y<s.y+24)?.str||"";const label=/signature/i.test(below)?"Signature":/^date$/i.test(below.trim())&&hints.some(a=>/signature/i.test(a.str)&&Math.abs(a.y-s.y)<24)?"Date signed":/initial/i.test(hint)?"Initials":s.label?s.label:square?"Checkbox":/signature|sign here|signed by/.test(hint)?"Signature":/initial/.test(hint)?"Initials":/date signed|signing date/.test(hint)?"Date signed":/e-?mail/.test(hint)?"Email":/company|organization/.test(hint)?"Company name":/name/.test(hint)?"Full name":"Text field";
     const field=normalizeFieldGeometry({x:s.x/w*100,y:(s.y-height)/h*100,width:len/w*600,height:height/h*800});
     if(![...occupied,...found].some(a=>overlaps(a,field)))found.push({...field,page,label,include:true});
     
@@ -116,7 +170,7 @@ async function inspectForm(pdf:import("pdfjs-dist").PDFPageProxy,occupied:FieldG
       if(!("str" in item)||!item.str.trim())continue;
       const [x,y]=viewport.convertToViewportPoint(item.transform[4],item.transform[5]);
       const unit=item.width*viewport.scale/item.str.length;
-      hints.push({right:x+unit*item.str.split("_")[0].length,y,str:item.str.split("_")[0]});
+      hints.push({x,right:x+unit*item.str.split("_")[0].length,y,str:item.str.split("_")[0]});
       for(const match of item.str.matchAll(/_{3,}/g)){
         const left=Math.round(x+unit*match.index!);
         seeds.push({x:left,r:Math.round(left+unit*match[0].length),y:Math.round(y)});
@@ -126,7 +180,7 @@ async function inspectForm(pdf:import("pdfjs-dist").PDFPageProxy,occupied:FieldG
     if(!items.length)return {items,preview:""};
     const small=document.createElement("canvas");small.width=Math.min(700,w);small.height=Math.round(h*small.width/w);
     small.getContext("2d")!.drawImage(c,0,0,small.width,small.height);
-    return {items,preview:small.toDataURL("image/jpeg",.77)};
+    items.sort((a,b)=>a.y-b.y||a.x-b.x);return {items,preview:small.toDataURL("image/jpeg",.77)};
   }finally{c.width=c.height=0}
 }
 type FieldTool = (typeof tools)[number] | typeof sealTool | typeof logoTool;
@@ -200,7 +254,7 @@ export function DocumentPlacementEditor({documentId,inStudio=false}:{documentId:
   };
   const applyScan=()=>{
     const additions:PlacedField[]=chosen.map(({label,include,...geometry})=>({
-      ...tools.find(t=>t.label===label)!,...geometry,signerOrder:targetSigner,isRequired:label!=="Checkbox"
+      ...tools.find(t=>t.label===label)!,...geometry,signerOrder:targetSigner,isRequired:label==="Signature"
     }));
     setFields(old=>[...old,...additions]);setActiveSigner(targetSigner);closeScan();selectPage(additions[0].page);
     toast.success(additions.length+" fields added. Check placement, then save your layout.");
@@ -378,6 +432,9 @@ export function DocumentPlacementEditor({documentId,inStudio=false}:{documentId:
 .fd-wide-editor .fd-prepare-viewport{flex:1 1 0;min-height:0!important;max-height:none!important;overflow:auto!important;width:100%;max-width:none!important;display:block!important;padding:0!important;overscroll-behavior:contain}
 .fd-wide-editor .fd-prepare-page-stage{display:block!important;box-sizing:border-box;width:max-content!important;min-width:100%;padding:12px!important}
 .fd-wide-editor .fd-sized-page{margin:0 auto!important;max-width:none!important;box-shadow:0 3px 14px #23395926}
+.fd-wide-editor .fd-compact-blank{min-height:0!important;min-width:0!important}
+.fd-wide-editor .fd-compact-blank .fd-field-drag{min-height:0!important;min-width:0!important;padding:0!important;overflow:hidden;font-size:9px}
+.fd-wide-editor .fd-compact-blank:not(.fd-field-selected) .fd-field-resize{display:none}
 .fd-wide-editor .fd-field-size-placeholder{display:none!important}
 .fd-wide-editor .fd-field-size-panel{max-height:25dvh;overflow:auto;margin:0 auto;flex:none;width:100%;max-width:none}
 @container(max-width:850px){
@@ -414,7 +471,7 @@ export function DocumentPlacementEditor({documentId,inStudio=false}:{documentId:
 <select aria-label={"Field type "+(i+1)} disabled={!b.include} value={b.label} onChange={e=>setBlanks(old=>old.map((v,j)=>j===i?{...v,label:e.target.value}:v))}>{tools.map(t=><option key={t.label}>{t.label}</option>)}</select></div>)}
 </div></div>
 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,marginTop:12,flexWrap:"wrap"}}>
-<small>Fields are required except checkboxes. Review before sending.</small>
+<small>Only signatures are required by default. Adjust individual fields after adding.</small>
 <button type="button" style={{background:"#145ddd",color:"white",padding:"10px 16px",borderRadius:8}} disabled={!chosen.length||!canPlace} onClick={applyScan}>Add {chosen.length} {chosen.length===1?"field":"fields"} across document</button></div></>}
 </dialog><button aria-expanded={toolsOpen} onClick={()=>setToolsOpen(v=>!v)}>{toolsOpen?"Hide tools":"Show tools"}</button>
       <button title="Zoom out" aria-label="Zoom out" disabled={displayZoom<=PREPARE_MIN_ZOOM} onClick={()=>setZoom(stepPrepareZoom(displayZoom,-1))}><ZoomOut size={17}/></button>
@@ -430,7 +487,7 @@ export function DocumentPlacementEditor({documentId,inStudio=false}:{documentId:
     {<button className="fd-remove-seal" onClick={()=>{setFields(f=>f.filter((_,i)=>i!==selectedField));setSelectedField(null)}}><Trash2 size={15}/> Remove element</button>}{!isBrand(selectedOnPage.type)&&<label className="fd-field-assignment">Assigned to <select aria-label="Selected field signer" value={selectedOnPage.signerOrder??1} disabled={!ready} onChange={e=>setFields(list=>list.map((f,i)=>i===selectedField?{...f,signerOrder:Number(e.target.value)}:f))}>{signers.map((_,i)=><option key={i} value={i+1}>{signerLabel(i+1,signers)}</option>)}</select></label>}{!isBrand(selectedOnPage.type)&&selectedOnPage.type!=="signature"&&<label className="fd-studio-required"><input type="checkbox" checked={selectedOnPage.isRequired} onChange={e=>setFields(f=>f.map((item,i)=>i===selectedField?{...item,isRequired:e.target.checked}:item))}/> Required for recipient</label>}<div className="fd-field-size-presets" role="group" aria-label="Field size presets">{(selectedOnPage.type==="seal"?[70,120,180].map((width,i)=>({label:["Small","Medium","Large"][i],width,height:Math.round(width*pageRatio*800/600)})):[{label:"Small",width:100,height:30},{label:"Medium",width:180,height:60},{label:"Large",width:250,height:90}]).map(preset=><button key={preset.label} type="button" aria-pressed={selectedOnPage.width===preset.width&&selectedOnPage.height===preset.height} onClick={()=>changeSize(preset.width,preset.height)}>{preset.label}</button>)}</div>
     <div className="fd-field-size-sliders"><label>Width <strong>{Math.round(fieldPercentSize(selectedOnPage).width)}% of page</strong><input type="range" aria-label="Field width" min={MIN_FIELD_WIDTH} max={Math.floor(FIELD_PAGE_WIDTH*(100-selectedOnPage.x)/100)} value={selectedOnPage.width} onChange={e=>changeSize(Number(e.target.value),selectedOnPage.height)}/></label><label>Height <strong>{Math.round(fieldPercentSize(selectedOnPage).height)}% of page</strong><input type="range" aria-label="Field height" min={MIN_FIELD_HEIGHT} max={Math.floor(FIELD_PAGE_HEIGHT*(100-selectedOnPage.y)/100)} value={selectedOnPage.height} onChange={e=>changeSize(selectedOnPage.width,Number(e.target.value))}/></label></div>
   </section>:<section className="fd-field-size-panel fd-field-size-placeholder"><div className="fd-field-size-title"><Maximize2 size={17}/><div><strong>Field sizing</strong><small>Add or select a field to adjust its size.</small></div></div></section>}
-  <div ref={viewportRef} className="fd-prepare-viewport" aria-label="Scrollable document canvas"><div className="fd-prepare-page-stage"><div ref={canvasRef} className="prepared-document interactive-document fd-sized-page" style={{aspectRatio:pageRatio,height:"auto",width:displayWidth}} onDragOver={e=>{if(e.dataTransfer.types.includes("application/x-flowdocs-seal")||e.dataTransfer.types.includes("application/x-flowdocs-field")){e.preventDefault();e.dataTransfer.dropEffect="copy"}}} onDrop={e=>{const label=e.dataTransfer.getData("application/x-flowdocs-field");const tool=e.dataTransfer.getData("application/x-flowdocs-seal")==="seal"?sealTool:[...tools,logoTool].find(t=>t.label===label);if(tool){e.preventDefault();const bounds=e.currentTarget.getBoundingClientRect();addField(tool,{x:(e.clientX-bounds.left)/bounds.width*100,y:(e.clientY-bounds.top)/bounds.height*100},Number(e.dataTransfer.getData("application/x-flowdocs-signer"))||activeSigner)}}} onPointerMove={moveActiveField} onPointerUp={finishInteraction} onPointerCancel={finishInteraction} onLostPointerCapture={finishInteraction}>{detailQuery.data?.document.fileUrl ? pageSize&&!pageSize.sealSupported?<iframe className="pdf-canvas-preview" src={detailQuery.data.document.fileUrl+"#page="+page+"&view=Fit&toolbar=0&navpanes=0&scrollbar=0"} title="Uploaded PDF preview"/>:<Suspense fallback={<div>Loading PDF preview…</div>}><PreparePdfCanvas docRef={docRef} pageRef={pdfPage} key={detailQuery.data.document.fileKey} url={`/api/documents/${documentId}/pdf?version=prepare&revision=${encodeURIComponent(detailQuery.data.document.fileKey??"")}`} page={page} displayWidth={displayWidth} onReady={setPreviewReady}/></Suspense> : <div className="prepared-placeholder"><div className="prepared-doc-header"><span>FLOWDOCS / PREPARED</span><span>Secure draft</span></div><h1>{detailQuery.data?.document.title ?? "Your agreement"}</h1><p>Attach a PDF from the field panel, then drag the fields recipients must complete onto the document.</p><div className="prepared-copy"><i /><i /><i /><i /><i /></div><div className="prepared-section"><strong>Signature fields</strong><p>Fields remain positioned exactly where you place them.</p></div></div>}{fields.map((field,index)=>field.page===page&&<div className={`placed-field placed-field-${field.type} fd-resizable-field ${!isBrand(field.type)?"fd-assigned-field":""} ${selectedField===index?"fd-field-selected":""}`} key={`${field.type}-${index}`} style={{top:`${field.y}%`,left:`${field.x}%`,width:`${fieldPercentSize(field).width}%`,height:`${fieldPercentSize(field).height}%`,...(!isBrand(field.type)?{"--signer-color":signerColor(field.signerOrder??1)}:{})} as React.CSSProperties}>
+  <div ref={viewportRef} className="fd-prepare-viewport" aria-label="Scrollable document canvas"><div className="fd-prepare-page-stage"><div ref={canvasRef} className="prepared-document interactive-document fd-sized-page" style={{aspectRatio:pageRatio,height:"auto",width:displayWidth}} onDragOver={e=>{if(e.dataTransfer.types.includes("application/x-flowdocs-seal")||e.dataTransfer.types.includes("application/x-flowdocs-field")){e.preventDefault();e.dataTransfer.dropEffect="copy"}}} onDrop={e=>{const label=e.dataTransfer.getData("application/x-flowdocs-field");const tool=e.dataTransfer.getData("application/x-flowdocs-seal")==="seal"?sealTool:[...tools,logoTool].find(t=>t.label===label);if(tool){e.preventDefault();const bounds=e.currentTarget.getBoundingClientRect();addField(tool,{x:(e.clientX-bounds.left)/bounds.width*100,y:(e.clientY-bounds.top)/bounds.height*100},Number(e.dataTransfer.getData("application/x-flowdocs-signer"))||activeSigner)}}} onPointerMove={moveActiveField} onPointerUp={finishInteraction} onPointerCancel={finishInteraction} onLostPointerCapture={finishInteraction}>{detailQuery.data?.document.fileUrl ? pageSize&&!pageSize.sealSupported?<iframe className="pdf-canvas-preview" src={detailQuery.data.document.fileUrl+"#page="+page+"&view=Fit&toolbar=0&navpanes=0&scrollbar=0"} title="Uploaded PDF preview"/>:<Suspense fallback={<div>Loading PDF preview…</div>}><PreparePdfCanvas docRef={docRef} pageRef={pdfPage} key={detailQuery.data.document.fileKey} url={`/api/documents/${documentId}/pdf?version=prepare&revision=${encodeURIComponent(detailQuery.data.document.fileKey??"")}`} page={page} displayWidth={displayWidth} onReady={setPreviewReady}/></Suspense> : <div className="prepared-placeholder"><div className="prepared-doc-header"><span>FLOWDOCS / PREPARED</span><span>Secure draft</span></div><h1>{detailQuery.data?.document.title ?? "Your agreement"}</h1><p>Attach a PDF from the field panel, then drag the fields recipients must complete onto the document.</p><div className="prepared-copy"><i /><i /><i /><i /><i /></div><div className="prepared-section"><strong>Signature fields</strong><p>Fields remain positioned exactly where you place them.</p></div></div>}{fields.map((field,index)=>field.page===page&&<div className={`placed-field ${field.height<16||field.width<30?"fd-compact-blank":""} placed-field-${field.type} fd-resizable-field ${!isBrand(field.type)?"fd-assigned-field":""} ${selectedField===index?"fd-field-selected":""}`} key={`${field.type}-${index}`} style={{top:`${field.y}%`,left:`${field.x}%`,width:`${fieldPercentSize(field).width}%`,height:`${fieldPercentSize(field).height}%`,...(!isBrand(field.type)?{"--signer-color":signerColor(field.signerOrder??1)}:{})} as React.CSSProperties}>
     <button type="button" className="fd-field-drag" aria-label={`Move ${field.label} field ${index+1}${isBrand(field.type)?"":" — "+signerLabel(field.signerOrder??1,signers)}`} onFocus={()=>setSelectedField(index)} onPointerDown={event=>startInteraction(event,index,"move")} onKeyDown={event=>{const moves:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};const delta=moves[event.key];if(delta){event.preventDefault();setFields(current=>current.map((item,i)=>i===index?{...item,...moveFieldGeometry(item,delta[0],delta[1])}:item));}}}>{field.type==="seal"&&brand?<div className="fd-placed-seal-art"><Seal kit={brand}/></div>:field.type==="logo"&&brand?.logo?<img className="fd-placed-logo-art" src={brand.logo} alt="Company logo"/>:<><span className="fd-field-signer-number">{field.signerOrder??1}</span><field.icon size={14}/><span>{field.label}</span></>}</button>
     <button type="button" className="fd-field-resize" aria-label={`Resize ${field.label} field ${index+1}`} title="Drag to resize; arrow keys also adjust size" onFocus={()=>setSelectedField(index)} onPointerDown={event=>startInteraction(event,index,"resize")} onKeyDown={event=>{const moves:Record<string,[number,number]>={ArrowLeft:[-6,0],ArrowRight:[6,0],ArrowUp:[0,-8],ArrowDown:[0,8]};const delta=moves[event.key];if(delta){event.preventDefault();setFields(current=>current.map((item,i)=>i===index?{...item,...resizeFieldGeometry(item,item.width+delta[0],item.height+delta[1])}:item));}}}><Maximize2 size={12}/></button>
   </div>)}</div></div></div>{pageCount>1&&<nav className="fd-page-navigation" aria-label="Document page navigation"><button type="button" disabled={page<=1} onClick={()=>selectPage(adjacentDocumentPage(page,-1,pageCount))}><ArrowLeft size={16}/> Previous page</button><label><span>Page</span><select aria-label="Go directly to document page" value={page} onChange={e=>selectPage(Number(e.target.value))}>{Array.from({length:pageCount},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}</select><strong>of {pageCount}</strong></label><button type="button" disabled={page>=pageCount} onClick={()=>selectPage(adjacentDocumentPage(page,1,pageCount))}>{page>=pageCount?"Last page":"Next page"}<ArrowRight size={16}/></button></nav>}</main></div>{documentPreview&&<PreparedDocumentPreview preview={documentPreview} onClose={()=>setDocumentPreview(null)}/>}</div>;
