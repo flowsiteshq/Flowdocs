@@ -8,6 +8,360 @@ export type EditorialArticle = {
 const section=(heading:string,paragraphs:string[],checklist?:string[])=>({heading,paragraphs,checklist});
 export const editorialArticles:EditorialArticle[]=[
 {
+  "slug": "insurance-renewal-document-workflow",
+  "category": "Insurance",
+  "title": "Insurance Renewal Document Workflow: From Review to Acknowledgment",
+  "description": "Organize insurance renewal reviews, approved forms, client acknowledgments and exceptions without confusing a signature with confirmed coverage.",
+  "intro": "The renewal date is approaching, the carrier has issued new paperwork, and the agency is waiting on a client. A signed acknowledgment is only one piece of that process. The objective is to make it clear which materials were reviewed, what decisions remain open and who is responsible for the next step. Here is a practical renewal workflow for an agency's administrative team, separate from carrier underwriting, binding and policy issuance.",
+  "sections": [
+    {
+      "heading": "Build a renewal queue around the policy date",
+      "paragraphs": [
+        "Start with a record in your approved agency system containing the client reference, policy or account reference, renewal date, assigned producer and next action. Give every item a named owner. Schedule internal review sufficiently before the actual deadline; the required timing varies by carrier, product and jurisdiction, so use the applicable instructions rather than a universal number of days.",
+        "Keep the carrier documents separate from your internal review notes. Ask the licensed professional to compare the new materials with the previous term and identify questions requiring clarification. The NAIC's consumer guidance encourages reviewing insurance as circumstances change; the agency can make that conversation easier without implying that an administrative checklist determines coverage."
+      ],
+      "checklist": [
+        "Confirm renewal date and responsible producer.",
+        "Retrieve current carrier-approved documents.",
+        "Identify any required notices, forms or delivery method.",
+        "Escalate unresolved coverage questions before collecting acknowledgments."
+      ]
+    },
+    {
+      "heading": "Separate decisions from receipt of information",
+      "paragraphs": [
+        "Use distinct labels for a receipt acknowledgment, a request to discuss changes and an instruction that actually changes coverage. An acknowledgment that someone received a summary should not silently become an instruction to bind or cancel a policy. Have the licensed team review the wording and use prescribed carrier forms where required.",
+        "For example, a fictional business client receives a renewal summary and asks whether its new equipment is covered. Record the question as outstanding and assign it to the producer. Do not mark the coverage question resolved simply because the client acknowledges receipt. Keep the eventual written response alongside the approved record."
+      ]
+    },
+    {
+      "heading": "Prepare the document package for the intended recipient",
+      "paragraphs": [
+        "Before sending an eligible administrative form, check the account reference, effective period, correct attachment and recipient email against agency records. Use the smallest amount of personal information necessary. Place required signature or date fields next to the text they relate to, and keep private notes out of the customer's PDF.",
+        "In a multi-person account, confirm whether one representative can acknowledge the information or whether additional parties must participate. If the document requires special identity verification, a carrier portal or another mandated method, route it through that process instead."
+      ]
+    },
+    {
+      "heading": "Close the loop with an exception list",
+      "paragraphs": [
+        "After completion, retrieve the signed record and reconcile its status against the agency's authoritative system. Record the date received and the next action; do not change the policy status merely because a signature was captured. Keep separate states for waiting on the client, waiting on the carrier, producer review and administrative completion.",
+        "At the end of the week, review all unresolved renewals with the assigned owners. Retain records under the applicable retention policy, limit access to authorized staff and avoid forwarding sensitive attachments through informal channels. FlowDocs can help prepare and collect signatures on appropriate administrative forms, but it is not a carrier, policy administration system or a substitute for licensed review."
+      ]
+    }
+  ],
+  "sources": [
+    [
+      "NAIC: Is it time to review your policies?",
+      "https://content.naic.org/article/consumer-insight-it-time-review-your-policies"
+    ]
+  ],
+  "related": [
+    [
+      "Insurance document workflows",
+      "/solutions/industries/insurance"
+    ],
+    [
+      "Agreement preparation",
+      "/products/agreement-preparation"
+    ],
+    [
+      "Document tracking and lifecycle",
+      "/products/contract-lifecycle"
+    ]
+  ],
+  "action": [
+    "Explore insurance agreement preparation",
+    "/solutions/industries/insurance"
+  ],
+  "publishedAt": "2026-12-21"
+},
+{
+  "slug": "ai-software-development-contract-checklist",
+  "category": "AI and documents",
+  "title": "AI Software Development Contract Checklist for Clients and Developers",
+  "description": "Plan an AI development statement of work with measurable deliverables, data permissions, acceptance tests, ownership and handover responsibilities.",
+  "intro": "Hiring someone to build an AI-powered application is different from buying a finished software license. A demonstration may look impressive while essential questions about data, model behavior, recurring costs and ownership remain unresolved. Use this checklist to prepare a statement of work that both sides can review before development begins. It is a planning aid, not a ready-made legal contract.",
+  "sections": [
+    {
+      "heading": "Describe the outcome, not just the technology",
+      "paragraphs": [
+        "Write down who will use the system, what task it should perform and which decisions remain with a human. Specify what is in scope: for example, a support assistant that searches approved help articles and drafts replies for staff review. State what is out of scope, such as sending autonomous refunds or accessing customer payment details.",
+        "Define deliverables by milestone: a working prototype, a tested application, deployment documentation and an agreed handover package. Attach the approved requirements to the agreement so that a later request for another integration is distinguishable from an existing obligation."
+      ],
+      "checklist": [
+        "Name the user groups and intended workflow.",
+        "Define excluded features and dependencies.",
+        "Agree on milestone deliverables and responsible reviewers.",
+        "Specify how new scope will be priced and approved."
+      ]
+    },
+    {
+      "heading": "Agree on data and model responsibilities",
+      "paragraphs": [
+        "Identify which party supplies datasets, prompts, documents and third-party accounts. Document what information may be sent to model providers, what must be excluded, who approves retention settings and how access is revoked at project end. Do not assume a developer's account or a model subscription can be transferred.",
+        "Separate the ownership of custom source code from the terms governing pretrained models, third-party libraries and hosted APIs. Ask both parties to review the relevant licenses and provider agreements. Record who pays usage fees, hosting costs and support after launch, including how unexpected spending is handled."
+      ]
+    },
+    {
+      "heading": "Make acceptance observable",
+      "paragraphs": [
+        "A fictional client and developer agree to test a support assistant against 50 synthetic questions. They first agree on a reference answer and scoring method, then define acceptable performance, required human escalation and disallowed disclosures. Instead of promising that the assistant will never make an error, they specify measurable tests and procedures for failures.",
+        "Include tests for access control, malformed inputs, unavailable providers, slow responses and changes in model versions. NIST's voluntary AI risk framework and secure software development guidance offer useful background for discussing risk and testing with suppliers. They are not evidence that a particular app meets a certification."
+      ],
+      "checklist": [
+        "Use approved, non-sensitive test inputs.",
+        "Agree on the acceptance criteria before testing.",
+        "Record failed cases and the corrective process.",
+        "Specify who signs off on the tested release."
+      ]
+    },
+    {
+      "heading": "Plan ownership, handover and change control",
+      "paragraphs": [
+        "List repository access, deployment access, build instructions, configuration documentation, third-party dependencies and known limitations. Clarify whether ongoing monitoring, updates and security fixes are included or separately purchased. Agree on a handover process that never requires sharing passwords in an agreement or email.",
+        "For each milestone, keep a record of the approved deliverables, the review results and any changes. Use an amendment or approved change order when obligations change. A drafting assistant can help convert this checklist into a structured brief, but every commercial, intellectual property and privacy term needs review by the responsible parties and appropriate advisers."
+      ]
+    }
+  ],
+  "sources": [
+    [
+      "NIST AI Risk Management Framework 1.0",
+      "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-ai-rmf-10"
+    ],
+    [
+      "NIST Secure Software Development Framework 1.1",
+      "https://www.nist.gov/publications/secure-software-development-framework-ssdf-version-11-recommendations-mitigating-risk"
+    ]
+  ],
+  "related": [
+    [
+      "Document templates",
+      "/resources/document-templates"
+    ],
+    [
+      "Professional services agreements",
+      "/solutions/industries/professional-services"
+    ],
+    [
+      "Document Studio",
+      "/products/document-studio"
+    ]
+  ],
+  "action": [
+    "Explore Document Studio for your project agreement",
+    "/products/document-studio"
+  ],
+  "publishedAt": "2026-12-21"
+},
+{
+  "slug": "wet-signature-vs-electronic-signature",
+  "category": "Electronic signatures",
+  "title": "Wet Signature vs. Electronic Signature: Which Should You Use?",
+  "description": "Understand ink signatures, scanned copies and electronic signing workflows, and choose an appropriate method for your next document.",
+  "intro": "A customer asks for a wet signature on an agreement that you normally send online. Do they need a physical original, a handwritten appearance or a particular approval method? Those are different requests. Understanding the distinction helps you avoid redoing paperwork and accidentally sending a copy that the receiving organization cannot accept.",
+  "sections": [
+    {
+      "heading": "Understand what each method actually produces",
+      "paragraphs": [
+        "A wet signature is a mark made with ink on a physical document. The original is the piece of paper that was signed; a scan or photograph is an electronic copy of it. If you later print that scan, the result is still a copy, not a new ink-signed original.",
+        "An electronic signature is associated with an electronic record and adopted with the intent to sign. Under the U.S. E-SIGN Act's definition, the method may be a sound, symbol or process, provided the statutory conditions are met. A typed name or drawn signature can be part of a signing workflow. A transparent PNG downloaded from a design tool, by itself, does not demonstrate that a particular agreement was approved."
+      ]
+    },
+    {
+      "heading": "Ask the recipient what they need before signing",
+      "paragraphs": [
+        "A physical original may be required by a receiving institution or an applicable procedure. A different transaction may allow electronic signatures, but still require a specific identity, witness, consent or notarization process. Under 15 U.S.C. § 7001, covered records and signatures cannot be rejected solely because they are electronic; the law does not eliminate other requirements or require every person to accept electronic records.",
+        "Ask for the receiving organization's instructions in writing, including whether a scan is sufficient. Some transactions fall outside the general U.S. E-SIGN rule or have additional rules, and other jurisdictions differ. Do not infer that a signing method is valid for a particular document from its visual appearance."
+      ],
+      "checklist": [
+        "Does the recipient need the physical original?",
+        "Are electronic signatures accepted for this exact document?",
+        "Are special witnesses, notarization or consent steps required?",
+        "Who keeps the original and how can it be retrieved?"
+      ]
+    },
+    {
+      "heading": "Handle ink-signed documents without losing pages",
+      "paragraphs": [
+        "If paper is required, print the complete approved version and verify page numbers, attachments and signature blocks. Sign using the specified method, scan all pages if requested, and check that the copy is readable. Store the original according to the organization's instructions; do not destroy it just because a PDF was created.",
+        "For example, a fictional supplier requests an ink-signed original for its own records but accepts a scanned copy to begin administrative review. Send the scan through the agreed channel and deliver the original as instructed. Mark the scan as a copy in your own filing system so staff do not confuse it with the original."
+      ]
+    },
+    {
+      "heading": "Choose an electronic workflow when appropriate",
+      "paragraphs": [
+        "For a routine service agreement where the parties accept electronic signing, use the approved PDF, assign fields to the correct recipients and let each person review and approve the record. Keep the completed document and available signing history together. If you want a handwritten-looking mark, the FlowDocs free signature design tool lets you create a typed signature image using your own name.",
+        "The appearance of a mark is less important than following the correct signing process. Use the signature generator for design and the signing workflow for approval. Neither is a substitute for checking the applicable document requirements."
+      ]
+    }
+  ],
+  "sources": [
+    [
+      "15 U.S.C. § 7006: definitions",
+      "https://www.law.cornell.edu/uscode/text/15/7006"
+    ],
+    [
+      "15 U.S.C. § 7001: general rule of validity",
+      "https://www.law.cornell.edu/uscode/text/15/7001"
+    ]
+  ],
+  "related": [
+    [
+      "Free signature generator",
+      "/tools/signature-generator"
+    ],
+    [
+      "Electronic signatures",
+      "/products/electronic-signature"
+    ],
+    [
+      "Electronic signature legality guide",
+      "/resources/esignature-legality"
+    ]
+  ],
+  "action": [
+    "Try the free signature design tool",
+    "/tools/signature-generator"
+  ],
+  "publishedAt": "2026-12-21"
+},
+{
+  "slug": "verify-signing-authority-business-contract",
+  "category": "Document management",
+  "title": "How to Verify Signing Authority for a Business Contract",
+  "description": "Distinguish identity from permission to bind an organization, document approval limits and prepare the correct representative's signature block.",
+  "intro": "You know the person who emailed the agreement, but can they approve it on behalf of their company? Signing authority is a separate question from verifying a person's identity. A genuine email address, familiar name or completed signature does not settle which transactions that person may authorize. A clear pre-signing procedure can help your team identify when additional confirmation is needed.",
+  "sections": [
+    {
+      "heading": "Identify the contracting party and the signer's capacity",
+      "paragraphs": [
+        "Start with the name of the entity that will actually provide the service, purchase the goods or assume the obligation. Confirm the intended representative's name, title and whether they are signing for the entity or personally. A trading name, subsidiary and parent company should not be treated as interchangeable without review.",
+        "A useful signature block for a fictional organization might identify Northbank Design LLC, by Avery Morgan, Operations Director, with a separate signature and date line. This is only an example of clear labeling; the title itself does not establish legal authority. Ask your responsible legal or procurement team what evidence is appropriate."
+      ]
+    },
+    {
+      "heading": "Check authority using the organization's approved records",
+      "paragraphs": [
+        "Your internal policy may define which people can authorize particular purchases, contract types, durations or obligations. For the other party, use an appropriate verified contact or the evidence your process requires, which might include a written delegation or authorized representative confirmation. Do not request sensitive corporate records indiscriminately.",
+        "For example, assume a fictional company's internal policy allows a department manager to approve purchases up to $5,000 but requires finance approval above that amount. A $7,500 agreement must be routed according to that company's policy even if the manager negotiated every term. These amounts are illustrative, not statutory thresholds."
+      ],
+      "checklist": [
+        "Confirm the legal entity and representative capacity.",
+        "Check approval limits and exceptions for this transaction.",
+        "Record the source and date of the authority confirmation.",
+        "Escalate conflicting or missing approvals instead of guessing."
+      ]
+    },
+    {
+      "heading": "Keep approval and signature routing separate",
+      "paragraphs": [
+        "A reviewer may approve wording, finance may approve the budget, and another person may be designated to sign. Maintain a simple routing record listing these roles, the approved document version and outstanding actions. A reviewer's approval should not automatically populate a signature field intended for the final representative.",
+        "If a representative changes before completion, stop and follow your organization's approved replacement procedure. Verify the new recipient, check whether prior approvals remain applicable, and retain the relevant history. Do not forward an existing private signing link to the replacement."
+      ]
+    },
+    {
+      "heading": "Retain the evidence that matters",
+      "paragraphs": [
+        "After signing, reconcile the completed document with the approved entity, version and signatory record. Retain only the supporting material necessary for your authorized records process. Set a review date for recurring delegations so expired permissions are not accidentally reused.",
+        "FlowDocs can help prepare assigned fields and recipient-specific signature requests. It does not determine corporate signing authority or independently verify government identity. Use your approved authority and identity checks before sending, and get appropriate legal advice where the person's capacity or delegation is disputed."
+      ]
+    }
+  ],
+  "related": [
+    [
+      "Signer access and verification",
+      "/products/signer-verification"
+    ],
+    [
+      "Agreement management",
+      "/solutions/agreement-management"
+    ],
+    [
+      "Agreement preparation",
+      "/products/agreement-preparation"
+    ]
+  ],
+  "action": [
+    "Explore signer access and review",
+    "/products/signer-verification"
+  ],
+  "publishedAt": "2026-12-21"
+},
+{
+  "slug": "electronic-signature-api-integration-test-checklist",
+  "category": "Document automation",
+  "title": "Electronic Signature API Integration: A Test Checklist Before Launch",
+  "description": "Plan and test an e-signature integration for duplicate requests, callbacks, recipient access, completion records and error recovery.",
+  "intro": "An electronic signature integration can work in a demonstration and still fail when a network request times out, a callback is delivered twice or a user cancels an agreement. Before connecting a CRM or customer portal to a signing service, define the data contract and test the awkward cases. This is a vendor-neutral integration checklist, not a reference to available FlowDocs API endpoints.",
+  "sections": [
+    {
+      "heading": "Start with a data contract and a state model",
+      "paragraphs": [
+        "For each request, record an internal agreement identifier, the exact document revision, intended recipient roles and the external request identifier once available. Avoid using a customer's email address as the primary identifier because the same person may participate in multiple agreements.",
+        "Write down the states your application will display and the conditions that move a record between them. Example states for planning are draft, submitted, waiting, completed, cancelled and failed. Map those concepts to the provider's actual documented statuses rather than assuming every API uses these names."
+      ],
+      "checklist": [
+        "Define the authoritative system for document and recipient records.",
+        "Map provider statuses to internal states.",
+        "Decide who may create, cancel or retrieve a request.",
+        "Confirm the provider supports the required public interface."
+      ]
+    },
+    {
+      "heading": "Test retries without sending duplicate requests",
+      "paragraphs": [
+        "Imagine a fictional CRM submits agreement A-204 and the provider accepts it, but the response is lost. An immediate second submission could create another request. If the provider documents an idempotency mechanism, use it consistently; otherwise design a documented reconciliation procedure before attempting another submission.",
+        "In a sandbox, simulate a timeout, a repeated button click and a temporary provider error. Confirm that the integration does not incorrectly advance a record to completed or send repeated invitations. Give operators a clear pending or failed state and a safe recovery action instead of automatically retrying every error."
+      ]
+    },
+    {
+      "heading": "Validate completion events before taking action",
+      "paragraphs": [
+        "Where a provider supports callbacks or webhooks, follow its documented authentication and verification process. GitHub's webhook validation guide is one example of why checking authenticity before processing an event matters; it is not documentation for a signing provider. Protect credentials, reject unverified messages and avoid storing private signing links in logs.",
+        "Test a duplicate delivery, an out-of-order status update and a completion event received after cancellation. Use the documented event identifiers or another reliable deduplication scheme. Do not activate a paid service or release a customer deliverable until your business rules and the authoritative completion status both permit it."
+      ],
+      "checklist": [
+        "Test valid and invalid callback authentication.",
+        "Confirm duplicates cannot repeat a business action.",
+        "Reconcile missed events using supported mechanisms.",
+        "Ensure one customer's record cannot be retrieved by another."
+      ]
+    },
+    {
+      "heading": "Verify the completed document and operational handover",
+      "paragraphs": [
+        "Test the retrieval of the final PDF and available evidence using synthetic agreements. Confirm that the file matches the correct request, document revision and assigned recipients. Check whether access permissions, storage retention and deletion rules work as expected. Define what happens when a file cannot be downloaded or is incomplete.",
+        "Finally, give the support team a troubleshooting guide with safe identifiers, escalation steps and clear ownership. Run the complete scenario from creation to completion with synthetic data before considering production use. Review FlowDocs' integration planning resources and contact support to confirm supported interfaces; no endpoint, callback or API entitlement is promised by this article."
+      ]
+    }
+  ],
+  "sources": [
+    [
+      "GitHub Docs: validating webhook deliveries",
+      "https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries"
+    ]
+  ],
+  "related": [
+    [
+      "Document API integration planning",
+      "/developers/api-overview"
+    ],
+    [
+      "Developer sandbox planning",
+      "/developers/sandbox"
+    ],
+    [
+      "Electronic signature workflows",
+      "/products/electronic-signature"
+    ]
+  ],
+  "action": [
+    "Explore document API integration planning",
+    "/developers/api-overview"
+  ],
+  "publishedAt": "2026-12-21"
+},
+{
   "slug": "what-is-a-conformed-signature",
   "category": "Electronic signatures",
   "title": "What Is a Conformed Signature? Meaning, Examples and When to Use One",
