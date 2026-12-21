@@ -2,8 +2,8 @@
 // while width/height are units on a 600 x 800 reference page.
 export const FIELD_PAGE_WIDTH = 600;
 export const FIELD_PAGE_HEIGHT = 800;
-export const MIN_FIELD_WIDTH = 30;
-export const MIN_FIELD_HEIGHT = 16;
+export const MIN_FIELD_WIDTH = 8;
+export const MIN_FIELD_HEIGHT = 7;
 export type FieldGeometry = {x:number;y:number;width:number;height:number};
 const clamp = (value:number,min:number,max:number)=>Math.max(min,Math.min(max,Math.round(value)));
 export function normalizeFieldGeometry(field:FieldGeometry):FieldGeometry {
