@@ -26,7 +26,7 @@ import {
   Settings2, ShieldCheck, MessageSquare, ClipboardCheck,
   X, LogOut,
 } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useState, useEffect, createContext } from "react";
 import "./workspace-sidebar.css";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
@@ -63,6 +63,17 @@ export function FlowMark({ inverse = false }: { inverse?: boolean }) {
   );
 }
 
+
+export const DocumentDrop = createContext<{file:File;consume:()=>void}|null>(null);
+function droppedDocument(files:FileList){
+  if(files.length!==1)throw new Error("Drop one file at a time.");
+  const file=files[0];
+  if(!/\.(pdf|docx|txt)$/i.test(file.name))throw new Error("Choose a PDF, Word (.docx), or text (.txt) file.");
+  if(!file.size)throw new Error("This file is empty. Choose a saved document.");
+  if(/\.pdf$/i.test(file.name)&&file.size>20000000)throw new Error("Choose a PDF smaller than 20 MB.");
+  if(/\.txt$/i.test(file.name)&&file.size>240000)throw new Error("Choose a text file smaller than 240 KB.");
+  return file;
+}
 export default function FlowdocsShell({ children }: { children: React.ReactNode }) {
   const { user, loading, logout } = useAuth();
   const [location, setLocation] = useLocation();
@@ -81,6 +92,44 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
   const status=trpc.subscriptions.status.useQuery(undefined,{enabled:!!user,retry:false});
   const owner=trpc.subscriptions.ownerTest.useQuery(undefined,{enabled:!!user});
   const notifications=trpc.notifications.list.useQuery(undefined,{enabled:!!user});
+
+  const [dragging,setDragging]=useState(false);
+  const [dropped,setDropped]=useState<File|null>(null);
+  useEffect(()=>{
+    if(!user)return;
+    let depth=0;
+    const reset=()=>{depth=0;setDragging(false)};
+    const external=(e:DragEvent)=>e.dataTransfer?.types.includes("Files");
+    const enter=(e:DragEvent)=>{if(external(e)){e.preventDefault();depth++;setDragging(true)}};
+    const leave=(e:DragEvent)=>{if(depth&&(--depth===0||!e.relatedTarget&&e.clientX===0&&e.clientY===0))reset()};
+    const over=(e:DragEvent)=>{if(external(e)){e.preventDefault();e.dataTransfer!.dropEffect="copy"}};
+    const drop=(e:DragEvent)=>{
+      reset();
+      if(!external(e)&&!e.dataTransfer?.files.length)return;
+      e.preventDefault();e.stopPropagation();
+      try{
+        const file=droppedDocument(e.dataTransfer!.files);
+        if(workspaceAccess.isError||workspaceAccess.isLoading)throw new Error("Wait until your workspace is ready, then drop the file again.");
+        if(dropped||document.querySelector('dialog[open],[role="alertdialog"],[role="dialog"][data-state="open"]'))throw new Error("Finish the current step before dropping a file.");
+        if(!["/dashboard","/documents","/create"].includes(location)&&!window.confirm("Open this file as a new document? Unsaved changes on this screen may be lost. Cancel to stay and save first."))return;
+        setDropped(file);setMenuOpen(false);setSearch("");
+        if(location!=="/create")setLocation("/create");
+      }catch(err){toast.error(err instanceof Error?err.message:"Choose a document to upload.")}
+    };
+    window.addEventListener("dragenter",enter,true);
+    window.addEventListener("dragleave",leave,true);
+    window.addEventListener("dragover",over,true);
+    window.addEventListener("drop",drop,true);
+    window.addEventListener("dragend",reset);window.addEventListener("blur",reset);
+    return ()=>{
+      window.removeEventListener("dragenter",enter,true);
+      window.removeEventListener("dragleave",leave,true);
+      window.removeEventListener("dragover",over,true);
+      window.removeEventListener("drop",drop,true);
+      window.removeEventListener("dragend",reset);window.removeEventListener("blur",reset);
+    };
+  },[user,location,setLocation,dropped,workspaceAccess.isError,workspaceAccess.isLoading]);
+  useEffect(()=>{if(location!=="/create"||!user)setDropped(null)},[location,user?.id]);
   const searchEnabled=!!user&&search.trim().length>=2;
   const docs=trpc.documents.list.useQuery(undefined,{enabled:searchEnabled});
   const templates=trpc.templates.list.useQuery(undefined,{enabled:searchEnabled});
@@ -126,6 +175,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
 
   return (
     <div className={`app-frame fd-workspace ${sidebarCollapsed?"fd-sidebar-collapsed":""} ${dark?"fd-workspace-dark":""} ${location==="/dashboard"?"fd-workspace-overview":""}`}>
+      {dragging&&<div role="status" style={{position:"fixed",inset:0,zIndex:2147483646,pointerEvents:"none",display:"grid",placeItems:"center",background:"#06244c77"}}><div style={{background:"white",border:"2px dashed #1768dd",padding:"32px 44px",borderRadius:18,color:"#10294b",textAlign:"center"}}><FileText size={32} style={{margin:"0 auto 10px"}}/><strong>Drop to start a new document</strong><p>One PDF, Word (.docx) or text file</p></div></div>}
       <aside id="flowdocs-workspace-nav" className={`app-sidebar ${menuOpen ? "app-sidebar-open" : ""}`}>
         <div className="sidebar-head"><div><FlowMark inverse/><div className="workspace-context"><span title={workspace.data?.organizationName||undefined}>{workspace.data?.organizationName||"ORGANIZATION WORKSPACE"}</span><button type="button" title="Edit workspace profile" aria-label={`Edit workspace profile: ${workspace.data?.workspaceName??"Default workspace"}`} onClick={()=>navigate("/settings")}><span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{workspace.data?.workspaceName??"Default workspace"}</span><Settings2 size={14} aria-hidden="true" style={{flexShrink:0}} /></button></div></div><button className="mobile-menu-close" aria-label="Close navigation" onClick={() => setMenuOpen(false)}><X size={18} /></button></div>
         <button className="new-document-button" title="New document" aria-label="New document" onClick={() => navigate("/create")}><Plus size={17} /><span>New document</span></button>
@@ -175,7 +225,7 @@ export default function FlowdocsShell({ children }: { children: React.ReactNode 
             <button aria-label="Account settings" onClick={()=>navigate("/settings")}><Avatar className="top-avatar"><AvatarFallback>{user.name?.split(/\s+/).slice(0,2).map(n=>n[0]).join("").toUpperCase() ?? "FD"}</AvatarFallback></Avatar></button>
           </div>
         </header>
-        <main className="workspace-content">{workspaceAccess.isError && location !== "/admin" ? <section className="panel p-6" role="alert"><h1 className="text-2xl font-semibold">Choose an available workspace</h1><p className="mt-3">{workspaceAccess.error.message}</p><p className="mt-3">Use the Active workspace menu to return to your workspace.</p></section> : workspaceAccess.data && (((location === "/billing" || location === "/pay") && workspaceAccess.data.role !== "owner") || (location.startsWith("/settings") && workspaceAccess.data.role === "member")) ? <section className="panel p-6"><h1 className="text-2xl font-semibold">Managed by your workspace {location.startsWith("/settings") ? "administrator" : "owner"}</h1><p className="mt-3">Your role gives you access to document and waiver workflows. Ask the workspace owner to update these settings.</p><Button className="mt-5" onClick={() => navigate("/dashboard")}>Back to overview</Button></section> : children}</main>
+        <main className="workspace-content">{workspaceAccess.isError && location !== "/admin" ? <section className="panel p-6" role="alert"><h1 className="text-2xl font-semibold">Choose an available workspace</h1><p className="mt-3">{workspaceAccess.error.message}</p><p className="mt-3">Use the Active workspace menu to return to your workspace.</p></section> : workspaceAccess.data && (((location === "/billing" || location === "/pay") && workspaceAccess.data.role !== "owner") || (location.startsWith("/settings") && workspaceAccess.data.role === "member")) ? <section className="panel p-6"><h1 className="text-2xl font-semibold">Managed by your workspace {location.startsWith("/settings") ? "administrator" : "owner"}</h1><p className="mt-3">Your role gives you access to document and waiver workflows. Ask the workspace owner to update these settings.</p><Button className="mt-5" onClick={() => navigate("/dashboard")}>Back to overview</Button></section> : <DocumentDrop.Provider value={dropped?{file:dropped,consume:()=>setDropped(null)}:null}>{children}</DocumentDrop.Provider>}</main>
       </section>
     </div>
   );
