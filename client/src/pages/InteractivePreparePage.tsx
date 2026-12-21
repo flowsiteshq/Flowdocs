@@ -542,6 +542,13 @@ export function DocumentPlacementEditor({documentId,inStudio=false}:{documentId:
     fieldsMutation.mutate({id:documentId,fields:signing,draftSigners:signers,signingMode,expectedFileKey:detailQuery.data.document.fileKey??undefined,sealPlacements:artworkPlacements()});
   };
 
+  const fillRequested=useRef(new URLSearchParams(window.location.search).get("mode")==="fill");
+  useEffect(()=>{
+    if(fillRequested.current && previewReady && docRef.current && pageSize && detailQuery.data?.document.status==="draft" && !unfinished && (!studioSource||studioContent.data) && layoutQuery.isSuccess && !layoutQuery.isFetching){
+      fillRequested.current=false;
+      setPersonal(true);
+    }
+  },[previewReady,pageSize,detailQuery.data,unfinished,studioSource,studioContent.data,layoutQuery.isSuccess,layoutQuery.isFetching]);
   if(detailQuery.data&&detailQuery.data.document.status!=="draft")return <div className="workflow-empty"><h1>Only drafts can be prepared</h1><p>Sent and signed documents are locked.</p><Button onClick={()=>setLocation("/documents/"+documentId)}>View document</Button></div>;
   const saving=fieldsMutation.isPending||uploadMutation.isPending||layoutQuery.isLoading||layoutQuery.isFetching||layoutQuery.isError;
   const ready=!!detailQuery.data?.document.fileKey&&!saving;
