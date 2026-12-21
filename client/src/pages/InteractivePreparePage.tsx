@@ -195,6 +195,135 @@ type FieldTool = (typeof tools)[number] | typeof sealTool | typeof logoTool;
 type PlacedField = FieldTool & FieldGeometry & { page: number; isRequired:boolean; signerOrder?:number };
 type FieldInteraction={index:number;pointerId:number;kind:"move"|"resize";clientX:number;clientY:number;geometry:FieldGeometry};
 
+
+type PersonalBox=FieldGeometry & {page:number;label:string;answer:string};
+async function filledCopy(source:Uint8Array,answers:PersonalBox[]){
+  const {PDFDocument}=await import("pdf-lib");
+  const out=await PDFDocument.load(source,{updateMetadata:false});
+  const filled=answers.filter(b=>b.answer.trim());
+  if(!filled.length)throw new Error("Fill at least one field before downloading.");
+  if(out.getForm().getFields().length)out.getForm().flatten({updateFieldAppearances:false});
+  for(const n of new Set(filled.map(f=>f.page))){
+    const p=out.getPage(n-1),{x,y,width,height}=p.getCropBox();
+    if(p.getRotation().angle%360)throw new Error("Rotate this page upright before filling.");
+    const c=document.createElement("canvas");
+    c.width=1800;c.height=Math.min(3500,Math.round(1800*height/width));
+    const ctx=c.getContext("2d")!;
+    for(const f of filled.filter(f=>f.page===n)){
+      const left=f.x*c.width/100,top=f.y*c.height/100,w=f.width*c.width/600,h=f.height*c.height/800;
+      ctx.save();ctx.translate(left,top);ctx.fillStyle="#0f2242";ctx.strokeStyle="#0f2242";
+      if(f.label==="Checkbox"){
+        ctx.lineWidth=Math.max(2,h*.11);ctx.beginPath();ctx.moveTo(w*.12,h*.46);ctx.lineTo(w*.4,h*.8);ctx.lineTo(w*.89,h*.14);ctx.stroke();
+      }else{
+        const style=f.label==="Signature"||f.label==="Initials"?"italic ":"";
+        let size=Math.min(h*.8,c.width/44);
+        const family=style?"serif":"sans-serif";
+        ctx.font=style+size+"px "+family;
+        size=Math.min(size,size*(w-3)/Math.max(1,ctx.measureText(f.answer).width));
+        if(size<9)throw new Error("An answer on page "+n+" is too long. Shorten it or use another field.");
+        ctx.font=style+size+"px "+family;ctx.textBaseline="middle";ctx.fillText(f.answer,1.5,h*.51,w-3);
+      }
+      ctx.restore();
+    }
+    const layer=await out.embedPng(c.toDataURL("image/png"));
+    p.drawImage(layer,{x,y,width,height});c.width=c.height=0;
+  }
+  return out.save();
+}
+
+function FillMyself({doc,fields,title,close}:{doc:import("pdfjs-dist").PDFDocumentProxy;fields:PlacedField[];title:string;close:()=>void}){
+  const [num,go]=useState(1),[zoom,scale]=useState(100);
+  const [boxes,setBoxes]=useState<PersonalBox[]>(()=>fields.filter(f=>!isBrand(f.type)).map(f=>({...f,answer:""})));
+  const [selected,pick]=useState(-1),[mode,tool]=useState("");
+  const [image,setImage]=useState(""),[error,fail]=useState(""),[busy,wait]=useState(false);
+  const [saved,mark]=useState(false);
+  const scanned=useRef(new Set<number>()),dialog=useRef<HTMLDialogElement>(null);
+  const active=boxes[selected];
+  const filled=boxes.filter(f=>f.answer.trim()).length;
+  const exit=()=>{if(!busy&&(saved||!filled||window.confirm("Close without downloading? Your answers will be lost.")))close()};
+  useEffect(()=>{const el=dialog.current!;el.showModal();return()=>el.close()},[]);
+  useEffect(()=>{
+    if(!filled||saved)return;
+    const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=""};
+    window.addEventListener("beforeunload",guard);return()=>window.removeEventListener("beforeunload",guard)
+  },[filled,saved]);
+  useEffect(()=>{
+    let live=true;setImage("");fail("");pick(-1);tool("");
+    void (async()=>{
+      const pdf=await doc.getPage(num);if(!live)return;
+      if(pdf.rotate%360)throw new Error("This page is rotated. Use an upright PDF for this page.");
+      const base=pdf.getViewport({scale:1});
+      const viewport=pdf.getViewport({scale:Math.min(1500/base.width,2600/base.height)});
+      const c=document.createElement("canvas");c.width=Math.ceil(viewport.width);c.height=Math.ceil(viewport.height);
+      await pdf.render({canvas:c,canvasContext:c.getContext("2d")!,viewport}).promise;
+      if(!live)return;
+      const preview=c.toDataURL("image/jpeg",.94);c.width=c.height=0;
+      if(!scanned.current.has(num)){
+        const result=await inspectForm(pdf,boxes.filter(f=>f.page===num)).catch(()=>({items:[]}));
+        if(!live)return;
+        scanned.current.add(num);setBoxes(old=>[...old,...result.items.map(b=>({...b,answer:""}))]);
+      }
+      setImage(preview);
+    })().catch(e=>{if(live)fail(e.message||"Page unavailable")});
+    return()=>{live=false}
+  },[num,doc]);
+  function change(index:number,answer:string){
+    setBoxes(old=>old.map((b,i)=>i===index?{...b,answer}:b));mark(false);fail("");
+  }
+  async function download(){
+    wait(true);fail("");
+    try{
+      const bytes=await filledCopy(await doc.getData(),boxes);
+      const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:"application/pdf"}));
+      link.download=(title.replace(/\.pdf$/i,"")||"Document")+" - filled.pdf";
+      document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),60000);mark(true);
+    }catch(e){fail(e instanceof Error?e.message:"Unable to download. Try again.")}finally{wait(false)}
+  }
+
+  return <dialog className="fd-personal" aria-label="Fill it myself" ref={dialog} onCancel={e=>{e.preventDefault();exit()}}>
+    <style>{`
+    dialog.fd-personal[open]{position:fixed;inset:0;margin:auto;display:flex;flex-direction:column;width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;background:#e8eff7;color:#132747;padding:0;border:none}
+    .fd-personal .personal-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:white;padding:9px 14px;border-bottom:1px solid #d4deeb}
+    .fd-personal .personal-row button,.fd-personal .personal-row select,.fd-personal .personal-row input{background:white;color:#193558;border:1px solid #c2d3e5;border-radius:7px;padding:6px 10px;font-size:14px;min-width:0}
+    .fd-personal .personal-row button:disabled{opacity:.45}
+    .fd-personal .personal-row button.primary{background:#155cde;color:white}
+    .fd-personal .personal-page input{position:absolute;appearance:none;min-width:0;min-height:0;border:1px solid #2572df80;background:#2676ff1a;padding:0;color:#102349;border-radius:1px;box-sizing:border-box;cursor:text}
+    .fd-personal .personal-page input:focus{outline:2px solid #125fe9;background:white;z-index:2}
+    .fd-personal .personal-page input[type=checkbox]{appearance:auto;margin:0;cursor:pointer;accent-color:#125fe9}
+    `}</style>
+    <div className="personal-row"><strong>Fill it myself</strong><span style={{flex:1,fontSize:13}}>{filled} filled · {saved?"Download started":"Answers stay in this tab"}</span>
+      <button disabled={busy} onClick={exit}>Close</button>
+      <button className="primary" disabled={!filled||busy||!image} onClick={download}>{busy?"Preparing…":"Download PDF"}</button></div>
+    <fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
+    <div className="personal-row"><button disabled={num<=1} onClick={()=>go(num-1)}>Previous</button>
+    <select aria-label="Page" value={num} onChange={e=>go(Number(e.target.value))}>{Array.from({length:doc.numPages},(_,i)=><option key={i} value={i+1}>Page {i+1} of {doc.numPages}</option>)}</select>
+    <button disabled={num>=doc.numPages} onClick={()=>go(num+1)}>Next</button>
+    <select aria-label="Zoom" value={zoom} onChange={e=>scale(Number(e.target.value))}>{[75,100,125,150,200].map(z=><option key={z} value={z}>{z}%</option>)}</select>
+    <select aria-label="Add a field" value={mode} onChange={e=>{tool(e.target.value);pick(-1)}}><option value="">+ Add field</option>{["Text field","Checkbox","Signature","Initials","Date"].map(t=><option key={t}>{t}</option>)}</select>
+    <small>{mode?"Click the page to place your field.":"Click a blue field to fill it. Blank fields stay empty."}</small></div>
+    {active&&active.page===num&&<div className="personal-row"><strong>{active.label}</strong>
+      {active.label!=="Checkbox"&&<input style={{flex:1}} aria-label="Edit selected answer" value={active.answer} placeholder={active.label==="Signature"?"Type your own signature":"Enter your answer"} onChange={e=>change(selected,e.target.value)}/>}
+      <button onClick={()=>{setBoxes(old=>old.filter((_,i)=>i!==selected));pick(-1);mark(false)}}>Remove field</button></div>}
+    </fieldset>
+    {error&&<div role="alert" style={{background:"#fff2dc",padding:10}}>{error}</div>}
+    <div key={num} style={{flex:1,overflow:"auto",padding:12,pointerEvents:busy?"none":"auto"}}>
+    {!image&&!error&&<p role="status">Preparing page {num}…</p>}
+    {image&&<div className="personal-page" style={{width:Math.max(800,Math.min(1140,window.innerWidth-54))*zoom/100,position:"relative",margin:"0 auto",cursor:mode?"crosshair":"default"}}>
+      <img alt={"Form page "+num} src={image} draggable={false} style={{display:"block",width:"100%"}} onClick={e=>{
+        if(!mode){pick(-1);return}
+        const r=e.currentTarget.getBoundingClientRect();
+        const box=normalizeFieldGeometry({x:(e.clientX-r.left)*100/r.width,y:(e.clientY-r.top)*100/r.height,width:mode==="Checkbox"?12:140,height:mode==="Checkbox"?12:22});
+        setBoxes(old=>[...old,{...box,page:num,answer:"",label:mode}]);pick(boxes.length);tool("");
+      }}/>
+      {boxes.map((f,i)=>f.page!==num?null:<input key={i} aria-label={f.label+" "+(i+1)} title={f.label}
+        type={f.label==="Checkbox"?"checkbox":"text"} checked={f.label==="Checkbox"?!!f.answer:undefined}
+        value={f.answer} disabled={busy} onFocus={()=>{if(f.label!=="Checkbox")pick(i)}} onClick={()=>pick(i)} onChange={e=>change(i,f.label==="Checkbox"?(e.target.checked?"Yes":""):e.target.value)}
+        style={{left:f.x+"%",top:f.y+"%",width:f.width/6+"%",height:f.height/8+"%",fontSize:Math.max(8,Math.min(18,f.height,f.width*1.6/Math.max(1,f.answer.length)))*zoom/100,fontStyle:f.label==="Signature"?"italic":"normal",outline:selected===i?"2px solid #145cdc":undefined}}/>)}
+    </div>}</div>
+    <div style={{padding:"6px 12px",background:"white",fontSize:12}}>Download your copy before leaving. No email, send credit or signing certificate. Added text and typed signatures are visible on the PDF.</div>
+  </dialog>
+}
+
 export default function InteractivePreparePage(){
   const [,params]=useRoute("/prepare/:id");
   return <DocumentPlacementEditor documentId={Number(params?.id)}/>;
@@ -211,6 +340,7 @@ export function DocumentPlacementEditor({documentId,inStudio=false}:{documentId:
   const brandQuery=trpc.brandKit.get.useQuery();
   const brand=layoutQuery.data?.brand??brandQuery.data;
   const sealAvailable=!!brand?.companyName&&!!(brand.sealCenter==="logo"?brand.logo:brand.monogram);
+  const [personal,setPersonal]=useState(false);
   const [previewReady,setPreviewReady]=useState(false);
   const [documentPreview,setDocumentPreview]=useState<PreparedPreview|null>(null);
   const previewMutation=trpc.documents.previewLayout.useMutation({onError:e=>toast.error(e.message||"Could not generate preview.")});
@@ -454,7 +584,7 @@ export function DocumentPlacementEditor({documentId,inStudio=false}:{documentId:
 .fd-wide-editor .fd-prepare-zoom button{font-size:11px;padding:5px}
 .fd-wide-editor .fd-page-navigation{font-size:11px;gap:3px}
 }
-`}</style><header className="editor-header"><button className="back-link" onClick={()=>inStudio?backToStudio():setLocation("/documents")}><ArrowLeft size={16} /> {inStudio?"Back to writing":"Documents"}</button><div className="editor-title"><strong>{fileName}</strong><span>{detailQuery.data?.document.fileUrl ? "PDF preview · save your layout before sending" : "Attach a PDF to unlock recipient routing"}</span></div><div><Button variant="outline" onClick={()=>setFocusMode(v=>!v)}>{focusMode?"Show workspace":"Full screen"}</Button>{!inStudio&&(!detailQuery.data?.document.fileKey||detailQuery.data.document.fileKey.includes("/studio-"))&&<Button variant="outline" onClick={()=>setLocation("/studio?draft="+documentId)}>Edit in Studio</Button>}<Button variant="outline" onClick={() => templateMutation.mutate({ name: detailQuery.data?.document.title ?? "Flowdocs template", sourceDocumentId: documentId })}>Save as template</Button><Button variant="outline" disabled={!ready||previewMutation.isPending} onClick={()=>void openDocumentPreview()}><Eye size={16}/> {previewMutation.isPending?"Rendering preview…":"Preview document"}</Button><Button variant="outline" disabled={!ready} onClick={()=>savePlacements(false)}>Save layout</Button><Button className="flow-button flow-button-dark" disabled={!ready||unfinished||!!nextSignerNeedingField&&!canPlace} title={!recipientFields.length?"Add at least one signing field to continue to Step 4.":undefined} onClick={()=>nextSignerNeedingField?addField(tools[0],undefined,nextSignerNeedingField):savePlacements(true)}>{nextSignerNeedingField?"Add signature · "+signerLabel(nextSignerNeedingField,signers):"Review & send"} <ArrowRight size={16} /></Button></div></header>{unfinished&&<div className="fd-template-unfinished-notice"><strong>Complete your document information first.</strong> This draft still has template placeholders. <button onClick={()=>backToStudio()}>Back to writing</button></div>}<div className="editor-body"><aside className="field-toolbox"><div className="fd-signer-panel"><div className="fd-signer-heading"><strong>Document signers</strong><span>{signers.length}</span></div><p>Choose a signer, then click Signature or drag it onto the PDF.</p>
+`}</style><header className="editor-header"><button className="back-link" onClick={()=>inStudio?backToStudio():setLocation("/documents")}><ArrowLeft size={16} /> {inStudio?"Back to writing":"Documents"}</button><div className="editor-title"><strong>{fileName}</strong><span>{detailQuery.data?.document.fileUrl ? "PDF preview · save your layout before sending" : "Attach a PDF to unlock recipient routing"}</span></div><div><Button style={{background:"#087764",color:"white"}} disabled={!canPlace||!previewReady||!docRef.current} onClick={()=>setPersonal(true)}>Fill it myself</Button><Button variant="outline" onClick={()=>setFocusMode(v=>!v)}>{focusMode?"Show workspace":"Full screen"}</Button>{!inStudio&&(!detailQuery.data?.document.fileKey||detailQuery.data.document.fileKey.includes("/studio-"))&&<Button variant="outline" onClick={()=>setLocation("/studio?draft="+documentId)}>Edit in Studio</Button>}<Button variant="outline" onClick={() => templateMutation.mutate({ name: detailQuery.data?.document.title ?? "Flowdocs template", sourceDocumentId: documentId })}>Save as template</Button><Button variant="outline" disabled={!ready||previewMutation.isPending} onClick={()=>void openDocumentPreview()}><Eye size={16}/> {previewMutation.isPending?"Rendering preview…":"Preview document"}</Button><Button variant="outline" disabled={!ready} onClick={()=>savePlacements(false)}>Save layout</Button><Button className="flow-button flow-button-dark" disabled={!ready||unfinished||!!nextSignerNeedingField&&!canPlace} title={!recipientFields.length?"Add at least one signing field to continue to Step 4.":undefined} onClick={()=>nextSignerNeedingField?addField(tools[0],undefined,nextSignerNeedingField):savePlacements(true)}>{nextSignerNeedingField?"Add signature · "+signerLabel(nextSignerNeedingField,signers):"Review & send"} <ArrowRight size={16} /></Button></div></header>{unfinished&&<div className="fd-template-unfinished-notice"><strong>Complete your document information first.</strong> This draft still has template placeholders. <button onClick={()=>backToStudio()}>Back to writing</button></div>}<div className="editor-body"><aside className="field-toolbox"><div className="fd-signer-panel"><div className="fd-signer-heading"><strong>Document signers</strong><span>{signers.length}</span></div><p>Choose a signer, then click Signature or drag it onto the PDF.</p>
     <div className="fd-signer-list" role="group" aria-label="Choose active signer">{signers.map((signer,i)=><button type="button" key={i} aria-pressed={activeSigner===i+1} disabled={!ready} onClick={()=>{setSelectedField(null);setActiveSigner(i+1)}} style={{"--signer-color":signerColor(i+1)} as React.CSSProperties}><span className="fd-signer-avatar">{i+1}</span><span className="fd-signer-name"><strong>Signer {i+1}</strong><small>{signer.role||detailQuery.data?.recipients.find(r=>r.signingOrder===i+1)?.name||"Assign name later"}</small></span>{activeSigner===i+1&&<span className="fd-signer-active">✓</span>}</button>)}</div>
     <label className="fd-signer-role">Role (optional)<input maxLength={60} aria-label="Active signer role" value={signers[activeSigner-1]?.role??""} placeholder="e.g. Client, witness" disabled={!ready} onChange={e=>setSigners(list=>list.map((r,i)=>i===activeSigner-1?{role:e.target.value}:r))}/></label>
     <div className="fd-signer-actions"><button disabled={!ready||signers.length>=MAX_DRAFT_SIGNERS} onClick={addSigner}><Plus size={14}/> Add signer</button>{signers.length>1&&<button disabled={!ready} onClick={removeSigner} title="Remove last signer if unassigned"><Trash2 size={13}/> Last</button>}</div>
@@ -498,5 +628,5 @@ export function DocumentPlacementEditor({documentId,inStudio=false}:{documentId:
   <div ref={viewportRef} className="fd-prepare-viewport" aria-label="Scrollable document canvas"><div className="fd-prepare-page-stage"><div ref={canvasRef} className="prepared-document interactive-document fd-sized-page" style={{aspectRatio:pageRatio,height:"auto",width:displayWidth}} onDragOver={e=>{if(e.dataTransfer.types.includes("application/x-flowdocs-seal")||e.dataTransfer.types.includes("application/x-flowdocs-field")){e.preventDefault();e.dataTransfer.dropEffect="copy"}}} onDrop={e=>{const label=e.dataTransfer.getData("application/x-flowdocs-field");const tool=e.dataTransfer.getData("application/x-flowdocs-seal")==="seal"?sealTool:[...tools,logoTool].find(t=>t.label===label);if(tool){e.preventDefault();const bounds=e.currentTarget.getBoundingClientRect();addField(tool,{x:(e.clientX-bounds.left)/bounds.width*100,y:(e.clientY-bounds.top)/bounds.height*100},Number(e.dataTransfer.getData("application/x-flowdocs-signer"))||activeSigner)}}} onPointerMove={moveActiveField} onPointerUp={finishInteraction} onPointerCancel={finishInteraction} onLostPointerCapture={finishInteraction}>{detailQuery.data?.document.fileUrl ? pageSize&&!pageSize.sealSupported?<iframe className="pdf-canvas-preview" src={detailQuery.data.document.fileUrl+"#page="+page+"&view=Fit&toolbar=0&navpanes=0&scrollbar=0"} title="Uploaded PDF preview"/>:<Suspense fallback={<div>Loading PDF preview…</div>}><PreparePdfCanvas docRef={docRef} pageRef={pdfPage} key={detailQuery.data.document.fileKey} url={`/api/documents/${documentId}/pdf?version=prepare&revision=${encodeURIComponent(detailQuery.data.document.fileKey??"")}`} page={page} displayWidth={displayWidth} onReady={setPreviewReady}/></Suspense> : <div className="prepared-placeholder"><div className="prepared-doc-header"><span>FLOWDOCS / PREPARED</span><span>Secure draft</span></div><h1>{detailQuery.data?.document.title ?? "Your agreement"}</h1><p>Attach a PDF from the field panel, then drag the fields recipients must complete onto the document.</p><div className="prepared-copy"><i /><i /><i /><i /><i /></div><div className="prepared-section"><strong>Signature fields</strong><p>Fields remain positioned exactly where you place them.</p></div></div>}{fields.map((field,index)=>field.page===page&&<div className={`placed-field ${field.height<16||field.width<30?"fd-compact-blank":""} placed-field-${field.type} fd-resizable-field ${!isBrand(field.type)?"fd-assigned-field":""} ${selectedField===index?"fd-field-selected":""}`} key={`${field.type}-${index}`} style={{top:`${field.y}%`,left:`${field.x}%`,width:`${fieldPercentSize(field).width}%`,height:`${fieldPercentSize(field).height}%`,...(!isBrand(field.type)?{"--signer-color":signerColor(field.signerOrder??1)}:{})} as React.CSSProperties}>
     <button type="button" className="fd-field-drag" aria-label={`Move ${field.label} field ${index+1}${isBrand(field.type)?"":" — "+signerLabel(field.signerOrder??1,signers)}`} onFocus={()=>setSelectedField(index)} onPointerDown={event=>startInteraction(event,index,"move")} onKeyDown={event=>{const moves:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};const delta=moves[event.key];if(delta){event.preventDefault();setFields(current=>current.map((item,i)=>i===index?{...item,...moveFieldGeometry(item,delta[0],delta[1])}:item));}}}>{field.type==="seal"&&brand?<div className="fd-placed-seal-art"><Seal kit={brand}/></div>:field.type==="logo"&&brand?.logo?<img className="fd-placed-logo-art" src={brand.logo} alt="Company logo"/>:<><span className="fd-field-signer-number">{field.signerOrder??1}</span><field.icon size={14}/><span>{field.label}</span></>}</button>
     <button type="button" className="fd-field-resize" aria-label={`Resize ${field.label} field ${index+1}`} title="Drag to resize; arrow keys also adjust size" onFocus={()=>setSelectedField(index)} onPointerDown={event=>startInteraction(event,index,"resize")} onKeyDown={event=>{const moves:Record<string,[number,number]>={ArrowLeft:[-6,0],ArrowRight:[6,0],ArrowUp:[0,-8],ArrowDown:[0,8]};const delta=moves[event.key];if(delta){event.preventDefault();setFields(current=>current.map((item,i)=>i===index?{...item,...resizeFieldGeometry(item,item.width+delta[0],item.height+delta[1])}:item));}}}><Maximize2 size={12}/></button>
-  </div>)}</div></div></div>{pageCount>1&&<nav className="fd-page-navigation" aria-label="Document page navigation"><button type="button" disabled={page<=1} onClick={()=>selectPage(adjacentDocumentPage(page,-1,pageCount))}><ArrowLeft size={16}/> Previous page</button><label><span>Page</span><select aria-label="Go directly to document page" value={page} onChange={e=>selectPage(Number(e.target.value))}>{Array.from({length:pageCount},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}</select><strong>of {pageCount}</strong></label><button type="button" disabled={page>=pageCount} onClick={()=>selectPage(adjacentDocumentPage(page,1,pageCount))}>{page>=pageCount?"Last page":"Next page"}<ArrowRight size={16}/></button></nav>}</main></div>{documentPreview&&<PreparedDocumentPreview preview={documentPreview} onClose={()=>setDocumentPreview(null)}/>}</div>;
+  </div>)}</div></div></div>{pageCount>1&&<nav className="fd-page-navigation" aria-label="Document page navigation"><button type="button" disabled={page<=1} onClick={()=>selectPage(adjacentDocumentPage(page,-1,pageCount))}><ArrowLeft size={16}/> Previous page</button><label><span>Page</span><select aria-label="Go directly to document page" value={page} onChange={e=>selectPage(Number(e.target.value))}>{Array.from({length:pageCount},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}</select><strong>of {pageCount}</strong></label><button type="button" disabled={page>=pageCount} onClick={()=>selectPage(adjacentDocumentPage(page,1,pageCount))}>{page>=pageCount?"Last page":"Next page"}<ArrowRight size={16}/></button></nav>}</main></div>{personal&&docRef.current&&<FillMyself doc={docRef.current} fields={fields} title={fileName} close={()=>setPersonal(false)}/>}{documentPreview&&<PreparedDocumentPreview preview={documentPreview} onClose={()=>setDocumentPreview(null)}/>}</div>;
 }
