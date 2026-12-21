@@ -1,5 +1,6 @@
 import { workspaceDraftScope } from "@/lib/workspaceSelection";
-import { useEffect, useRef, useState } from "react";
+import { DocumentDrop } from "../components/FlowdocsShell";
+import { useEffect, useRef, useState, useContext } from "react";
 import { Link, useLocation } from "wouter";
 import { ArrowRight, ArrowLeft, Check, CheckCircle2, ChevronDown, Download, FileText, FileUp, Loader2, Mic, Plus, Save, Sparkles, Timer, Trash2, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -221,8 +222,20 @@ function ExpressWorkspace({ userId }: { userId: number | string }) {
     finally { setUploading(false); if (fileInput.current) fileInput.current.value = ""; }
   };
 
+  const incomingDrop=useContext(DocumentDrop);
+  const handledDrop=useRef<File|null>(null);
+  useEffect(()=>{
+    if(!incomingDrop){handledDrop.current=null;return}
+    const {file,consume}=incomingDrop;
+    if(handledDrop.current===file)return;
+    handledDrop.current=file;
+    consume();
+    if(busy||pendingReplacement){toast.error("Finish the current step and drop the file again.");return}
+    replaceSafely(()=>void importFile(file));
+  },[incomingDrop]);
+
   return <div className="fd-express" style={{paddingBottom:120}}>
-    <header className="fd-express-heading"><div><span className="fd-express-eyebrow"><Sparkles size={15} /> CREATE WITH KAI</span><h1>Create a document</h1><p>Describe it to Kai, upload a file or start with a template.</p></div><div className="fd-express-heading-actions"><Link href="/kai?voice=1"><Mic size={16} /> Talk to Kai</Link><Link href="/studio">Document Studio <ArrowRight size={16} /></Link></div></header>
+    <header className="fd-express-heading"><div><span className="fd-express-eyebrow"><Sparkles size={15} /> CREATE WITH KAI</span><h1>Create a document</h1><p>Drop a PDF, Word (.docx) or text file here, describe it to Kai, or choose a template.</p></div><div className="fd-express-heading-actions"><Link href="/kai?voice=1"><Mic size={16} /> Talk to Kai</Link><Link href="/studio">Document Studio <ArrowRight size={16} /></Link></div></header>
     <div className="fd-express-steps" aria-label="Creation steps"><span className={!draft ? "is-current" : "is-complete"}><i>{draft ? <Check size={13} /> : "1"}</i> Describe</span><b>—</b><span className={draft ? showSigners ? "is-complete" : "is-current" : ""}><i>{showSigners ? <Check size={13} /> : "2"}</i> Review & edit</span><b>—</b><span className={draft && showSigners ? "is-current" : ""}><i>3</i> Save or send</span><small><Timer size={14} /> Drafts stay in this tab</small></div>
     {initial?.draft && draft && draft.title===initial.draft.title && <div className="fd-express-finish"><strong>{saved?"Saved document":"Resume draft"} · {draft.title}</strong><button className="fd-express-primary" onClick={()=>reviewHeading.current?.scrollIntoView({block:"center"})}>Continue editing</button></div>}
     <section className="fd-express-compose" aria-label="Describe your document">
@@ -234,6 +247,7 @@ function ExpressWorkspace({ userId }: { userId: number | string }) {
     </section>
     <div className="fd-express-start-options"><button disabled={busy} aria-expanded={showTemplates} onClick={() => setShowTemplates(!showTemplates)}><Wand2 size={17} /><span>Use an instant starter</span><ChevronDown size={14} /></button><button disabled={busy} onClick={() => replaceSafely(() => fileInput.current?.click())}><FileUp size={17} />{uploading ? "Importing…" : "Upload PDF, Word or text"}</button><button disabled={busy} onClick={() => replaceSafely(() => replaceDraft({ title: "Untitled document", body: "", category: "custom", source: "blank", missingDetails: [], signerRoles: [], notice: null, elapsedMs: 0 }))}><Plus size={17} />Blank document</button><input ref={fileInput} type="file" accept=".pdf,.docx,.txt" hidden onChange={e => { if (e.target.files?.[0]) void importFile(e.target.files[0]); }} /></div>
     {showTemplates && <section className="fd-express-templates" aria-label="Instant starters">{EXPRESS_CATEGORIES.map(c => <button key={c.id} disabled={busy} onClick={() => buildStarter(c.id)}><FileText size={19} /><strong>{c.label}</strong><span>{c.description}</span><small>Open instantly <ArrowRight size={13} /></small></button>)}</section>}
+    {uploading&&<p role="status">Importing your document…</p>}
     {error && <div className="fd-express-alert" role="alert">{error}<button aria-label="Dismiss error" onClick={() => setError("")}><X size={17} /></button></div>}
     {!sessionAvailable && <p className="fd-express-alert" role="status">This browser cannot retain your draft. Save to your workspace before leaving this page.</p>}
     {draft ? <section className="fd-express-review" aria-labelledby="express-review-heading">
