@@ -482,9 +482,14 @@ export async function completeSigningRequest(signingToken: string, signatureValu
     if (useImage && !recipient.signatureKey) throw new Error("Upload a signature image before completing");
     const assignedFields = await tx.select().from(documentFields).where(and(eq(documentFields.documentId, document.id), eq(documentFields.recipientId, recipient.id)));
     const values = new Map(fieldValues.map(field => [field.id, field.value.trim()]));
+    const signedAt = new Date();
+    for (const field of assignedFields) {
+      if (field.fieldType === "date" && /^date signed$/i.test(field.label.trim())) {
+        values.set(field.id, signedAt.toLocaleDateString("en-US", {timeZone:"UTC",month:"2-digit",day:"2-digit",year:"numeric"}));
+      }
+    }
     if(assignedFields.some(field=>field.fieldType==="text"&&field.label==="Checkbox"&&values.get(field.id)&&!["Yes","No"].includes(values.get(field.id)!)))throw new Error("Choose Yes or No for checkbox fields.");
     if (assignedFields.some(field => field.isRequired && field.fieldType !== "signature" && !values.get(field.id)) || (assignedFields.some(field => field.isRequired && field.fieldType === "signature") && !signatureValue.trim())) throw new Error("All required fields must be completed before signing");
-    const signedAt = new Date();
     for (const field of assignedFields) {
       const value = field.fieldType === "signature" ? (useImage ? recipient.signatureUrl : signatureValue) : values.get(field.id);
       if (value) await tx.update(documentFields).set({ value }).where(eq(documentFields.id, field.id));
