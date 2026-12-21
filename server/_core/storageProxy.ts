@@ -64,6 +64,15 @@ export function registerStorageProxy(app: Express) {
       return;
     }
     try {
+      if (token && /\.pdf$/i.test(key)) {
+        const bytes = await storageRead(key);
+        res.set("Cache-Control", "private, no-store");
+        res.set("Referrer-Policy", "no-referrer");
+        res.set("X-Content-Type-Options", "nosniff");
+        res.set("Content-Disposition", 'inline; filename="document.pdf"');
+        res.type("application/pdf").send(bytes);
+        return;
+      }
       const url = await storageGetSignedUrl(key);
       res.set("Cache-Control", "private, no-store");
       res.set("Referrer-Policy", "no-referrer");
