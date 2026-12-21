@@ -36,7 +36,7 @@ export const adminRouter = router({
     const db=await database();
     const [customer]=await db.select({id:users.id,name:users.name,email:users.email}).from(users).where(eq(users.id,input.id));
     if(!customer)throw new TRPCError({code:"NOT_FOUND"});
-    const [usage]=await db.select({created:count(),completed:sql<number>`coalesce(sum(case when ${documents.status} = 'completed' then 1 else 0 end),0)`}).from(documents).where(eq(documents.ownerId,input.id));
+    const [usage]=await db.select({created:count(),drafts:sql<number>`coalesce(sum(case when ${documents.status} = 'draft' then 1 else 0 end),0)`,waiting:sql<number>`coalesce(sum(case when ${documents.status} = 'pending' then 1 else 0 end),0)`,completed:sql<number>`coalesce(sum(case when ${documents.status} = 'completed' then 1 else 0 end),0)`}).from(documents).where(eq(documents.ownerId,input.id));
     const feedback=await db.select().from(customerFeedback).where(eq(customerFeedback.userId,input.id)).orderBy(desc(customerFeedback.createdAt)).limit(100);
     const activity=await db.select().from(adminActivity).where(eq(adminActivity.customerId,input.id)).orderBy(desc(adminActivity.createdAt)).limit(100);
     return {customer,usage,feedback,activity};
