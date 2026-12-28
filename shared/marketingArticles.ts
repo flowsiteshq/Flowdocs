@@ -8,6 +8,344 @@ export type EditorialArticle = {
 const section=(heading:string,paragraphs:string[],checklist?:string[])=>({heading,paragraphs,checklist});
 export const editorialArticles:EditorialArticle[]=[
 {
+  "slug": "esignature-link-not-working",
+  "category": "Electronic signatures",
+  "title": "Electronic Signature Link Not Working? A Troubleshooting Guide",
+  "description": "Diagnose signing links, missing PDF previews and incomplete fields without losing the document or sharing private recipient links.",
+  "intro": "You received an expected agreement, but the link opens an error page, the PDF remains blank or the Finish button is unavailable. Before starting a second signing request, work out which part of the process failed. A delivery problem, a document-rendering problem and a signing-status problem need different fixes. This guide helps both the recipient and the sender resolve the ordinary cases without weakening access controls.",
+  "sections": [
+    {
+      "heading": "First confirm the invitation is legitimate",
+      "paragraphs": [
+        "If you did not expect the agreement, contact the sender using a phone number or address you already know. Do not rely on a number contained in the unexpected email itself. The FTC recommends independently verifying unexpected messages rather than following their links. Never forward your personal signing URL into a group chat or paste it into a public troubleshooting site.",
+        "Once the sender confirms the invitation, check that you are opening the most recent request addressed to you. A sender may have replaced an earlier draft or cancelled a request. A working website homepage does not establish that a particular invitation is active."
+      ]
+    },
+    {
+      "heading": "Isolate the problem without losing your work",
+      "paragraphs": [
+        "An error before the document appears usually calls for a different response from an error during submission. If the page is still displaying your answers, do not reload until you understand whether those answers are saved. For a page that has not loaded at all, close that tab and reopen the verified original invitation in a current supported browser. If the browser displays a certificate or security warning, stop instead of bypassing it.",
+        "When the signing page appears but the PDF canvas does not, try the original PDF viewing option if provided. Review every page, not just the signature box. If you cannot see the document or cannot determine which field belongs to you, ask the sender for assistance rather than approving unseen terms."
+      ],
+      "checklist": [
+        "Invitation missing: check the correct mailbox and spam folder.",
+        "Link unavailable: ask the sender to confirm the request status.",
+        "Blank PDF: try the authorized original-document view.",
+        "Cannot finish: check required fields and consent."
+      ]
+    },
+    {
+      "heading": "What the sender should check in the workspace",
+      "paragraphs": [
+        "Open the existing document record rather than creating a new copy. Confirm that it is still pending, verify the recipient email and check whether an earlier signer must finish first. If the request has already been completed, use the approved completed-copy delivery process instead of sending a new signature request.",
+        "If the recipient reports that a field is missing or covers printed text, inspect the source and the placement layout. Do not silently swap the document while an active request is pending. If a correction requires a new version, explain why the previous request is no longer valid and follow your team's cancellation and replacement procedure."
+      ]
+    },
+    {
+      "heading": "A useful support report takes less than a minute",
+      "paragraphs": [
+        "For example, a fictional contractor reports that the signing page loads on a laptop but not on an older tablet. The sender confirms the request is pending and the intended recipient is correct; the contractor opens it in an updated browser and reviews the original PDF before continuing. If the problem persists, the sender contacts support with the browser version, approximate time, page number and exact error wording.",
+        "A screenshot should exclude the recipient's signing URL, personal information and private document contents. Ask support for an authorized diagnostic channel if more detail is needed. Keep the original agreement intact until the issue is understood. A successful troubleshooting session ends with a readable document and an intentional decision by the actual recipient, not simply a disappearance of the error."
+      ]
+    }
+  ],
+  "related": [
+    [
+      "Electronic signature tools",
+      "/products/electronic-signature"
+    ],
+    [
+      "Recipient experience",
+      "/solutions/customer-experience"
+    ],
+    [
+      "Support center",
+      "/support"
+    ]
+  ],
+  "action": [
+    "Find FlowDocs support",
+    "/support"
+  ],
+  "sources": [
+    [
+      "FTC: How to recognize and avoid phishing scams",
+      "https://consumer.ftc.gov/articles/how-recognize-avoid-phishing-scams"
+    ]
+  ],
+  "publishedAt": "2026-12-28"
+},
+{
+  "slug": "it-operations-agreement-workflow-ownership",
+  "category": "Document management",
+  "title": "How IT and Operations Teams Can Support Agreement Workflows",
+  "description": "Define ownership, access, failure handling and acceptance tests for an agreement process that business teams can actually operate.",
+  "intro": "A sales manager wants to send agreements faster. IT wants predictable access and support. Operations wants a repeatable process instead of another queue to chase. An agreement workflow works best when these groups agree on boundaries before selecting technology. Use this practical ownership model to move from a request to an approved document and a retrievable record.",
+  "sections": [
+    {
+      "heading": "Assign a business owner and a technical owner",
+      "paragraphs": [
+        "The business owner defines the purpose of each agreement, who approves its wording and when a signature is required. The technical owner evaluates account access, device support, service dependencies and failure recovery. Operations owns the daily work queue and escalation process. These can be three people or three hats worn by two people, but the responsibilities should not disappear.",
+        "Write a short workflow specification: source of the document, owner of each approval, intended recipient, expected final record and person responsible for archiving it. Identify the system of record for customer information. Do not assume that a document tool should become the master database for every piece of customer information."
+      ]
+    },
+    {
+      "heading": "Design an access matrix before onboarding",
+      "paragraphs": [
+        "List the roles that draft, review, send, view completed agreements and administer the workspace. Give each role the minimum access required. Check whether the available plan and product actually support the controls your organization needs; a marketing description is not an access-control test.",
+        "Operations should document how to onboard a replacement employee, handle an incorrect recipient and remove access when a team member leaves. IT should verify the actual access outcomes using separate test identities. Protect account credentials and private signing links, and use your organization's approved authentication and device policies."
+      ],
+      "checklist": [
+        "Document owner and backup named.",
+        "Role permissions tested with fictional data.",
+        "Offboarding and access review procedure recorded.",
+        "Recipient-specific links never used as shared credentials."
+      ]
+    },
+    {
+      "heading": "Create an exception queue, not a second inbox",
+      "paragraphs": [
+        "A pending document could be waiting for a signer, blocked by a PDF error or awaiting an internal approval. Give each issue a category, owner and next action. Avoid automatically resending agreements after an ambiguous timeout: first check whether the original request was already created.",
+        "For a fictional equipment-services team, a coordinator prepares a service contract, a supervisor checks its scope, and an authorized colleague sends it. If a recipient cannot open the file, the coordinator records the issue without copying private URLs into tickets; IT checks browser compatibility while the business owner decides whether any correction changes the agreement."
+      ]
+    },
+    {
+      "heading": "Test the lifecycle before handing it to the business",
+      "paragraphs": [
+        "Create two fictional agreements: one simple one-person request and one with multiple reviewers or signers. Walk through draft changes, recipient assignment, an interrupted upload, an unavailable link and completed-copy retrieval. Verify that the agreed source version and completed PDF are distinguishable. Record actual results instead of marking a requirement complete because the interface contains a button.",
+        "After rollout, review a small set of operational measures: number of exceptions awaiting action, median time from approved draft to send, and cases requiring replacement. Use your own measured results, not industry promises. Revisit the workflow whenever permissions, document types or service integrations change."
+      ]
+    }
+  ],
+  "related": [
+    [
+      "Contract lifecycle workflows",
+      "/products/contract-lifecycle"
+    ],
+    [
+      "Agreement workspace",
+      "/solutions/agreement-core"
+    ],
+    [
+      "Training and product learning",
+      "/resources/training"
+    ]
+  ],
+  "action": [
+    "Explore workflow planning",
+    "/solutions/agreement-management"
+  ],
+  "publishedAt": "2026-12-28"
+},
+{
+  "slug": "real-estate-transaction-document-approval-handoff",
+  "category": "Real estate",
+  "title": "Real Estate Transaction Document Approval: A Handoff Checklist",
+  "description": "Build a transaction review queue that separates brokerage approval, client signature and specialist closing instructions.",
+  "intro": "A transaction coordinator receives a revised document just as a client asks whether the earlier copy is ready to sign. The challenge is not merely collecting signatures; it is making sure a person with the right authority releases the correct version. This handoff checklist focuses on administrative coordination, not on selecting legal forms or replacing a brokerage, lender or closing agent.",
+  "sections": [
+    {
+      "heading": "Create one review record for each transaction document",
+      "paragraphs": [
+        "Use an approved transaction reference and a document type, revision number, current owner and due date. Note where the authorized source file lives and whether it is still under internal review. Keep private financial details out of filenames, notification subjects and shared task boards.",
+        "Distinguish internal approval from external agreement. A broker's permission to circulate an approved form does not mean the buyer or seller has accepted it. Similarly, a client acknowledgment does not prove that every closing condition has been satisfied. Keep separate fields for those milestones in your approved transaction tracker."
+      ]
+    },
+    {
+      "heading": "Set a release gate before the request goes out",
+      "paragraphs": [
+        "For a routine administrative acknowledgment, the coordinator checks the address or transaction reference, correct parties, document date, approved wording and latest revision. The designated reviewer records approval for that exact version. If a form is jurisdiction-specific or requires a special delivery or signing method, use the brokerage's approved process.",
+        "Imagine that a fictional property-management team has two versions of a tenant-facing maintenance acknowledgment. Version two corrects the property reference. The coordinator sends version two only after review, records which version was released, and marks version one as superseded. Do not reuse the signing route of a different property just because the document title is similar."
+      ],
+      "checklist": [
+        "Check approved source and exact revision.",
+        "Confirm each recipient and role independently.",
+        "Verify deadlines with the responsible transaction professional.",
+        "Inspect the PDF before releasing the request."
+      ]
+    },
+    {
+      "heading": "Treat specialist closing materials separately",
+      "paragraphs": [
+        "Mortgage disclosures, settlement documents and instruments transferring property can have specialized requirements. Route them to the appropriate lender, title company, attorney or other authorized professional. The CFPB's consumer guidance on reviewing closing documents illustrates why advance review and comparison matter; the ordinary electronic acknowledgment workflow is not a substitute for a closing process.",
+        "If a party notices inconsistent numbers or terms, record the issue and route it to the responsible professional. Do not resolve a substantive discrepancy by editing a final PDF yourself. Confirm changed instructions through a trusted channel, especially if they concern payment details."
+      ]
+    },
+    {
+      "heading": "Close the loop with a retrievable record",
+      "paragraphs": [
+        "After a permitted request is complete, retrieve the approved final copy and available completion information. Link them to the transaction record and identify who must take the next step. A completed signature request should not automatically turn an entire transaction into a closed transaction.",
+        "Review outstanding items at handoff: documents awaiting review, requests waiting for a recipient, missing specialist records and any superseded version still circulating. The next coordinator should be able to understand the situation without searching through personal email. Agree on retention and access with your brokerage, and use only systems approved for the particular records."
+      ]
+    }
+  ],
+  "related": [
+    [
+      "Real estate document workflows",
+      "/solutions/industries/real-estate"
+    ],
+    [
+      "Agreement preparation",
+      "/products/agreement-preparation"
+    ],
+    [
+      "Contract lifecycle workflows",
+      "/products/contract-lifecycle"
+    ]
+  ],
+  "action": [
+    "Explore FlowDocs for real estate",
+    "/solutions/industries/real-estate"
+  ],
+  "sources": [
+    [
+      "CFPB: Review documents before closing",
+      "https://www.consumerfinance.gov/owning-a-home/close/review-documents-before-closing/"
+    ]
+  ],
+  "publishedAt": "2026-12-28"
+},
+{
+  "slug": "government-document-workflow-pilot-checklist",
+  "category": "Public sector",
+  "title": "Government Document Workflow Automation: How to Plan a Safe Pilot",
+  "description": "Plan a low-risk public-sector document workflow pilot with records ownership, accessibility, approval gates and an exit checklist.",
+  "intro": "Public-sector teams may want to reduce repetitive paperwork, but a faster signature is not the only objective. A useful pilot must account for the agency's records responsibilities, approved technology, accessibility and continuity of service. Start with a deliberately small administrative workflow, and make the acceptance criteria clear before introducing real records.",
+  "sections": [
+    {
+      "heading": "Choose a low-risk administrative candidate",
+      "paragraphs": [
+        "Inventory the workflows that create the most avoidable handling: routine internal acknowledgments, approved equipment checklists or administrative confirmations. Choose one where the agency has already determined the appropriate document, approval authority and permitted handling method. Leave regulated records, sensitive citizen information and high-consequence decisions outside the initial pilot.",
+        "Map what happens today. Identify the source form, person responsible for review, authorized signer, final repository and exceptions. A pilot should demonstrate a specific improvement to that map, such as reducing repeated manual entry, rather than attempting to replace every records or approval system."
+      ]
+    },
+    {
+      "heading": "Write requirements with the records and IT teams",
+      "paragraphs": [
+        "For U.S. federal agencies, the National Archives' Universal Electronic Records Management Requirements provide a starting framework for discussing electronic records needs. State, local and other public bodies should use their own applicable policies. Consult your records officer about retention, disposition, legal holds, access and transfer before storing any official record in a new system.",
+        "Define a required export package and test that the approved recipient can retrieve it. Consider the original document, final copy, relevant completion information and the metadata needed by your existing records repository. Verify each required capability directly. Do not infer that a general-purpose agreement platform is authorized for government records or has any particular certification."
+      ],
+      "checklist": [
+        "Select an approved workflow and test dataset.",
+        "Identify records officer, technical owner and business sponsor.",
+        "Document security, accessibility and procurement review requirements.",
+        "Define export format and official repository before the pilot."
+      ]
+    },
+    {
+      "heading": "Make accessibility part of acceptance testing",
+      "paragraphs": [
+        "A fictional municipal facilities office pilots an internal checklist using invented names. The test group reviews the form with a keyboard and at mobile screen sizes, verifies visible field instructions and checks whether participants can reach all necessary controls. W3C's guidance on PDF form labels is a useful reference when evaluating source documents; the accessibility of a source PDF and its surrounding application are separate concerns.",
+        "Provide a documented alternative process for a participant who cannot use the digital workflow. Ask accessibility specialists to evaluate the actual document and application rather than claiming conformance based on a few manual tests. Record issues and require an owner to resolve them before expanding the pilot."
+      ]
+    },
+    {
+      "heading": "Define the exit decision before starting",
+      "paragraphs": [
+        "Measure only what you can observe: missing fields, manual handoffs, time to retrieve a completed fictional record and number of failed test scenarios. Include an interrupted session and an incorrect recipient in the test plan. Confirm that the pilot can be stopped without losing the only copy of a record.",
+        "The sponsor, records and technical teams should review results together. If mandatory requirements are unmet, do not put official records into the tool. If they are met and the appropriate approvals are in place, define the next limited workflow and its controls. A successful pilot is evidence for a decision, not an automatic authorization to expand."
+      ]
+    }
+  ],
+  "related": [
+    [
+      "Public-sector workflow planning",
+      "/solutions/industries/government"
+    ],
+    [
+      "Accessibility considerations",
+      "/accessibility"
+    ],
+    [
+      "Trust center",
+      "/trust"
+    ]
+  ],
+  "action": [
+    "Review public-sector workflow considerations",
+    "/solutions/industries/government"
+  ],
+  "sources": [
+    [
+      "National Archives: Universal ERM Requirements",
+      "https://www.archives.gov/records-mgmt/policy/universalermrequirements"
+    ],
+    [
+      "W3C: Labels for PDF form controls",
+      "https://www.w3.org/WAI/WCAG21/Techniques/pdf/PDF10"
+    ]
+  ],
+  "publishedAt": "2026-12-28"
+},
+{
+  "slug": "itemized-service-invoice-pdf-generator",
+  "category": "Sales & payments",
+  "title": "How to Create an Itemized Service Invoice PDF",
+  "description": "Build a clear service invoice with line items, quantities, payment terms and a worked example using a browser-based invoice generator.",
+  "intro": "A customer should be able to look at an invoice and understand what was provided, what amount is due and how that amount relates to the agreed work. An itemized invoice is particularly helpful when a job includes labor, materials or multiple deliverables. This guide shows how to prepare a readable PDF and reconcile it with your records.",
+  "sections": [
+    {
+      "heading": "Start with the agreement and billing milestone",
+      "paragraphs": [
+        "Before opening an invoice generator, locate the approved quote or contract. Check which work is billable now, any authorized additions, the customer's billing details and the agreed due date. If you are billing only one milestone, describe that milestone instead of listing the whole contract value as currently due.",
+        "Assign a unique invoice reference using your business's numbering convention. Include your business name, the customer's name, the service period or delivery reference and the actual invoice date. Confirm whether the customer requires a purchase order reference or a particular submission channel."
+      ]
+    },
+    {
+      "heading": "Build line items that someone else can check",
+      "paragraphs": [
+        "Write each description in plain language, with the quantity and unit price appropriate to that item. A fictional design studio invoices three hours of layout work at $80 each and one approved print preparation service at $60. The line totals are $240 and $60; the subtotal is $300. If there are no additional charges or applicable tax in this fictional example, the invoice total is $300.",
+        "Do not guess a sales tax rate or assume a service is tax-exempt. Confirm your obligations separately and enter the actual approved amounts. If an earlier deposit or credit must reduce the balance, ensure your invoicing method records it accurately; use a system that supports the adjustment rather than mislabeling it as tax or shipping."
+      ],
+      "checklist": [
+        "Confirm quantities and unit prices against the approved agreement.",
+        "Recalculate the subtotal independently.",
+        "Check tax, additional charges and any prior payments.",
+        "State the actual remaining balance and due date."
+      ]
+    },
+    {
+      "heading": "Use a PDF generator and inspect the result",
+      "paragraphs": [
+        "FlowDocs offers a public invoice generator with business and customer fields, invoice reference, due date, item quantities, unit prices, separate tax and other charge amounts, and notes. Enter only the information appropriate for the tool. It produces a printable invoice through the browser's print or save-as-PDF option; it is not a bookkeeping ledger or a payment confirmation.",
+        "Open the saved PDF before delivering it. Check that all descriptions fit, the totals are readable and no sample text remains. If the customer needs additional fields the generator does not offer, choose an approved invoicing method that can represent them correctly. Do not add confidential account details unless the recipient and delivery channel are appropriate."
+      ]
+    },
+    {
+      "heading": "Record payment separately from the invoice",
+      "paragraphs": [
+        "Sending an invoice does not mean the money arrived. Record the invoice in your accounting system, track its outstanding balance, and reconcile receipts or refunds using actual payment records. The IRS explains that a business recordkeeping system should capture its transactions accurately; the invoice is one supporting document within that larger system.",
+        "If a customer disputes a charge, compare the invoice to the agreed scope and record the resolution. Follow your accounting process for issuing corrections or credits, preserve the original record as required and communicate clearly which amount is due. Good invoicing is not just a presentable PDF. It is a consistent relationship between the agreement, the bill and the money actually received."
+      ]
+    }
+  ],
+  "related": [
+    [
+      "Free invoice generator",
+      "/tools/invoice-generator"
+    ],
+    [
+      "Sales workflows",
+      "/solutions/sales"
+    ],
+    [
+      "Document templates",
+      "/resources/document-templates"
+    ]
+  ],
+  "action": [
+    "Create an itemized invoice",
+    "/tools/invoice-generator"
+  ],
+  "sources": [
+    [
+      "IRS: How should I record my business transactions?",
+      "https://www.irs.gov/businesses/small-businesses-self-employed/how-should-i-record-my-business-transactions"
+    ]
+  ],
+  "publishedAt": "2026-12-28"
+},
+{
   "slug": "insurance-renewal-document-workflow",
   "category": "Insurance",
   "title": "Insurance Renewal Document Workflow: From Review to Acknowledgment",
